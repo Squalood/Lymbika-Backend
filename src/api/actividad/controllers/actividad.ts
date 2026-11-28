@@ -26,7 +26,7 @@ const MAX_TEXTO = 4000;
 const MAX_BYTES_CAMBIOS = 20_000;
 
 export default factories.createCoreController(UID, ({ strapi }) => ({
-  // GET /actividades?caso=<documentId>&tipo=&page=&pageSize=
+  // GET /actividades?caso=<documentId>&tipo=&opKey=&page=&pageSize=
   async find(ctx) {
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();
@@ -38,6 +38,8 @@ export default factories.createCoreController(UID, ({ strapi }) => ({
     if (doctor) filtros.push({ caso: casoDoctor });
     if (typeof ctx.query.caso === "string") filtros.push({ caso: { documentId: { $eq: ctx.query.caso } } });
     if (typeof ctx.query.tipo === "string") filtros.push({ tipo: { $eq: ctx.query.tipo } });
+    // Para que un cliente que reintenta sepa si su operación ya quedó registrada.
+    if (typeof ctx.query.opKey === "string") filtros.push({ opKey: { $eq: ctx.query.opKey } });
     const where = filtros.length ? { $and: filtros } : {};
 
     const [filas, total] = await Promise.all([

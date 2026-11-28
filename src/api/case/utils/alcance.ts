@@ -13,16 +13,16 @@ export type MiembroEquipo = { documentId: string; nombre: string };
 
 export const CAMPOS_USUARIO = ["id", "documentId", "firstName", "lastName", "username"];
 
-export function nombreDeUsuario(u): string {
+export function nombreDeUsuario(u: any): string {
   const completo = [u?.firstName, u?.lastName].filter(Boolean).join(" ").trim();
   return completo || u?.username || "";
 }
 
-export function miembro(u): MiembroEquipo | null {
+export function miembro(u: any): MiembroEquipo | null {
   return u?.documentId ? { documentId: u.documentId, nombre: nombreDeUsuario(u) } : null;
 }
 
-export async function doctorDelUsuario(strapi, userId: unknown): Promise<DoctorAsignado | null> {
+export async function doctorDelUsuario(strapi: any, userId: unknown): Promise<DoctorAsignado | null> {
   if (!userId) return null;
   const usuario = await strapi.db.query("plugin::users-permissions.user").findOne({
     where: { id: userId },
@@ -40,7 +40,7 @@ export function filtroCasoDeDoctor(doctor: DoctorAsignado | null) {
 }
 
 /** Caso visible para el usuario, o null (inexistente y ajeno se ven igual). */
-export async function casoVisible(strapi, documentId: unknown, doctor: DoctorAsignado | null) {
+export async function casoVisible(strapi: any, documentId: unknown, doctor: DoctorAsignado | null) {
   if (typeof documentId !== "string" || documentId.length === 0 || documentId.length > 64) return null;
   return strapi.db.query("api::case.case").findOne({
     where: { $and: [{ documentId: { $eq: documentId } }, filtroCasoDeDoctor(doctor)] },
@@ -49,12 +49,12 @@ export async function casoVisible(strapi, documentId: unknown, doctor: DoctorAsi
 }
 
 /** Usuarios activos cuyo rol puede ver casos: los mismos que ofrece /cases/equipo/miembros. */
-export async function miembrosDelEquipo(strapi): Promise<MiembroEquipo[]> {
+export async function miembrosDelEquipo(strapi: any): Promise<MiembroEquipo[]> {
   const permisos = await strapi.db.query("plugin::users-permissions.permission").findMany({
     where: { action: "api::case.case.find" },
     populate: { role: { select: ["id"] } },
   });
-  const roles = permisos.map((p) => p.role?.id).filter(Boolean);
+  const roles = permisos.map((p: any) => p.role?.id).filter(Boolean);
   if (roles.length === 0) return [];
   const usuarios = await strapi.db.query("plugin::users-permissions.user").findMany({
     where: { role: { id: { $in: roles } }, blocked: { $ne: true } },
@@ -75,7 +75,7 @@ export function esFechaValida(valor: unknown): valor is string {
 }
 
 /** Paginación acotada: el agente y el dashboard nunca piden listas sin límite. */
-export function paginacion(query, maximo = 100) {
+export function paginacion(query: any, maximo = 100) {
   const page = Math.max(1, Number.parseInt(String(query?.page ?? "1"), 10) || 1);
   const pedido = Number.parseInt(String(query?.pageSize ?? "25"), 10) || 25;
   const pageSize = Math.min(Math.max(1, pedido), maximo);

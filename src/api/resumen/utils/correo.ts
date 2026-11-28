@@ -87,12 +87,12 @@ export function introDiario(conteos: Record<string, number>) {
   )} bloqueados y ${c("cirugias7d")} cirugías en 7 días.`;
 }
 
-export function correoDiario(titulo: string, resumen) {
+export function correoDiario(titulo: string, resumen: any) {
   const secciones = LISTAS_DIARIO.filter((l) => resumen.listas[l]).map((l) => seccion(TITULOS[l], resumen.listas[l]));
   return envolver(`${titulo} · ${resumen.fecha}`, introDiario(resumen.conteos), secciones);
 }
 
-export function correoSemanal(r) {
+export function correoSemanal(r: any) {
   const fmt = (o: Record<string, number>) =>
     Object.entries(o)
       .map(([k, v]) => `${k}: ${v}`)
@@ -111,7 +111,7 @@ export function correoSemanal(r) {
   return envolver(`Resumen semanal Lymbika · ${r.periodo.desde}`, intro, secciones);
 }
 
-async function enviar(strapi, to: string[], correo: { subject: string; text: string; html: string }, etiqueta: string) {
+async function enviar(strapi: any, to: string[], correo: { subject: string; text: string; html: string }, etiqueta: string) {
   if (!process.env.SMTP_HOST || to.length === 0) return false;
   try {
     await strapi.plugin("email").service("email").send({ to, ...correo });
@@ -123,7 +123,7 @@ async function enviar(strapi, to: string[], correo: { subject: string; text: str
   }
 }
 
-export async function enviarResumenDiario(strapi) {
+export async function enviarResumenDiario(strapi: any) {
   try {
     const { total, porResponsable } = await generarDiario(strapi, null);
     await enviar(strapi, destinatariosDireccion(), correoDiario("Resumen diario Lymbika (total)", total), "diario total");
@@ -134,9 +134,9 @@ export async function enviarResumenDiario(strapi) {
           select: ["id", "email"],
         })
       : [];
-    const correoDe = new Map<number, string>(usuarios.map((u) => [u.id, u.email]));
+    const correoDe = new Map<number, string>(usuarios.map((u: any) => [u.id, u.email]));
     for (const g of porResponsable) {
-      const email = correoDe.get(g.responsable.id);
+      const email = g.responsable.id ? correoDe.get(g.responsable.id) : undefined;
       if (email) {
         await enviar(strapi, [email], correoDiario(`Tus pendientes, ${g.responsable.nombre}`, g.resumen), `diario ${g.responsable.documentId}`);
       }
@@ -146,7 +146,7 @@ export async function enviarResumenDiario(strapi) {
   }
 }
 
-export async function enviarResumenSemanal(strapi) {
+export async function enviarResumenSemanal(strapi: any) {
   try {
     const r = await generarSemanal(strapi, null);
     await enviar(strapi, destinatariosDireccion(), correoSemanal(r), "semanal");

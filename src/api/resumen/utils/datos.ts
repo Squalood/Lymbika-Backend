@@ -43,9 +43,9 @@ export function incluirCasosDePrueba() {
   return process.env.NODE_ENV !== "production";
 }
 
-const comoTexto = (v) => (v instanceof Date ? v.toISOString() : v == null ? v : String(v));
+const comoTexto = (v: any) => (v instanceof Date ? v.toISOString() : v == null ? v : String(v));
 
-export async function cargarCasos(strapi, doctor: DoctorAsignado | null): Promise<CasoResumen[]> {
+export async function cargarCasos(strapi: any, doctor: DoctorAsignado | null): Promise<CasoResumen[]> {
   const filtros: any[] = [filtroCasoDeDoctor(doctor)];
   if (!incluirCasosDePrueba()) filtros.push({ isTest: { $ne: true } });
   const filas = await strapi.db.query("api::case.case").findMany({
@@ -53,7 +53,7 @@ export async function cargarCasos(strapi, doctor: DoctorAsignado | null): Promis
     select: CAMPOS_CASO,
     populate: { nextActionOwner: { select: CAMPOS_USUARIO } },
   });
-  return filas.map((f) => ({
+  return filas.map((f: any) => ({
     ...f,
     surgeryDate: comoTexto(f.surgeryDate),
     createdAt: comoTexto(f.createdAt),
@@ -63,13 +63,13 @@ export async function cargarCasos(strapi, doctor: DoctorAsignado | null): Promis
 }
 
 /** Actividades desde una fecha (instante), con el documentId de su caso. */
-export async function cargarActividades(strapi, desde: Date, tipos?: string[]): Promise<ActividadResumen[]> {
+export async function cargarActividades(strapi: any, desde: Date, tipos?: string[]): Promise<ActividadResumen[]> {
   const filas = await strapi.db.query("api::actividad.actividad").findMany({
     where: { fecha: { $gte: desde.toISOString() }, ...(tipos ? { tipo: { $in: tipos } } : {}) },
     select: ["tipo", "fecha", "cambios"],
     populate: { caso: { select: ["documentId"] } },
   });
   return filas
-    .filter((f) => f.caso?.documentId)
-    .map((f) => ({ casoDocumentId: f.caso.documentId, tipo: f.tipo, fecha: comoTexto(f.fecha), cambios: f.cambios }));
+    .filter((f: any) => f.caso?.documentId)
+    .map((f: any) => ({ casoDocumentId: f.caso.documentId, tipo: f.tipo, fecha: comoTexto(f.fecha), cambios: f.cambios }));
 }
