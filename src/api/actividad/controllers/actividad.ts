@@ -1,0 +1,113 @@
+/**
+ * actividad controller
+ *
+ * Solo lectura y alta: la bitácora no se edita ni se borra desde la API.
+ * Las rutas (`routes/actividad.ts`) reutilizan los permisos de `case`, así que
+ * quien ve casos ve su bitácora y quien edita casos puede anotar en ella. El
+ * especialista queda limitado a los casos de su doctor, como en `case`.
+ */
+
+import { factories } from "@strapi/strapi";
+import {
+  CAMPOS_USUARIO,
+  FORMATO_OPKEY,
+  casoVisible,
+  doctorDelUsuario,
+  filtroCasoDeDoctor,
+  paginacion,
+} from "../../case/utils/alcance";
+import { ConflictoOpKey, dtoActividad } from "../services/actividad";
+
+const UID = "api::actividad.actividad";
+
+// cambio_etapa y sistema los escribe el servidor (lifecycle de case), nunca un cliente.
+const TIPOS_DE_CLIENTE = ["nota", "captura", "resumen"] as const;
+const MAX_TEXTO = 4000;
+const MAX_BYTES_CAMBIOS = 20_000;
+
+export default factories.createCoreController(UID, ({ strapi }) => ({
+  // GET /actividades?caso=<documentId>&tipo=&page=&pageSize=
+  async find(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    const doctor = await doctorDelUsuario(strapi, user.id);
+    const { page, pageSize, offset } = paginacion(ctx.query);
+
+    const filtros: any[] = [];
+    const casoDoctor = filtroCasoDeDoctor(doctor);
+    if (doctor) filtros.push({ caso: casoDoctor });
+    if (typeof ctx.query.caso === "string") filtros.push({ caso: { documentId: { $eq: ctx.query.caso } } });
+    if (typeof ctx.query.tipo === "string") filtros.push({ tipo: { $eq: ctx.query.tipo } });
+    const where = filtros.length ? { $and: filtros } : {};
+
+    const [filas, total] = await Promise.all([
+      strapi.db.query(UID).findMany({
+        where,
+        orderBy: [{ fecha: "desc" }, { id: "desc" }],
+        offset,
+        limit: pageSize,
+        populate: {
+          caso: { select: ["documentId", "caseNumber"] },
+          autor: { select: CAMPOS_USUARIO },
+        },
+      }),
+      strapi.db.query(UID).count({ where }),
+    ]);
+
+    ctx.body = {
+      data: filas.map(dtoActividad),
+      meta: { pagination: { page, pageSize, total, pageCount: Math.ceil(total / pageSize) } },
+    };
+  },
+
+  // POST /actividades — { data: { caso, tipo, texto, cambios?, opKey } }
+  // El autor es siempre el usuario del JWT; cualquier otro campo se descarta.
+  async create(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    const data = ctx.request.body?.data ?? {};
+
+    const tipo = data.tipo;
+    if (!(TIPOS_DE_CLIENTE as readonly string[]).includes(tipo)) {
+      return ctx.badRequest(`tipo debe ser uno de: ${TIPOS_DE_CLIENTE.join(", ")}.`);
+    }
+    const texto = typeof data.texto === "string" ? data.texto.trim() : "";
+    if (texto.length === 0 || texto.length > MAX_TEXTO) {
+      return ctx.badRequest(`texto es obligatorio y de máximo ${MAX_TEXTO} caracteres.`);
+    }
+    if (typeof data.opKey !== "string" || !FORMATO_OPKEY.test(data.opKey)) {
+      return ctx.badRequest("opKey inválido (8 a 200 caracteres: letras, números, : _ . -).");
+    }
+    let cambios = null;
+    if (data.cambios !== undefined && data.cambios !== null) {
+      if (typeof data.cambios !== "object" || JSON.stringify(data.cambios).length > MAX_BYTES_CAMBIOS) {
+        return ctx.badRequest("cambios debe ser un objeto JSON pequeño.");
+      }
+      cambios = data.cambios;
+    }
+
+    const doctor = await doctorDelUsuario(strapi, user.id);
+    const caso = await casoVisible(strapi, data.caso, doctor);
+    if (!caso) return ctx.notFound("Caso no encontrado.");
+
+    try {
+      const { actividad, duplicado } = await strapi.service(UID).registrar({
+        casoDocumentId: caso.documentId,
+        autorId: user.id,
+        tipo,
+        texto,
+        cambios,
+        opKey: data.opKey,
+      });
+      ctx.status = duplicado ? 200 : 201;
+      ctx.body = { data: actividad, meta: { duplicado } };
+    } catch (error) {
+      if (error instanceof ConflictoOpKey) {
+        ctx.status = 409;
+        ctx.body = { error: { status: 409, code: "CONFLICT", message: error.message } };
+        return;
+      }
+      throw error;
+    }
+  },
+}));

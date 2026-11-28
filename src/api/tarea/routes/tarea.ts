@@ -1,0 +1,28 @@
+/**
+ * Rutas de tareas. Sin core router ni borrado: una tarea se cancela, no se borra.
+ *
+ * Permisos de `case`: listar exige `case.find`; crear y actualizar, `case.update`.
+ * El controller limita al especialista a las tareas de sus casos.
+ */
+export default {
+  routes: [
+    {
+      method: 'GET',
+      path: '/tareas',
+      handler: 'tarea.find',
+      config: { auth: { scope: ['api::case.case.find'] }, policies: [], middlewares: [] },
+    },
+    {
+      method: 'POST',
+      path: '/tareas',
+      handler: 'tarea.create',
+      config: { auth: { scope: ['api::case.case.update'] }, policies: [], middlewares: [] },
+    },
+    {
+      method: 'PUT',
+      path: '/tareas/:id',
+      handler: 'tarea.update',
+      config: { auth: { scope: ['api::case.case.update'] }, policies: [], middlewares: [] },
+    },
+  ],
+};
