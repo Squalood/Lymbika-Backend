@@ -1,6 +1,6 @@
 # Estado de desarrollo
 
-Fase actual: **1 — implementada en `agente/fase-0`, pendiente de revisión de Adrián y aprobación del Dr. Parra.** No se hizo push a `main`, merge ni despliegue. No se tocó Neon ni ninguna base real.
+Fase actual: **operación autónoma (encargo LOS, puntos 1–18) y rediseño del asistente — implementados en `agente/fase-0` (backend y frontend), pendientes de revisión de Adrián y aprobación del Dr. Parra.** La fase 1 sigue también pendiente de revisión. No se hizo push a `main`, merge ni despliegue. No se tocó Neon ni ninguna base real.
 
 - Repositorio / rama: `Squalood/Lymbika-Backend` · `agente/fase-0`.
 - Entorno de pruebas: Strapi 5.36.1 local con SQLite (`.tmp/agente-local.db`) y datos sintéticos `isTest = true`, creados por `agente/servicio/scripts/sembrar.mjs`. Node 22.23.5.
@@ -8,6 +8,22 @@ Fase actual: **1 — implementada en `agente/fase-0`, pendiente de revisión de 
 - Próxima acción: revisión de Adrián (lista abajo) y aprobación de la fase 1 por el Dr. Parra. No se continúa sin ella.
 
 ## Registro de entregas
+
+### Operación autónoma y rediseño del asistente — 29 de noviembre de 2026
+
+**Encargo:** puntos 1–18 (Parte A) y B1–B9 (Parte B), tal como los escribió el Dr. Parra. El documento de referencia no vive en el repositorio a propósito (los repos son públicos). Las personas no están en el código: cada usuario declara jornada, bloque, áreas, nivel y `veConfidencial` en su perfil.
+
+**Commits.** Backend: `81c0476` (Strapi: perfil de equipo, tarea extendida, `estudio`, `entrega`, rutinas, detección, escalamiento, `contar_cirugias`, semilla de fase 2, pruebas 10), `c778a89` (servicio: herramientas nuevas, propuestas de estudio/tarea/alta, `/importar-whatsapp`, `/progreso`, pruebas 11). Frontend: `85d9ed6` (rediseño de `/dashboard/asistente`).
+
+**Cambios de esquema (solo aditivos):** campos nuevos en `user` (`horasJornada`, `bloqueInicio`, `bloqueFin`, `areasTrabajo`, `nivelEquipo`, `veConfidencial`) y en `tarea` (`tipoTrabajo`, `confidencial`, `minutosEstimados`, `prioridad`, `origen`, `aceptacion`, `responsableAnterior`, `responsableSugerido`, `motivo`, `evidencia`, `completadaEn`, `bloqueadaDesde`); el enum `estado` de `tarea` agrega `en_curso` y `bloqueada`. Colecciones nuevas: `estudio`, `entrega`.
+
+**Configuración por entorno (no vive en el código):** llenar el perfil de cada persona del equipo en el admin; `OPERACION_CRON=true` para las rutinas automáticas (apagado por defecto); `OPERACION_DIAS` (por defecto `1-5`); SMTP para que salgan correos. Las rutas nuevas usan los permisos de `case`.
+
+**Pruebas:** `bash agente/servicio/scripts/probar.sh` → pasada A (prueba 7) OK; pasada B 14 archivos, 90 pruebas OK, 1 omitida (prueba 6, requiere `ANTHROPIC_API_KEY`). Typecheck de Strapi, del servicio y del frontend, y lint del frontend sin errores. Disparo manual de las 9 rutinas, importación de un chat ficticio y revisión en navegador (escritorio y móvil) contra Strapi local con datos sintéticos.
+
+**No probado:** conversaciones con el modelo real (no hay API key en el entorno de pruebas; el chat se probó con un simulador); envío real de correos (sin SMTP); dictado por voz (el navegador sin interfaz no tiene micrófono); Postgres (todo en SQLite); el cron real a lo largo de un día.
+
+**Riesgos a revisar (Adrián):** alta de tarea confidencial "a ciegas" desde un chat importado (`tarea.create` con `origen: whatsapp`); el token firmado de alta de caso lleva nombre y teléfono del chat (lo ve solo quien lo importó); `sessionStorage` guarda la conversación del día en la pestaña; el dictado manda audio al fabricante del navegador; el reloj supone una sola instancia de Strapi (la idempotencia por `opKey` evita duplicados aunque haya dos).
 
 ### Fase 1 — 28 de noviembre de 2026
 
