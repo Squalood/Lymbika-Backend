@@ -1,10 +1,19 @@
 /**
  * tarea controller
  *
- * Listar, crear y actualizar tareas ligadas a un caso. El especialista solo
- * opera las de sus casos (mismo criterio que `case`). El responsable debe ser
- * del equipo (los mismos que ofrece /cases/equipo/miembros) y el autor es
- * siempre el usuario del JWT. `opKey` hace idempotente el alta.
+ * Listar, crear, actualizar y aceptar tareas. Reglas (encargo LOS 6, 9, 18):
+ * - Estados: pendiente, en_curso, bloqueada (con motivo), hecha (= completado,
+ *   con evidencia opcional), cancelada (con motivo obligatorio).
+ * - Traspaso: si cambia el responsable, la tarea queda `pendiente_aceptacion`
+ *   hasta que la nueva persona la acepte (PUT /tareas/:id/aceptar).
+ * - Confidenciales (facturación, pagos, depósitos, conciliación, honorarios,
+ *   nómina, contratos): solo existen para quien tiene `veConfidencial` en su
+ *   perfil. Para los demás no aparecen ni se pueden leer, editar ni crear.
+ * - El especialista solo opera las de sus casos (mismo criterio que `case`).
+ * - El autor es siempre el usuario del JWT. `opKey` hace idempotente el alta.
+ * - Con `origen: "agente"` se respeta la capacidad de la jornada: si el
+ *   responsable no tiene tiempo, la tarea queda sin responsable y con
+ *   `responsableSugerido` (sobrecarga para control).
  */
 
 import { factories } from "@strapi/strapi";
@@ -20,14 +29,21 @@ import {
   paginacion,
 } from "../../case/utils/alcance";
 import { hoyLocal } from "../../case/utils/fechas";
+import { cargarEquipo, cargarTareasAbiertas, elegirResponsable, miembroPorId } from "../../operacion/utils/equipo";
+import { MINUTOS_POR_TIPO, TIPOS_SIN_CASO, TIPOS_TRABAJO, esConfidencial } from "../../operacion/utils/tipos";
 
 const UID = "api::tarea.tarea";
-const ESTADOS = ["pendiente", "hecha", "cancelada"] as const;
+const ESTADOS = ["pendiente", "en_curso", "bloqueada", "hecha", "cancelada"] as const;
+const ABIERTOS = ["pendiente", "en_curso", "bloqueada"];
+const PRIORIDADES = ["normal", "alta", "urgente"];
+const ORIGENES = ["manual", "agente", "deteccion", "seguimiento_paciente", "estudio", "whatsapp", "escalamiento"];
 const MAX_TITULO = 200;
 
 const POPULATE = {
   caso: { select: ["documentId", "caseNumber"] },
   responsable: { select: CAMPOS_USUARIO },
+  responsableAnterior: { select: CAMPOS_USUARIO },
+  responsableSugerido: { select: CAMPOS_USUARIO },
   autor: { select: CAMPOS_USUARIO },
 };
 
@@ -37,10 +53,22 @@ export function dtoTarea(fila) {
     documentId: fila.documentId,
     titulo: fila.titulo,
     estado: fila.estado,
+    tipoTrabajo: fila.tipoTrabajo ?? "seguimiento",
+    confidencial: Boolean(fila.confidencial),
+    prioridad: fila.prioridad ?? "normal",
+    origen: fila.origen ?? "manual",
+    minutosEstimados: fila.minutosEstimados ?? 30,
     vencimiento: fila.vencimiento ?? null,
+    aceptacion: fila.aceptacion ?? "aceptada",
+    motivo: fila.motivo ?? null,
+    evidencia: fila.evidencia ?? null,
+    completadaEn: fila.completadaEn ?? null,
+    bloqueadaDesde: fila.bloqueadaDesde ?? null,
     opKey: fila.opKey,
     caso: fila.caso ? { documentId: fila.caso.documentId, caseNumber: fila.caso.caseNumber } : null,
     responsable: miembro(fila.responsable),
+    responsableAnterior: miembro(fila.responsableAnterior),
+    responsableSugerido: miembro(fila.responsableSugerido),
     autor: miembro(fila.autor),
     createdAt: fila.createdAt,
     updatedAt: fila.updatedAt,
@@ -53,6 +81,19 @@ function conflicto(ctx, message: string) {
 }
 
 export default factories.createCoreController(UID, ({ strapi }) => {
+  /** Quién pregunta: doctor (especialista) y si ve lo confidencial. */
+  async function alcance(user) {
+    const [doctor, perfil] = await Promise.all([doctorDelUsuario(strapi, user.id), miembroPorId(strapi, user.id)]);
+    return { doctor, veConfidencial: Boolean(perfil?.veConfidencial) };
+  }
+
+  function filtrosDeAlcance(a: { doctor; veConfidencial: boolean }) {
+    const f: any[] = [];
+    if (a.doctor) f.push({ caso: filtroCasoDeDoctor(a.doctor) });
+    if (!a.veConfidencial) f.push({ confidencial: { $ne: true } });
+    return f;
+  }
+
   /** documentId de un miembro del equipo, null para "sin responsable", o error. */
   async function resolverResponsable(valor: unknown, userDocumentId: string) {
     if (valor === undefined) return { omitido: true as const };
@@ -64,42 +105,44 @@ export default factories.createCoreController(UID, ({ strapi }) => {
     }
     const usuario = await strapi.db.query("plugin::users-permissions.user").findOne({
       where: { documentId: valor },
-      select: ["id"],
+      select: ["id", "veConfidencial"],
     });
-    return { id: usuario.id as number };
+    return { id: usuario.id as number, veConfidencial: Boolean(usuario.veConfidencial) };
   }
 
-  async function tareaVisible(documentId: unknown, doctor) {
+  async function tareaVisible(documentId: unknown, a) {
     if (typeof documentId !== "string") return null;
     return strapi.db.query(UID).findOne({
-      where: {
-        $and: [{ documentId: { $eq: documentId } }, doctor ? { caso: filtroCasoDeDoctor(doctor) } : {}],
-      },
+      where: { $and: [{ documentId: { $eq: documentId } }, ...filtrosDeAlcance(a)] },
       populate: POPULATE,
     });
   }
 
   return {
-    // GET /tareas?estado=&responsable=yo|ninguno|<documentId>&caso=&vencidas=true&page=&pageSize=
+    // GET /tareas?estado=&responsable=yo|ninguno|<documentId>&caso=&vencidas=true&hoy=true&aceptacion=&page=&pageSize=
     async find(ctx) {
       const user = ctx.state.user;
       if (!user) return ctx.unauthorized();
-      const doctor = await doctorDelUsuario(strapi, user.id);
+      const a = await alcance(user);
       const { page, pageSize, offset } = paginacion(ctx.query);
       const q = ctx.query;
+      const hoy = hoyLocal();
 
-      const filtros: any[] = [];
-      if (doctor) filtros.push({ caso: filtroCasoDeDoctor(doctor) });
+      const filtros: any[] = filtrosDeAlcance(a);
       if (typeof q.caso === "string") filtros.push({ caso: { documentId: { $eq: q.caso } } });
       if (typeof q.estado === "string") {
-        if (!(ESTADOS as readonly string[]).includes(q.estado)) return ctx.badRequest("estado inválido.");
-        filtros.push({ estado: { $eq: q.estado } });
+        const estados = q.estado === "abiertas" ? ABIERTOS : q.estado.split(",");
+        if (!estados.every((e) => (ESTADOS as readonly string[]).includes(e))) return ctx.badRequest("estado inválido.");
+        filtros.push({ estado: { $in: estados } });
       }
       if (q.responsable === "yo") filtros.push({ responsable: { id: { $eq: user.id } } });
       else if (q.responsable === "ninguno") filtros.push({ responsable: { id: { $null: true } } });
       else if (typeof q.responsable === "string") filtros.push({ responsable: { documentId: { $eq: q.responsable } } });
-      if (q.vencidas === "true") filtros.push({ vencimiento: { $lt: hoyLocal() } });
-      const where = filtros.length ? { $and: filtros } : {};
+      if (q.vencidas === "true") filtros.push({ vencimiento: { $lt: hoy } });
+      if (q.hoy === "true") filtros.push({ vencimiento: { $lte: hoy } });
+      if (q.aceptacion === "pendiente_aceptacion") filtros.push({ aceptacion: { $eq: "pendiente_aceptacion" } });
+      if (typeof q.tipo === "string") filtros.push({ tipoTrabajo: { $in: q.tipo.split(",") } });
+      const where = { $and: filtros };
 
       const [filas, total] = await Promise.all([
         strapi.db.query(UID).findMany({
@@ -117,10 +160,11 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       };
     },
 
-    // POST /tareas — { data: { caso, titulo, responsable?, vencimiento?, opKey } }
+    // POST /tareas — { data: { caso?, titulo, responsable?, vencimiento?, opKey, tipoTrabajo?, prioridad?, minutosEstimados?, origen? } }
     async create(ctx) {
       const user = ctx.state.user;
       if (!user) return ctx.unauthorized();
+      const a = await alcance(user);
       const data = ctx.request.body?.data ?? {};
 
       const titulo = typeof data.titulo === "string" ? data.titulo.trim() : "";
@@ -133,21 +177,51 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       if (typeof data.opKey !== "string" || !FORMATO_OPKEY.test(data.opKey)) {
         return ctx.badRequest("opKey inválido (8 a 200 caracteres: letras, números, : _ . -).");
       }
+      const tipo = data.tipoTrabajo ?? "seguimiento";
+      if (!(TIPOS_TRABAJO as readonly string[]).includes(tipo)) return ctx.badRequest("tipoTrabajo inválido.");
+      const confidencial = esConfidencial(tipo);
+      if (confidencial && !a.veConfidencial) {
+        return ctx.forbidden("Solo quien tiene acceso a lo confidencial puede crear este tipo de tarea.");
+      }
+      const prioridad = data.prioridad ?? "normal";
+      if (!PRIORIDADES.includes(prioridad)) return ctx.badRequest("prioridad inválida.");
+      const origen = data.origen ?? "manual";
+      if (!ORIGENES.includes(origen)) return ctx.badRequest("origen inválido.");
+      const minutos = Number.isInteger(data.minutosEstimados) ? data.minutosEstimados : (MINUTOS_POR_TIPO[tipo] ?? 30);
+      if (minutos < 1 || minutos > 480) return ctx.badRequest("minutosEstimados debe estar entre 1 y 480.");
 
-      const doctor = await doctorDelUsuario(strapi, user.id);
-      const caso = await casoVisible(strapi, data.caso, doctor);
-      if (!caso) return ctx.notFound("Caso no encontrado.");
+      let caso = null;
+      if (data.caso != null) {
+        caso = await casoVisible(strapi, data.caso, a.doctor);
+        if (!caso) return ctx.notFound("Caso no encontrado.");
+      } else if (!(TIPOS_SIN_CASO as readonly string[]).includes(tipo)) {
+        return ctx.badRequest("Este tipo de tarea necesita un caso.");
+      }
 
       const responsable = await resolverResponsable(data.responsable, user.documentId);
       if ("error" in responsable) return ctx.badRequest(responsable.error);
-      const responsableId = "id" in responsable ? responsable.id : null;
+      let responsableId = "id" in responsable ? responsable.id : null;
+      if (confidencial && responsableId && !("veConfidencial" in responsable && responsable.veConfidencial)) {
+        return ctx.badRequest("Una tarea confidencial solo se asigna a quien ve lo confidencial.");
+      }
+
+      // Capacidad: el agente no asigna más de lo que cabe en la jornada.
+      let sugeridoId: number | null = null;
+      if (origen !== "manual") {
+        const [equipo, tareas] = await Promise.all([cargarEquipo(strapi), cargarTareasAbiertas(strapi)]);
+        const e = elegirResponsable(equipo, tareas, tipo, minutos, { preferidoId: responsableId });
+        if (e.responsable) responsableId = e.responsable.id;
+        else {
+          sugeridoId = responsableId ?? e.sugerido?.id ?? null;
+          responsableId = null;
+        }
+      }
       const vencimiento = data.vencimiento ?? null;
 
       const mismaTarea = (fila) =>
-        fila.caso?.documentId === caso.documentId &&
+        (fila.caso?.documentId ?? null) === (caso?.documentId ?? null) &&
         fila.titulo === titulo &&
         (fila.vencimiento ?? null) === vencimiento &&
-        (fila.responsable?.id ?? null) === responsableId &&
         fila.autor?.id === user.id;
 
       const previa = await strapi.db.query(UID).findOne({ where: { opKey: data.opKey }, populate: POPULATE });
@@ -160,18 +234,25 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       try {
         const creada = await strapi.documents(UID).create({
           data: {
-            caso: caso.documentId,
+            caso: caso?.documentId ?? null,
             titulo,
             responsable: responsableId,
+            responsableSugerido: sugeridoId,
             vencimiento,
             estado: "pendiente",
+            aceptacion: "aceptada",
+            tipoTrabajo: tipo,
+            confidencial,
+            prioridad,
+            origen,
+            minutosEstimados: minutos,
             opKey: data.opKey,
             autor: user.id,
           } as any,
         });
         const fila = await strapi.db.query(UID).findOne({ where: { id: creada.id }, populate: POPULATE });
         ctx.status = 201;
-        ctx.body = { data: dtoTarea(fila), meta: { duplicado: false } };
+        ctx.body = { data: dtoTarea(fila), meta: { duplicado: false, sobrecarga: Boolean(sugeridoId && !responsableId) } };
       } catch (error) {
         const ganadora = await strapi.db.query(UID).findOne({ where: { opKey: data.opKey }, populate: POPULATE });
         if (!ganadora) throw error;
@@ -180,19 +261,28 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       }
     },
 
-    // PUT /tareas/:id — { data: { estado?, titulo?, responsable?, vencimiento? } }
+    // PUT /tareas/:id — { data: { estado?, motivo?, evidencia?, titulo?, responsable?, vencimiento?, prioridad? } }
     async update(ctx) {
       const user = ctx.state.user;
       if (!user) return ctx.unauthorized();
-      const doctor = await doctorDelUsuario(strapi, user.id);
-      const tarea = await tareaVisible(ctx.params.id, doctor);
+      const a = await alcance(user);
+      const tarea = await tareaVisible(ctx.params.id, a);
       if (!tarea) return ctx.notFound("Tarea no encontrada.");
 
       const data = ctx.request.body?.data ?? {};
       const cambios: Record<string, unknown> = {};
+      const motivo = typeof data.motivo === "string" ? data.motivo.trim().slice(0, 1000) : "";
       if (data.estado !== undefined) {
         if (!(ESTADOS as readonly string[]).includes(data.estado)) return ctx.badRequest("estado inválido.");
+        if (data.estado === "cancelada" && !motivo) return ctx.badRequest("Para cancelar una tarea indica el motivo.");
+        if (data.estado === "bloqueada" && !motivo) return ctx.badRequest("Para bloquear una tarea indica qué la bloquea.");
         cambios.estado = data.estado;
+        if (motivo) cambios.motivo = motivo;
+        cambios.bloqueadaDesde = data.estado === "bloqueada" ? (tarea.bloqueadaDesde ?? new Date().toISOString()) : null;
+        cambios.completadaEn = data.estado === "hecha" ? new Date().toISOString() : null;
+      }
+      if (data.evidencia !== undefined) {
+        cambios.evidencia = typeof data.evidencia === "string" ? data.evidencia.trim().slice(0, 2000) || null : null;
       }
       if (data.titulo !== undefined) {
         const titulo = typeof data.titulo === "string" ? data.titulo.trim() : "";
@@ -205,12 +295,46 @@ export default factories.createCoreController(UID, ({ strapi }) => {
         }
         cambios.vencimiento = data.vencimiento;
       }
+      if (data.prioridad !== undefined) {
+        if (!PRIORIDADES.includes(data.prioridad)) return ctx.badRequest("prioridad inválida.");
+        cambios.prioridad = data.prioridad;
+      }
       const responsable = await resolverResponsable(data.responsable, user.documentId);
       if ("error" in responsable) return ctx.badRequest(responsable.error);
-      if ("id" in responsable) cambios.responsable = responsable.id;
+      if ("id" in responsable) {
+        if (tarea.confidencial && responsable.id && !responsable.veConfidencial) {
+          return ctx.badRequest("Una tarea confidencial solo se asigna a quien ve lo confidencial.");
+        }
+        const anterior = tarea.responsable?.id ?? null;
+        if (responsable.id !== anterior) {
+          cambios.responsable = responsable.id;
+          cambios.responsableAnterior = anterior;
+          // Traspaso: queda pendiente hasta que la nueva persona la acepte
+          // (si se la asigna a sí misma, ya está aceptada).
+          cambios.aceptacion = responsable.id && responsable.id !== user.id ? "pendiente_aceptacion" : "aceptada";
+          cambios.responsableSugerido = null;
+        }
+      }
       if (Object.keys(cambios).length === 0) return ctx.badRequest("Nada que actualizar.");
 
       await strapi.documents(UID).update({ documentId: tarea.documentId, data: cambios as any });
+      const fila = await strapi.db.query(UID).findOne({ where: { documentId: tarea.documentId }, populate: POPULATE });
+      ctx.body = { data: dtoTarea(fila) };
+    },
+
+    // PUT /tareas/:id/aceptar — solo la persona a quien se traspasó.
+    async aceptar(ctx) {
+      const user = ctx.state.user;
+      if (!user) return ctx.unauthorized();
+      const a = await alcance(user);
+      const tarea = await tareaVisible(ctx.params.id, a);
+      if (!tarea) return ctx.notFound("Tarea no encontrada.");
+      if (tarea.responsable?.id !== user.id) return ctx.forbidden("Solo la persona asignada puede aceptar la tarea.");
+      if (tarea.aceptacion !== "pendiente_aceptacion") {
+        ctx.body = { data: dtoTarea(tarea), meta: { yaAceptada: true } };
+        return;
+      }
+      await strapi.documents(UID).update({ documentId: tarea.documentId, data: { aceptacion: "aceptada" } as any });
       const fila = await strapi.db.query(UID).findOne({ where: { documentId: tarea.documentId }, populate: POPULATE });
       ctx.body = { data: dtoTarea(fila) };
     },

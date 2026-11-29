@@ -42,7 +42,11 @@ describe("prueba 2: por el agente", () => {
   it("prospectos, tareas y bitácora: solo casos propios", async () => {
     const ctx = ctxDe(s, "esp1");
     const p = await listarProspectos(ctx);
-    expect(p.prospectos.map((c: any) => c.folio)).toEqual(["LYM-TEST-F09"]);
+    // De la semilla base solo F09; la fase 2 (folios G, doctor A) agrega G01 y G05, también del doctor A.
+    const folios = p.prospectos.map((c: any) => c.folio);
+    expect(folios.filter((f: string) => f.startsWith("LYM-TEST-F"))).toEqual(["LYM-TEST-F09"]);
+    const deA = new Set(["LYM-TEST-F09", ...(s as any).fase2 ? ["LYM-TEST-G01", "LYM-TEST-G05"] : []]);
+    expect(folios.every((f: string) => deA.has(f))).toBe(true);
 
     await expect(registrarActividad(ctx, { caso: "LYM-TEST-M04", texto: "nota" })).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(crearTarea(ctx, { caso: "LYM-TEST-M04", titulo: "x" })).rejects.toMatchObject({ code: "NOT_FOUND" });

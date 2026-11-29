@@ -4,6 +4,7 @@ import path from 'path';
 
 import { registrarDerivadosDeFicha } from './api/product/utils/derivar-ficha';
 import { programarResumenes } from './api/resumen/utils/programar';
+import { programarOperacion } from './api/operacion/utils/reloj';
 
 // Se resuelve desde la raiz del proyecto y no con una ruta relativa: este
 // archivo vive en src/index.ts en desarrollo y en dist/src/index.js una vez
@@ -128,6 +129,8 @@ async function asegurarIndicesDelAgente(strapi) {
     for (const [uid, nombre] of [
       ['api::actividad.actividad', 'actividades_op_key_uq'],
       ['api::tarea.tarea', 'tareas_op_key_uq'],
+      ['api::estudio.estudio', 'estudios_op_key_uq'],
+      ['api::entrega.entrega', 'entregas_op_key_uq'],
     ]) {
       const meta = strapi.db.metadata.get(uid);
       await knex.raw('CREATE UNIQUE INDEX IF NOT EXISTS ?? ON ?? (??)', [
@@ -136,7 +139,7 @@ async function asegurarIndicesDelAgente(strapi) {
         meta.attributes.opKey.columnName,
       ]);
     }
-    strapi.log.info('[agente] índices únicos de opKey (actividad, tarea) listos');
+    strapi.log.info('[agente] índices únicos de opKey (actividad, tarea, estudio, entrega) listos');
   } catch (error) {
     strapi.log.error(`[agente] no se pudieron asegurar los índices de opKey: ${error.message}`);
   }
@@ -166,6 +169,8 @@ export default {
     await asegurarIndicesDelAgente(strapi);
     // Resúmenes diario/semanal por correo: solo con RESUMENES_CRON=true.
     programarResumenes(strapi);
+    // Rutinas del agente (brief, seguimiento, supervisión, WBR) y detección: solo con OPERACION_CRON=true.
+    programarOperacion(strapi);
 
     const provider = strapi.config.get('plugin::upload.provider');
     if (provider !== 'aws-s3') {

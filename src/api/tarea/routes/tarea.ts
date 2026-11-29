@@ -20,6 +20,12 @@ export default {
     },
     {
       method: 'PUT',
+      path: '/tareas/:id/aceptar',
+      handler: 'tarea.aceptar',
+      config: { auth: { scope: ['api::case.case.find'] }, policies: [], middlewares: [] },
+    },
+    {
+      method: 'PUT',
       path: '/tareas/:id',
       handler: 'tarea.update',
       config: { auth: { scope: ['api::case.case.update'] }, policies: [], middlewares: [] },

@@ -5,6 +5,7 @@
 #   bash agente/servicio/scripts/strapi-local.sh develop   # admin + API con autoreload
 #   bash agente/servicio/scripts/strapi-local.sh start     # API ya compilada (pruebas)
 #   bash agente/servicio/scripts/strapi-local.sh sembrar   # BD nueva con datos sintéticos
+#   bash agente/servicio/scripts/strapi-local.sh sembrar-fase2  # + equipo, cirugías, estudios (encargo LOS)
 #
 # Las variables se exportan aquí y dotenv no pisa variables ya definidas: aunque
 # exista un .env con DATABASE_URL de Neon, este script usa SQLite. Por si acaso,
@@ -29,11 +30,14 @@ export JWT_SECRET=local-agente-jwt
 export STRIPE_KEY=sk_test_local_agente_sin_uso
 export CLIENT_URL=http://localhost:3000
 export RESUMENES_CRON=false
+export OPERACION_CRON=false
 
 case "${1:-develop}" in
   develop) exec npx strapi develop ;;
   start)   exec npx strapi start ;;
   build)   exec npx strapi build ;;
+  tipos)   exec npx strapi ts:generate-types ;;
   sembrar) exec node agente/servicio/scripts/sembrar.mjs ;;
-  *) echo "uso: $0 develop|start|build|sembrar" >&2; exit 2 ;;
+  sembrar-fase2) exec node agente/servicio/scripts/sembrar-fase2.mjs ;;
+  *) echo "uso: $0 develop|start|build|tipos|sembrar|sembrar-fase2" >&2; exit 2 ;;
 esac

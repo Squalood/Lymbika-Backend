@@ -1,0 +1,205 @@
+/**
+ * Foto de la operación para las rutinas: casos, tareas, estudios, bitácora
+ * reciente, entregas del día y facturas. Se carga una vez por ciclo y las
+ * rutinas (funciones puras en rutinas.ts) calculan sobre ella.
+ *
+ * Regla 12: aquí no entra el nombre del paciente ni su teléfono; solo folio.
+ */
+
+import { incluirCasosDePrueba } from "../../resumen/utils/datos";
+import { sumarDias } from "../../case/utils/fechas";
+
+export type CasoOp = {
+  id: number;
+  documentId: string;
+  folio: string;
+  estado: string;
+  abierto: boolean;
+  priority: string | null;
+  emergencyFlag: boolean;
+  nextAction: string | null;
+  ownerId: number | null;
+  nextActionDue: string | null;
+  nextReviewDate: string | null;
+  blocker: string | null;
+  surgeryDate: string | null;
+  surgeryDateConfirmed: boolean;
+  quotePresented: boolean;
+  surgeryIndicated: string | null;
+  intent: string | null;
+  channel: string | null;
+  closeReason: string | null;
+  especialista: string | null;
+  hospital: string | null;
+  especialidad: string | null;
+  createdAt: string;
+  updatedAt: string;
+  ultimaActividad: string | null;
+};
+
+export type TareaOp = {
+  documentId: string;
+  titulo: string;
+  estado: string;
+  tipo: string;
+  confidencial: boolean;
+  prioridad: string;
+  vencimiento: string | null;
+  minutos: number;
+  responsableId: number | null;
+  sugeridoId: number | null;
+  aceptacion: string;
+  evidencia: string | null;
+  completadaEn: string | null;
+  bloqueadaDesde: string | null;
+  casoDocumentId: string | null;
+  folio: string | null;
+  createdAt: string;
+};
+
+export type EstudioOp = {
+  documentId: string;
+  tipo: string;
+  estado: string;
+  fechaPrometida: string | null;
+  requerido: boolean;
+  casoDocumentId: string | null;
+  folio: string | null;
+  responsableId: number | null;
+};
+
+export type ActividadOp = { casoDocumentId: string; folio: string; autorId: number | null; tipo: string; fecha: string; cambios: any };
+export type EntregaOp = { tipo: string; destinatarioId: number | null; respondida: boolean; fecha: string };
+export type FacturaOp = { estado: string; estadoPago: string | null; total: number; fecha: string | null };
+
+export type Snapshot = {
+  casos: CasoOp[];
+  tareas: TareaOp[];
+  estudios: EstudioOp[];
+  actividades: ActividadOp[];
+  entregasHoy: EntregaOp[];
+  facturas: FacturaOp[] | null; // null = no se pudo leer (ND)
+};
+
+const iso = (v: any) => (v instanceof Date ? v.toISOString() : v == null ? null : String(v));
+const CERRADAS = ["closed_won", "closed_lost"];
+
+export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot> {
+  const filtrosCaso: any[] = [];
+  if (!incluirCasosDePrueba()) filtrosCaso.push({ isTest: { $ne: true } });
+  const desdeActividad = `${sumarDias(hoy, -40)}T00:00:00.000Z`;
+
+  const [casos, tareas, estudios, actividades, entregas] = await Promise.all([
+    strapi.db.query("api::case.case").findMany({
+      where: filtrosCaso.length ? { $and: filtrosCaso } : {},
+      select: [
+        "documentId", "caseNumber", "estado", "priority", "emergencyFlag", "nextAction", "nextActionDue",
+        "nextReviewDate", "blocker", "surgeryDate", "surgeryDateConfirmed", "quotePresented", "surgeryIndicated",
+        "intent", "channel", "closeReason", "createdAt", "updatedAt",
+      ],
+      populate: {
+        nextActionOwner: { select: ["id"] },
+        selected_doctor: { select: ["doctorName"] },
+        hospital: { select: ["hospitalName"] },
+        medical_service: { select: ["name"], populate: { specialty: { select: ["serviceName"] } } },
+      },
+    }),
+    strapi.db.query("api::tarea.tarea").findMany({
+      select: ["documentId", "titulo", "estado", "tipoTrabajo", "confidencial", "prioridad", "vencimiento", "minutosEstimados", "aceptacion", "evidencia", "completadaEn", "bloqueadaDesde", "createdAt"],
+      populate: { responsable: { select: ["id"] }, responsableSugerido: { select: ["id"] }, caso: { select: ["documentId", "caseNumber"] } },
+    }),
+    strapi.db.query("api::estudio.estudio").findMany({
+      select: ["documentId", "tipo", "estado", "fechaPrometida", "requeridoParaCirugia"],
+      populate: { caso: { select: ["documentId", "caseNumber"] }, responsable: { select: ["id"] } },
+    }),
+    strapi.db.query("api::actividad.actividad").findMany({
+      where: { fecha: { $gte: desdeActividad } },
+      select: ["tipo", "fecha", "cambios"],
+      populate: { caso: { select: ["documentId", "caseNumber"] }, autor: { select: ["id"] } },
+    }),
+    strapi.db.query("api::entrega.entrega").findMany({
+      where: { fecha: { $eq: hoy } },
+      select: ["tipo", "fecha", "respondidaEn"],
+      populate: { destinatario: { select: ["id"] } },
+    }),
+  ]);
+
+  let facturas: FacturaOp[] | null = null;
+  try {
+    const f = await strapi.db.query("api::factura.factura").findMany({ select: ["estado", "estadoPago", "total", "fecha"] });
+    facturas = f.map((x: any) => ({ estado: x.estado, estadoPago: x.estadoPago ?? null, total: Number(x.total ?? 0), fecha: iso(x.fecha) }));
+  } catch {
+    facturas = null;
+  }
+
+  const ultima = new Map<string, string>();
+  const acts: ActividadOp[] = [];
+  for (const a of actividades) {
+    if (!a.caso?.documentId) continue;
+    const fecha = iso(a.fecha)!;
+    acts.push({ casoDocumentId: a.caso.documentId, folio: a.caso.caseNumber, autorId: a.autor?.id ?? null, tipo: a.tipo, fecha, cambios: a.cambios });
+    if (!ultima.has(a.caso.documentId) || ultima.get(a.caso.documentId)! < fecha) ultima.set(a.caso.documentId, fecha);
+  }
+
+  return {
+    casos: casos.map((c: any) => ({
+      id: c.id,
+      documentId: c.documentId,
+      folio: c.caseNumber ?? "sin folio",
+      estado: c.estado,
+      abierto: !CERRADAS.includes(c.estado),
+      priority: c.priority ?? null,
+      emergencyFlag: Boolean(c.emergencyFlag),
+      nextAction: c.nextAction ?? null,
+      ownerId: c.nextActionOwner?.id ?? null,
+      nextActionDue: c.nextActionDue ?? null,
+      nextReviewDate: c.nextReviewDate ?? null,
+      blocker: c.blocker ?? null,
+      surgeryDate: iso(c.surgeryDate),
+      surgeryDateConfirmed: Boolean(c.surgeryDateConfirmed),
+      quotePresented: Boolean(c.quotePresented),
+      surgeryIndicated: c.surgeryIndicated ?? null,
+      intent: c.intent ?? null,
+      channel: c.channel ?? null,
+      closeReason: c.closeReason ?? null,
+      especialista: c.selected_doctor?.doctorName ?? null,
+      hospital: c.hospital?.hospitalName ?? null,
+      especialidad: c.medical_service?.specialty?.serviceName ?? c.medical_service?.name ?? null,
+      createdAt: iso(c.createdAt)!,
+      updatedAt: iso(c.updatedAt)!,
+      ultimaActividad: ultima.get(c.documentId) ?? null,
+    })),
+    tareas: tareas.map((t: any) => ({
+      documentId: t.documentId,
+      titulo: t.titulo,
+      estado: t.estado,
+      tipo: t.tipoTrabajo ?? "seguimiento",
+      confidencial: Boolean(t.confidencial),
+      prioridad: t.prioridad ?? "normal",
+      vencimiento: t.vencimiento ?? null,
+      minutos: t.minutosEstimados ?? 30,
+      responsableId: t.responsable?.id ?? null,
+      sugeridoId: t.responsableSugerido?.id ?? null,
+      aceptacion: t.aceptacion ?? "aceptada",
+      evidencia: t.evidencia ?? null,
+      completadaEn: iso(t.completadaEn),
+      bloqueadaDesde: iso(t.bloqueadaDesde),
+      casoDocumentId: t.caso?.documentId ?? null,
+      folio: t.caso?.caseNumber ?? null,
+      createdAt: iso(t.createdAt)!,
+    })),
+    estudios: estudios.map((e: any) => ({
+      documentId: e.documentId,
+      tipo: e.tipo,
+      estado: e.estado,
+      fechaPrometida: e.fechaPrometida ?? null,
+      requerido: e.requeridoParaCirugia !== false,
+      casoDocumentId: e.caso?.documentId ?? null,
+      folio: e.caso?.caseNumber ?? null,
+      responsableId: e.responsable?.id ?? null,
+    })),
+    actividades: acts,
+    entregasHoy: entregas.map((e: any) => ({ tipo: e.tipo, destinatarioId: e.destinatario?.id ?? null, respondida: Boolean(e.respondidaEn), fecha: e.fecha })),
+    facturas,
+  };
+}

@@ -987,6 +987,135 @@ export interface ApiDoctorDoctor extends Struct.CollectionTypeSchema {
   };
 }
 
+export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
+  collectionName: 'entregas';
+  info: {
+    description: 'Lo que el agente entreg\u00F3 a una persona (brief, excepciones, reporte, pregunta de seguimiento, supervisi\u00F3n, planeaci\u00F3n, WBR o alerta). opKey \u00FAnico: cada rutina sale una sola vez por persona y d\u00EDa, aunque el servidor se reinicie.';
+    displayName: 'Entrega';
+    pluralName: 'entregas';
+    singularName: 'entrega';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    contenido: Schema.Attribute.JSON;
+    correo: Schema.Attribute.Enumeration<
+      ['enviado', 'sin_smtp', 'sin_correo', 'fallido']
+    > &
+      Schema.Attribute.DefaultTo<'sin_smtp'>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    destinatario: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    fecha: Schema.Attribute.Date & Schema.Attribute.Required;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::entrega.entrega'
+    > &
+      Schema.Attribute.Private;
+    opKey: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique;
+    publishedAt: Schema.Attribute.DateTime;
+    respondidaEn: Schema.Attribute.DateTime;
+    respuesta: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 4000;
+      }>;
+    texto: Schema.Attribute.Text;
+    tipo: Schema.Attribute.Enumeration<
+      [
+        'brief',
+        'excepciones',
+        'reporte_dia',
+        'pregunta',
+        'supervision',
+        'planeacion',
+        'wbr',
+        'alerta',
+      ]
+    > &
+      Schema.Attribute.Required;
+    titulo: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 200;
+      }>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiEstudioEstudio extends Struct.CollectionTypeSchema {
+  collectionName: 'estudios';
+  info: {
+    description: 'Estudio solicitado para un caso: solo su estado y log\u00EDstica. Nunca guarda ni resume el contenido cl\u00EDnico del resultado.';
+    displayName: 'Estudio';
+    pluralName: 'estudios';
+    singularName: 'estudio';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    caso: Schema.Attribute.Relation<'manyToOne', 'api::case.case'>;
+    costo: Schema.Attribute.Decimal &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 0;
+        },
+        number
+      >;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    estado: Schema.Attribute.Enumeration<
+      ['solicitado', 'agendado', 'realizado', 'resultado_recibido', 'cancelado']
+    > &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'solicitado'>;
+    fechaPrometida: Schema.Attribute.Date;
+    fechaResultado: Schema.Attribute.DateTime;
+    laboratorio: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::laboratorio.laboratorio'
+    >;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::estudio.estudio'
+    > &
+      Schema.Attribute.Private;
+    opKey: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique;
+    proveedor: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 120;
+      }>;
+    publishedAt: Schema.Attribute.DateTime;
+    requeridoParaCirugia: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<true>;
+    responsable: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    tipo: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 120;
+      }>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface ApiFacturaFactura extends Struct.CollectionTypeSchema {
   collectionName: 'facturas';
   info: {
@@ -2330,7 +2459,7 @@ export interface ApiStripeEventStripeEvent extends Struct.CollectionTypeSchema {
 export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
   collectionName: 'tareas';
   info: {
-    description: 'Tarea de seguimiento ligada a un caso, con responsable y vencimiento. opKey es \u00FAnico y hace idempotente el alta.';
+    description: 'Tarea de seguimiento (ligada a un caso o administrativa), con responsable, vencimiento, estado, tipo de trabajo y confidencialidad. opKey es \u00FAnico y hace idempotente el alta.';
     displayName: 'Tarea';
     pluralName: 'tareas';
     singularName: 'tarea';
@@ -2339,28 +2468,102 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
     draftAndPublish: false;
   };
   attributes: {
+    aceptacion: Schema.Attribute.Enumeration<
+      ['aceptada', 'pendiente_aceptacion']
+    > &
+      Schema.Attribute.DefaultTo<'aceptada'>;
     autor: Schema.Attribute.Relation<
       'manyToOne',
       'plugin::users-permissions.user'
     >;
+    bloqueadaDesde: Schema.Attribute.DateTime;
     caso: Schema.Attribute.Relation<'manyToOne', 'api::case.case'>;
+    completadaEn: Schema.Attribute.DateTime;
+    confidencial: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
-    estado: Schema.Attribute.Enumeration<['pendiente', 'hecha', 'cancelada']> &
+    estado: Schema.Attribute.Enumeration<
+      ['pendiente', 'en_curso', 'bloqueada', 'hecha', 'cancelada']
+    > &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'pendiente'>;
+    evidencia: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 2000;
+      }>;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<'oneToMany', 'api::tarea.tarea'> &
       Schema.Attribute.Private;
+    minutosEstimados: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 480;
+          min: 1;
+        },
+        number
+      > &
+      Schema.Attribute.DefaultTo<30>;
+    motivo: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 1000;
+      }>;
     opKey: Schema.Attribute.String &
       Schema.Attribute.Required &
       Schema.Attribute.Unique;
+    origen: Schema.Attribute.Enumeration<
+      [
+        'manual',
+        'agente',
+        'deteccion',
+        'seguimiento_paciente',
+        'estudio',
+        'whatsapp',
+        'escalamiento',
+      ]
+    > &
+      Schema.Attribute.DefaultTo<'manual'>;
+    prioridad: Schema.Attribute.Enumeration<['normal', 'alta', 'urgente']> &
+      Schema.Attribute.DefaultTo<'normal'>;
     publishedAt: Schema.Attribute.DateTime;
     responsable: Schema.Attribute.Relation<
       'manyToOne',
       'plugin::users-permissions.user'
     >;
+    responsableAnterior: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    responsableSugerido: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    tipoTrabajo: Schema.Attribute.Enumeration<
+      [
+        'seguimiento',
+        'cotizacion',
+        'estudio',
+        'logistica_quirurgica',
+        'agenda',
+        'farmacia',
+        'comunidades',
+        'facturacion',
+        'pagos',
+        'depositos',
+        'conciliacion',
+        'honorarios',
+        'nomina',
+        'contratos',
+        'administracion',
+        'administracion_apoyo',
+        'control',
+        'datos',
+        'incidencia',
+        'decision_clinica',
+        'decision_direccion',
+      ]
+    > &
+      Schema.Attribute.DefaultTo<'seguimiento'>;
     titulo: Schema.Attribute.String &
       Schema.Attribute.Required &
       Schema.Attribute.SetMinMaxLength<{
@@ -2889,8 +3092,11 @@ export interface PluginUsersPermissionsUser
     draftAndPublish: false;
   };
   attributes: {
+    areasTrabajo: Schema.Attribute.JSON;
     bio: Schema.Attribute.Text;
     blocked: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    bloqueFin: Schema.Attribute.String;
+    bloqueInicio: Schema.Attribute.String;
     confirmationToken: Schema.Attribute.String & Schema.Attribute.Private;
     confirmed: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
     createdAt: Schema.Attribute.DateTime;
@@ -2903,6 +3109,14 @@ export interface PluginUsersPermissionsUser
         minLength: 6;
       }>;
     firstName: Schema.Attribute.String;
+    horasJornada: Schema.Attribute.Decimal &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 24;
+          min: 0;
+        },
+        number
+      >;
     lastName: Schema.Attribute.String;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
@@ -2914,6 +3128,9 @@ export interface PluginUsersPermissionsUser
       Schema.Attribute.DefaultTo<false>;
     membershipManual: Schema.Attribute.Boolean &
       Schema.Attribute.DefaultTo<false>;
+    nivelEquipo: Schema.Attribute.Enumeration<
+      ['operativo', 'control', 'tecnico', 'direccion_medica', 'direccion']
+    >;
     password: Schema.Attribute.Password &
       Schema.Attribute.Private &
       Schema.Attribute.SetMinMaxLength<{
@@ -2957,6 +3174,8 @@ export interface PluginUsersPermissionsUser
       Schema.Attribute.SetMinMaxLength<{
         minLength: 3;
       }>;
+    veConfidencial: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
   };
 }
 
@@ -2980,6 +3199,8 @@ declare module '@strapi/strapi' {
       'api::compra-pos.compra-pos': ApiCompraPosCompraPos;
       'api::devolucion-pos.devolucion-pos': ApiDevolucionPosDevolucionPos;
       'api::doctor.doctor': ApiDoctorDoctor;
+      'api::entrega.entrega': ApiEntregaEntrega;
+      'api::estudio.estudio': ApiEstudioEstudio;
       'api::factura.factura': ApiFacturaFactura;
       'api::faq-group.faq-group': ApiFaqGroupFaqGroup;
       'api::home-page.home-page': ApiHomePageHomePage;

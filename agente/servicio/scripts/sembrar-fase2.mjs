@@ -1,0 +1,157 @@
+/**
+ * Segunda etapa de la semilla (encargo LOS): equipo con perfiles de jornada,
+ * casos con cirugías, prospectos, estudios, tareas confidenciales y una
+ * sobrecarga. Se corre DESPUÉS de la pasada A (prueba 7 de conteos exactos),
+ * sobre la misma BD SQLite: `scripts/strapi-local.sh sembrar-fase2`.
+ *
+ * Personas sintéticas por rol (ningún nombre real): Mario (seguimiento),
+ * Olga (cotizaciones), Vera (agenda), Dra. Delia (dirección médica +
+ * administración, ve lo confidencial), Rita (control, 17:00–19:00), Ariel
+ * (datos, 09:00–11:00) y Dr. Darío (dirección). Fechas relativas a hoy.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { hoyJuarez, sumarDias } from "../tests/fixtures/casos-sinteticos.mjs";
+
+const RAIZ = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../..");
+const require = createRequire(path.join(RAIZ, "package.json"));
+if (process.env.DATABASE_CLIENT !== "sqlite" || !String(process.env.DATABASE_FILENAME).startsWith(".tmp/")) {
+  console.error("[sembrar-fase2] solo con SQLite bajo .tmp/. Usa scripts/strapi-local.sh sembrar-fase2.");
+  process.exit(2);
+}
+const archivoSemilla = path.join(RAIZ, ".tmp", "agente-semilla.json");
+const semilla = JSON.parse(fs.readFileSync(archivoSemilla, "utf8"));
+if (semilla.fase2) {
+  console.error("[sembrar-fase2] ya se sembró la fase 2 en esta BD; vuelve a correr `sembrar` primero.");
+  process.exit(2);
+}
+
+process.chdir(RAIZ);
+const { createStrapi, compileStrapi } = require("@strapi/strapi");
+const strapi = await createStrapi(await compileStrapi()).load();
+
+const hoy = hoyJuarez();
+const d = (n) => sumarDias(hoy, n);
+const instante = (dia, hora = "17:00:00") => `${dia}T${hora}.000Z`;
+const U = "plugin::users-permissions.user";
+
+// ── Rol del equipo: permisos de case + users/me (igual que la semilla base) ──
+const rol = await strapi.db.query("plugin::users-permissions.role").findOne({ where: { type: "coordinacion-prueba" } });
+
+async function persona(username, nombre, perfil) {
+  const u = await strapi.plugin("users-permissions").service("user").add({
+    username,
+    email: `${username}@prueba.invalid`,
+    password: semilla.contrasena,
+    provider: "local",
+    confirmed: true,
+    blocked: false,
+    role: rol.id,
+    firstName: nombre,
+    lastName: "Sintético",
+  });
+  await strapi.db.query(U).update({ where: { id: u.id }, data: perfil });
+  const jwt = strapi.plugin("users-permissions").service("jwt").issue({ id: u.id });
+  return { id: u.id, documentId: u.documentId, username, nombre, jwt };
+}
+
+const equipo = {
+  seguimiento: await persona("seguimiento", "Mario", { horasJornada: 8, areasTrabajo: ["seguimiento"], nivelEquipo: "operativo" }),
+  cotizaciones: await persona("cotizaciones", "Olga", { horasJornada: 8, areasTrabajo: ["cotizaciones"], nivelEquipo: "operativo" }),
+  agenda: await persona("agenda", "Vera", { horasJornada: 8, areasTrabajo: ["agenda"], nivelEquipo: "operativo" }),
+  direccionmedica: await persona("direccionmedica", "Dra. Delia", {
+    horasJornada: 8,
+    areasTrabajo: ["direccion_medica", "administracion"],
+    nivelEquipo: "direccion_medica",
+    veConfidencial: true,
+  }),
+  control: await persona("control", "Rita", { horasJornada: 2, bloqueInicio: "17:00", bloqueFin: "19:00", areasTrabajo: ["control"], nivelEquipo: "control" }),
+  datos: await persona("datos", "Ariel", { horasJornada: 2, bloqueInicio: "09:00", bloqueFin: "11:00", areasTrabajo: ["datos"], nivelEquipo: "tecnico" }),
+  direccion: await persona("direccion", "Dr. Darío", { horasJornada: 0, areasTrabajo: ["direccion"], nivelEquipo: "direccion", veConfidencial: true }),
+};
+
+// ── Catálogos ───────────────────────────────────────────────────────────────
+async function publicado(uid, data) {
+  const doc = await strapi.documents(uid).create({ data, status: "published" });
+  return doc.documentId;
+}
+const hospitales = {
+  norte: await publicado("api::hospital.hospital", { hospitalName: "Hospital Sintético Norte", slug: "hospital-sintetico-norte" }),
+  sur: await publicado("api::hospital.hospital", { hospitalName: "Hospital Sintético Sur", slug: "hospital-sintetico-sur" }),
+};
+const especialidad = await publicado("api::service.service", { serviceName: "Ortopedia (prueba)", slug: "ortopedia-prueba" });
+const especialidad2 = await publicado("api::service.service", { serviceName: "Cirugía general (prueba)", slug: "cirugia-general-prueba" });
+const servicios = {
+  rodilla: await publicado("api::medical-service.medical-service", { name: "Rodilla (prueba)", slug: "rodilla-prueba", type: "procedure", specialty: especialidad }),
+  hernia: await publicado("api::medical-service.medical-service", { name: "Hernia (prueba)", slug: "hernia-prueba", type: "procedure", specialty: especialidad2 }),
+};
+const laboratorio = await publicado("api::laboratorio.laboratorio", { name: "Laboratorio Sintético" });
+
+// ── Casos (isTest), relativos a hoy ─────────────────────────────────────────
+const meta = strapi.db.metadata.get("api::case.case");
+const base = { isTest: true, consent: true, fullName: "Paciente Sintético", phone: "+520000000000", city: "Ciudad Juárez", priority: "normal" };
+const casos = {};
+async function caso(folio, { owner, doctor, hospital, servicio, actualizado, ...campos }) {
+  const c = await strapi.documents("api::case.case").create({
+    data: {
+      ...base,
+      caseNumber: `LYM-TEST-${folio}`,
+      nextAction: "Dar seguimiento",
+      nextActionDue: d(2),
+      ...campos,
+      ...(owner ? { nextActionOwner: equipo[owner].id } : {}),
+      ...(doctor ? { selected_doctor: semilla.doctores[doctor].documentId } : {}),
+      ...(hospital ? { hospital: hospitales[hospital] } : {}),
+      ...(servicio ? { medical_service: servicios[servicio] } : {}),
+    },
+  });
+  if (actualizado) {
+    await strapi.db.connection(meta.tableName).where("document_id", c.documentId).update({ [meta.attributes.updatedAt.columnName]: new Date(actualizado).getTime() });
+  }
+  casos[folio] = c.documentId;
+  return c.documentId;
+}
+await caso("G01", { owner: "seguimiento", doctor: "A", hospital: "norte", servicio: "rodilla", estado: "scheduled", surgeryDate: instante(d(2)), surgeryDateConfirmed: false, channel: "whatsapp", surgeryIndicated: "yes" });
+await caso("G02", { owner: "seguimiento", doctor: "B", hospital: "norte", servicio: "hernia", estado: "closed_won", surgeryDate: instante(d(-1)), surgeryDateConfirmed: true, channel: "phone" });
+await caso("G03", { owner: "agenda", doctor: "A", hospital: "sur", servicio: "rodilla", estado: "in_follow_up", surgeryDate: instante(d(-7)), surgeryDateConfirmed: true, channel: "in_person" });
+await caso("G04", { owner: "seguimiento", doctor: "B", servicio: "hernia", estado: "in_decision", quotePresented: true, quoteAmount: 64000, surgeryIndicated: "yes", channel: "web", actualizado: instante(d(-5)) });
+await caso("G05", { owner: null, doctor: "A", servicio: "rodilla", estado: "in_assessment", intent: "cost", nextAction: null, nextActionDue: null, channel: "whatsapp" });
+await caso("G06", { owner: "cotizaciones", doctor: "B", hospital: "sur", servicio: "hernia", estado: "scheduled", surgeryDate: instante(d(5)), surgeryDateConfirmed: true, channel: "phone", surgeryIndicated: "yes" });
+
+// ── Estudios ────────────────────────────────────────────────────────────────
+async function estudio(opKey, folio, campos) {
+  await strapi.documents("api::estudio.estudio").create({
+    data: { caso: casos[folio], laboratorio, responsable: equipo.cotizaciones.id, requeridoParaCirugia: true, opKey, ...campos },
+  });
+}
+await estudio("semilla:est:G01:bh", "G01", { tipo: "Biometría hemática", estado: "solicitado", fechaPrometida: d(-1), costo: 450 });
+await estudio("semilla:est:G06:ecg", "G06", { tipo: "Electrocardiograma", estado: "agendado", fechaPrometida: d(1), costo: 600 });
+await estudio("semilla:est:G06:val", "G06", { tipo: "Valoración preoperatoria", estado: "resultado_recibido", fechaPrometida: d(-2), fechaResultado: instante(d(-2)) });
+
+// ── Tareas ──────────────────────────────────────────────────────────────────
+const tareas = {};
+async function tarea(clave, campos) {
+  const t = await strapi.documents("api::tarea.tarea").create({
+    data: { estado: "pendiente", aceptacion: "aceptada", prioridad: "normal", origen: "manual", opKey: `semilla:tarea:${clave}`, ...campos },
+  });
+  tareas[clave] = t.documentId;
+}
+const ahora = Date.now();
+await tarea("conciliacion", { titulo: "Conciliar depósitos de la semana", tipoTrabajo: "conciliacion", confidencial: true, minutosEstimados: 60, responsable: equipo.direccionmedica.id, vencimiento: d(-2) });
+await tarea("honorarios", { titulo: "Revisar honorarios del Dr. Sintético B", tipoTrabajo: "honorarios", confidencial: true, minutosEstimados: 30, responsable: equipo.direccionmedica.id, vencimiento: d(0) });
+await tarea("llamarG04", { caso: casos.G04, titulo: "Llamar por la cotización de hernia", tipoTrabajo: "seguimiento", minutosEstimados: 15, responsable: equipo.seguimiento.id, vencimiento: d(-1) });
+await tarea("trasladoG01", { caso: casos.G01, titulo: "Confirmar traslado al hospital", tipoTrabajo: "seguimiento", minutosEstimados: 15, responsable: equipo.seguimiento.id, vencimiento: d(0), estado: "hecha", completadaEn: new Date(ahora - 3600_000).toISOString() });
+await tarea("apoyo", { titulo: "Ordenar expedientes administrativos (no confidencial)", tipoTrabajo: "administracion_apoyo", minutosEstimados: 30, responsable: equipo.seguimiento.id, vencimiento: d(0) });
+await tarea("cotizG06", { caso: casos.G06, titulo: "Cotización de anestesia", tipoTrabajo: "cotizacion", minutosEstimados: 45, responsable: equipo.cotizaciones.id, vencimiento: d(0), estado: "bloqueada", motivo: "Falta respuesta del hospital", bloqueadaDesde: new Date(ahora - 30 * 3600_000).toISOString() });
+await tarea("agendaG03", { caso: casos.G03, titulo: "Agendar consulta de revisión", tipoTrabajo: "agenda", minutosEstimados: 15, responsable: equipo.agenda.id, responsableAnterior: equipo.seguimiento.id, aceptacion: "pendiente_aceptacion", vencimiento: d(0) });
+for (let i = 1; i <= 4; i++) {
+  await tarea(`incidencia${i}`, { titulo: `Incidencia sintética ${i}: revisar sincronización`, tipoTrabajo: "incidencia", minutosEstimados: 45, responsable: equipo.datos.id, vencimiento: d(0) });
+}
+
+semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio };
+fs.writeFileSync(archivoSemilla, JSON.stringify(semilla, null, 2));
+console.log(`[sembrar-fase2] listo: ${Object.keys(equipo).length} personas, ${Object.keys(casos).length} casos, ${Object.keys(tareas).length} tareas, 3 estudios (hoy ${hoy}).`);
+await strapi.destroy();
+process.exit(0);

@@ -3,6 +3,7 @@ import {
   generarToken,
   siguienteNumeroDeCaso,
 } from "../../utils/identidad-caso";
+import { alertarUrgencia } from "../../../operacion/utils/alertas";
 
 /**
  * Completa la identidad de un caso creado desde el panel de Strapi, donde el
@@ -21,6 +22,18 @@ export default {
     if (!data.patientLink) data.patientLink = enlacePaciente(data.accessToken);
     if (!data.caseNumber) data.caseNumber = await siguienteNumeroDeCaso(strapi);
     if (!data.source) data.source = "coordinacion";
+  },
+
+  // ── Urgencia clínica (encargo LOS 8): alerta inmediata a dirección médica ──
+  // Sin esperar el brief ni aprobación. Solo folio y fuente; nunca lanza.
+  async afterCreate(event) {
+    const caso = event.result;
+    if (!caso?.emergencyFlag || !caso.documentId) return;
+    try {
+      await alertarUrgencia(strapi, { casoDocumentId: caso.documentId, fuente: caso.source ?? "alta de caso", marca: "alta" });
+    } catch (error) {
+      strapi.log.error(`[case.urgencia] ${caso.caseNumber}: no se pudo alertar: ${error.message}`);
+    }
   },
 
   // ── Bitácora de cambios de etapa ─────────────────────────────────────────
