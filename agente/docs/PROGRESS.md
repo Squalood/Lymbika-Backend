@@ -2,12 +2,49 @@
 
 Fase actual: **operación autónoma (encargo LOS, puntos 1–18) y rediseño del asistente — implementados en `agente/fase-0` (backend y frontend), pendientes de revisión de Adrián y aprobación del Dr. Parra.** La fase 1 sigue también pendiente de revisión. No se hizo push a `main`, merge ni despliegue. No se tocó Neon ni ninguna base real.
 
-- Repositorio / rama: `Squalood/Lymbika-Backend` · `agente/fase-0`.
+- Repositorios / rama: `Squalood/Lymbika-Backend` y `Squalood/Lymbika-Frontend` · `agente/fase-0`.
 - Entorno de pruebas: Strapi 5.36.1 local con SQLite (`.tmp/agente-local.db`) y datos sintéticos `isTest = true`, creados por `agente/servicio/scripts/sembrar.mjs`. Node 22.23.5.
 - Decisiones confirmadas: Adrián como consejero técnico (revisa, no ejecuta), un agente general, MCP privado modular, servicios independientes de IA, datos sintéticos, V4 como alcance.
 - Próxima acción: revisión de Adrián (lista abajo) y aprobación de la fase 1 por el Dr. Parra. No se continúa sin ella.
 
 ## Registro de entregas
+
+### Verificación independiente de la rama integrada y arreglo en teléfono — 29 de noviembre de 2026
+
+Hecha desde otra sesión de Claude Code (contenedor en la nube), sobre lo que quedó en GitHub tras la integración: backend `4f7c51b`, frontend `c2d84fa`. Todo local, con SQLite y la semilla sintética (fase 1 + fase 2); nada contra Neon ni producción.
+
+**Commit nuevo (frontend):** `0e782eb` oculta el botón flotante "Agendar por WhatsApp" en `/dashboard/asistente`: en teléfono quedaba encima del botón Enviar. Es una pantalla interna, igual que Operación, que ya lo ocultaba.
+
+**Comandos y resultados:**
+
+| Comando | Resultado |
+|---|---|
+| `bash agente/servicio/scripts/probar.sh` | Pasada A **8/8**; pasada B 14 archivos, **90 pasan, 1 omitida** (prueba 6 con modelo real). Mismo resultado que el registrado abajo |
+| `npm run lint` y `npx tsc --noEmit` (frontend, con `0e782eb`) | Sin errores |
+| `npx next build` (frontend, `NEXT_PUBLIC_BACKEND_URL` = Strapi local) | OK, incluye `/dashboard/asistente` y `/api/agente/progreso/[id]`. Sin `postbuild` (next-sitemap consulta producción si falta la variable) |
+
+**Prueba en navegador** (Playwright + Chromium, `next start`, servicio del agente, Strapi local). El modelo fue un **simulador** en 127.0.0.1 que devuelve un `tool_use` fijo de `proponer_actualizacion_caso`; SDK, MCP, servicios, Strapi y Next fueron reales. Para apuntar el SDK al simulador se agregó **temporalmente** `ANTHROPIC_BASE_URL` al `env` de `agente.ts`; se revirtió y no está en ningún commit. Las mismas pruebas se corrieron antes sobre la pantalla anterior al rediseño (`dc79507`), con el mismo resultado.
+
+| Flujo | Resultado |
+|---|---|
+| Propuesta → Aprobar | Caso LYM-TEST-F07 actualizado; una actividad `captura` por aprobación, con `opKey = propuesta:<id>` y solo los campos que cambiaron |
+| Editar → "Pedir propuesta corregida" | Llega una propuesta nueva; la original queda "Reemplazada" |
+| Rechazar | "Rechazada"; no escribe |
+| Caso editado por otra vía después de proponer | "El caso cambió desde que se hizo la propuesta" (`STALE_DATA`); desaparece Aprobar |
+| Recargar la página | Las 4 tarjetas vuelven desde `sessionStorage` |
+| iPhone 13 | Con `0e782eb`, el centro del botón Enviar es el propio botón; ningún botón flotante |
+| Errores de página | Ninguno |
+
+**Hallazgos para la revisión de Adrián (no se cambió código del servicio):**
+1. El modelo recibe las 15 herramientas del MCP más `DeferredToolPlaceholder`, un marcador interno del CLI del SDK. No es una herramienta de archivos, terminal ni red, y cualquier nombre fuera del MCP lo niegan `allowedTools` + `permissionMode: "dontAsk"`. Conviene confirmarlo.
+2. En cada conversación el SDK avisa `CLAUDE_SDK_CAN_USE_TOOL_SHADOWED`: como las herramientas del MCP están en `allowedTools`, `canUseTool` no se consulta para ellas. No abre nada, porque solo se salta para nombres que `canUseTool` también permitiría. Pero el comentario de capas de `agente.ts` sobrestima esa capa: lo que impide aplicar sin aprobación es el servicio (token firmado + `ctx.aprobadas`). Opciones: corregir el comentario, o sacar las MCP de `allowedTools` para que pasen por `canUseTool` o por un hook `PreToolUse`.
+3. Para repetir la prueba con simulador hay que poder apuntar el SDK a otra URL. Propuesta: aceptar `ANTHROPIC_BASE_URL` solo fuera de producción. Toca el aislamiento del SDK, así que requiere visto bueno.
+4. El servicio escucha solo en 127.0.0.1 y lo llaman las Server Actions, que en producción corren en Lambda (Amplify): así no lo alcanzarían. Antes de desplegar hay que decidir una URL privada y la autenticación entre servicios.
+5. En el rediseño, Aprobar aplica con un clic. `79d8186` pedía un segundo clic de confirmación. Sigue siendo aprobación explícita del usuario, pero es una decisión de producto que conviene confirmar.
+
+**No se probó:** conversaciones con el modelo real; el rol especialista en el navegador (sí en el servicio, prueba 2); importar un chat y el panel Hoy en el navegador más allá de que cargan; Postgres; Amplify.
+
+**Rollback:** revertir `0e782eb` (solo cambia la lista de rutas que ocultan el botón de WhatsApp).
 
 ### Operación autónoma y rediseño del asistente — 29 de noviembre de 2026
 
