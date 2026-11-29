@@ -180,13 +180,19 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       const tipo = data.tipoTrabajo ?? "seguimiento";
       if (!(TIPOS_TRABAJO as readonly string[]).includes(tipo)) return ctx.badRequest("tipoTrabajo inválido.");
       const confidencial = esConfidencial(tipo);
-      if (confidencial && !a.veConfidencial) {
-        return ctx.forbidden("Solo quien tiene acceso a lo confidencial puede crear este tipo de tarea.");
-      }
       const prioridad = data.prioridad ?? "normal";
       if (!PRIORIDADES.includes(prioridad)) return ctx.badRequest("prioridad inválida.");
       const origen = data.origen ?? "manual";
       if (!ORIGENES.includes(origen)) return ctx.badRequest("origen inválido.");
+      // Quien no ve lo confidencial no crea trabajo confidencial a mano. La
+      // excepción es la importación de un chat (origen whatsapp): el pago que
+      // detecta se vuelve una tarea para administración, a ciegas para quien
+      // la generó (no la vuelve a ver ni puede asignarla).
+      const aCiegas = confidencial && !a.veConfidencial;
+      if (aCiegas && origen !== "whatsapp") {
+        return ctx.forbidden("Solo quien tiene acceso a lo confidencial puede crear este tipo de tarea.");
+      }
+      if (aCiegas && data.responsable != null) return ctx.badRequest("Esta tarea la asigna el sistema.");
       const minutos = Number.isInteger(data.minutosEstimados) ? data.minutosEstimados : (MINUTOS_POR_TIPO[tipo] ?? 30);
       if (minutos < 1 || minutos > 480) return ctx.badRequest("minutosEstimados debe estar entre 1 y 480.");
 
@@ -215,6 +221,10 @@ export default factories.createCoreController(UID, ({ strapi }) => {
           sugeridoId = responsableId ?? e.sugerido?.id ?? null;
           responsableId = null;
         }
+        if (confidencial && responsableId && !equipo.find((m) => m.id === responsableId)?.veConfidencial) {
+          sugeridoId = responsableId;
+          responsableId = null;
+        }
       }
       const vencimiento = data.vencimiento ?? null;
 
@@ -227,7 +237,7 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       const previa = await strapi.db.query(UID).findOne({ where: { opKey: data.opKey }, populate: POPULATE });
       if (previa) {
         if (!mismaTarea(previa)) return conflicto(ctx, "La clave de operación ya se usó con otra tarea.");
-        ctx.body = { data: dtoTarea(previa), meta: { duplicado: true } };
+        ctx.body = { data: aCiegas ? { documentId: previa.documentId, confidencial: true } : dtoTarea(previa), meta: { duplicado: true } };
         return;
       }
 
@@ -252,12 +262,15 @@ export default factories.createCoreController(UID, ({ strapi }) => {
         });
         const fila = await strapi.db.query(UID).findOne({ where: { id: creada.id }, populate: POPULATE });
         ctx.status = 201;
-        ctx.body = { data: dtoTarea(fila), meta: { duplicado: false, sobrecarga: Boolean(sugeridoId && !responsableId) } };
+        ctx.body = {
+          data: aCiegas ? { documentId: fila.documentId, confidencial: true, caso: dtoTarea(fila)!.caso } : dtoTarea(fila),
+          meta: { duplicado: false, sobrecarga: Boolean(sugeridoId && !responsableId) },
+        };
       } catch (error) {
         const ganadora = await strapi.db.query(UID).findOne({ where: { opKey: data.opKey }, populate: POPULATE });
         if (!ganadora) throw error;
         if (!mismaTarea(ganadora)) return conflicto(ctx, "La clave de operación ya se usó con otra tarea.");
-        ctx.body = { data: dtoTarea(ganadora), meta: { duplicado: true } };
+        ctx.body = { data: aCiegas ? { documentId: ganadora.documentId, confidencial: true } : dtoTarea(ganadora), meta: { duplicado: true } };
       }
     },
 

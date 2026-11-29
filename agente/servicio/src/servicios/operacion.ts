@@ -1,0 +1,164 @@
+/**
+ * Operación desde el asistente (encargo LOS): pendientes del día, cirugías por
+ * especialista y hospital, estudios, actualizar o escalar tareas, y proponer
+ * estudios (con aprobación). Todo con el JWT del usuario: Strapi decide qué ve
+ * (especialista, confidencialidad) y el servidor resuelve la identidad.
+ */
+
+import { z } from "zod";
+import type { Contexto } from "../contexto.ts";
+import { ErrorDeNegocio } from "../errores.ts";
+import { esquemaReferencia, obtenerCaso } from "./casos.ts";
+import { claveOperacion, diaJuarez } from "./claves.ts";
+import { emitirAccion } from "./propuestas.ts";
+
+const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Usa YYYY-MM-DD.");
+const FUENTE_TAREAS = "Tareas de Operación (Strapi)";
+
+const tareaCorta = (t: any) => ({
+  documentId: t.documentId,
+  titulo: t.confidencial && !t.titulo ? "Tarea confidencial" : t.titulo,
+  estado: t.estado,
+  prioridad: t.prioridad,
+  vencimiento: t.vencimiento,
+  porAceptar: t.aceptacion === "pendiente_aceptacion",
+  folio: t.caso?.caseNumber ?? null,
+});
+
+export async function misPendientes(ctx: Contexto) {
+  const r = await ctx.strapi.get("/operacion/hoy");
+  const d = r?.data ?? {};
+  return {
+    fecha: d.fecha,
+    vencidas: (d.vencidas ?? []).map(tareaCorta),
+    hoy: (d.hoy ?? []).map(tareaCorta),
+    porAceptar: (d.porAceptar ?? []).map(tareaCorta),
+    ultimoBrief: d.ultimoBrief ? { titulo: d.ultimoBrief.titulo, puntos: (d.ultimoBrief.contenido?.items ?? []).map((i: any) => i.texto) } : null,
+    fuente: FUENTE_TAREAS,
+  };
+}
+
+export const esquemaCirugias = z.object({ desde: FECHA.optional(), hasta: FECHA.optional() }).strict();
+
+export async function contarCirugias(ctx: Contexto, entrada: z.input<typeof esquemaCirugias>) {
+  const e = esquemaCirugias.parse(entrada);
+  const r = await ctx.strapi.get("/reportes/cirugias", { desde: e.desde, hasta: e.hasta });
+  const d = r.data;
+  return {
+    desde: d.desde,
+    hasta: d.hasta,
+    total: d.total,
+    confirmadas: d.confirmadas,
+    porEspecialista: d.porEspecialista,
+    porHospital: d.porHospital,
+    casos: d.casos.map((c: any) => ({ folio: c.folio, fecha: c.fecha, confirmada: c.confirmada, especialista: c.especialista, hospital: c.hospital })),
+    fuente: d.fuente,
+  };
+}
+
+export const esquemaEstudios = z
+  .object({ caso: esquemaReferencia.optional(), pendientes: z.boolean().optional(), vencidos: z.boolean().optional(), mios: z.boolean().optional() })
+  .strict();
+
+/** Estudios: tipo, estado y fechas. Nunca el contenido del resultado (no existe en el sistema y no se interpreta). */
+export async function listarEstudios(ctx: Contexto, entrada: z.input<typeof esquemaEstudios>) {
+  const e = esquemaEstudios.parse(entrada);
+  const q: Record<string, string | number> = { pageSize: 50 };
+  if (e.caso) q.caso = (await obtenerCaso(ctx, e.caso)).documentId;
+  if (e.pendientes) q.pendientes = "true";
+  if (e.vencidos) q.vencidos = "true";
+  if (e.mios) q.responsable = "yo";
+  const r = await ctx.strapi.get("/estudios", q);
+  return {
+    total: r?.meta?.pagination?.total ?? 0,
+    estudios: (r?.data ?? []).map((x: any) => ({
+      folio: x.caso?.caseNumber ?? null,
+      tipo: x.tipo,
+      estado: x.estado,
+      laboratorio: x.laboratorio?.nombre ?? x.proveedor ?? null,
+      fechaPrometida: x.fechaPrometida,
+      responsable: x.responsable?.nombre ?? null,
+    })),
+    fuente: "Estudios de Operación (Strapi)",
+  };
+}
+
+export const esquemaActualizarTarea = z
+  .object({
+    tarea: z.string().regex(/^[a-z0-9]{20,32}$/),
+    estado: z.enum(["en_curso", "bloqueada", "hecha", "cancelada"]).optional(),
+    motivo: z.string().trim().min(1).max(1000).optional(),
+    evidencia: z.string().trim().min(1).max(2000).optional(),
+  })
+  .strict();
+
+/** Solo tareas propias: el estado de una tarea lo cambia su responsable. */
+export async function actualizarTarea(ctx: Contexto, entrada: z.input<typeof esquemaActualizarTarea>) {
+  const e = esquemaActualizarTarea.parse(entrada);
+  if ((e.estado === "bloqueada" || e.estado === "cancelada") && !e.motivo) {
+    throw new ErrorDeNegocio("VALIDATION", e.estado === "bloqueada" ? "Indica qué la bloquea." : "Indica el motivo de la cancelación.");
+  }
+  const mias = await ctx.strapi.get("/tareas", { responsable: "yo", estado: "abiertas", pageSize: 100 });
+  if (!(mias?.data ?? []).some((t: any) => t.documentId === e.tarea)) {
+    throw new ErrorDeNegocio("NOT_FOUND", "No tienes abierta esa tarea.");
+  }
+  const datos: Record<string, unknown> = {};
+  if (e.estado) datos.estado = e.estado;
+  if (e.motivo) datos.motivo = e.motivo;
+  if (e.evidencia) datos.evidencia = e.evidencia;
+  const r = await ctx.strapi.put(`/tareas/${e.tarea}`, { data: datos });
+  return { tarea: tareaCorta(r.data) };
+}
+
+export const esquemaEscalar = z
+  .object({
+    tipo: z.enum(["operativo", "clinico", "direccion", "urgencia"]),
+    caso: esquemaReferencia.optional(),
+    tarea: z.string().regex(/^[a-z0-9]{20,32}$/).optional(),
+    motivo: z.string().trim().min(1).max(500),
+  })
+  .strict();
+
+export async function escalar(ctx: Contexto, entrada: z.input<typeof esquemaEscalar>) {
+  const e = esquemaEscalar.parse(entrada);
+  const caso = e.caso ? (await obtenerCaso(ctx, e.caso)).documentId : undefined;
+  const opKey = claveOperacion("escalar", [ctx.usuario.id, e.tipo, caso ?? null, e.tarea ?? null, e.motivo, diaJuarez(ctx.ahora())]);
+  if (e.tipo === "urgencia") {
+    const r = await ctx.strapi.post("/operacion/alertas", { data: { caso, fuente: "asistente", opKey } });
+    return r.data;
+  }
+  const r = await ctx.strapi.post("/operacion/escalar", { data: { tipo: e.tipo, caso, tarea: e.tarea, motivo: e.motivo, opKey } });
+  return r.data;
+}
+
+export const esquemaProponerEstudio = z
+  .object({
+    caso: esquemaReferencia,
+    tipo: z.string().trim().min(2).max(120),
+    laboratorio: z.string().trim().min(2).max(120).optional(),
+    fechaPrometida: FECHA.optional(),
+    costo: z.number().nonnegative().max(1_000_000).optional(),
+    nota: z.string().trim().min(1).max(2000),
+  })
+  .strict();
+
+/** Propone registrar un estudio (responsable por defecto: cotizaciones). Se aplica solo con Aprobar. */
+export async function proponerEstudio(ctx: Contexto, entrada: z.input<typeof esquemaProponerEstudio>) {
+  const e = esquemaProponerEstudio.parse(entrada);
+  const caso = await obtenerCaso(ctx, e.caso);
+  const p = emitirAccion(ctx, {
+    k: "estudio",
+    titulo: "Registrar estudio",
+    casoDocumentId: caso.documentId,
+    folio: caso.caseNumber ?? null,
+    nota: e.nota,
+    cambios: [
+      { campo: "Estudio", actual: null, propuesto: e.tipo },
+      ...(e.laboratorio ? [{ campo: "Laboratorio", actual: null, propuesto: e.laboratorio }] : []),
+      ...(e.fechaPrometida ? [{ campo: "Fecha prometida", actual: null, propuesto: e.fechaPrometida }] : []),
+      ...(e.costo != null ? [{ campo: "Costo", actual: null, propuesto: e.costo }] : []),
+    ],
+    datos: { tipo: e.tipo, laboratorio: e.laboratorio, fechaPrometida: e.fechaPrometida, costo: e.costo, estado: "solicitado" },
+  });
+  return { propuestaId: p.propuestaId, folio: p.folio, cambios: p.cambios, estado: "pendiente_de_aprobacion", instruccion: "Se registra solo si el usuario lo aprueba en la interfaz." };
+}

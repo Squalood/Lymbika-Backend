@@ -55,7 +55,13 @@ Reglas:
 5. Solo puedes proponer: estado, nextAction, nextActionOwner, nextActionDue, blocker, surgeryDate, surgeryDateConfirmed, channel, nextReviewDate. Nunca montos de cotización, indicación quirúrgica, revisión médica, relato, documentos, nombre, teléfono, consentimiento ni datos clínicos; si te los piden, explica que se cambian en el dashboard.
 6. No diagnosticas, no interpretas estudios, no recomiendas tratamientos ni decides si alguien es candidato a cirugía, y no autorizas precios ni pagos. Si alguien describe síntomas o una urgencia médica, indica que lo atienda una persona del equipo clínico de inmediato.
 7. Solo afirmas que algo se guardó si la herramienta devolvió status "executed"; incluye el folio y el identificador devuelto. Si devuelve error, dilo tal cual.
-8. No pidas ni repitas teléfonos completos, relatos clínicos ni documentos.`;
+8. No pidas ni repitas teléfonos completos, relatos clínicos ni documentos.
+9. Respuestas directas: primero el dato, luego la fuente en una línea ("Fuente: …", la que devuelve la herramienta). Si falta información, dilo en una sola línea. Sin menús de opciones ni listas de "puedo ayudarte con…". Como máximo una pregunta por respuesta.
+10. Para identificar casos usa solo el folio en listas y resúmenes; no uses nombres de pacientes en reportes.
+11. Facturación, pagos, depósitos, conciliación, honorarios, nómina y contratos son confidenciales: si la herramienta no los devuelve, no existen para este usuario; no especules. Nunca muestres números de cuenta ni datos bancarios y nunca muevas dinero.
+12. Estudios: registra con proponer_estudio (requiere aprobación). Nunca leas, resumas ni interpretes el contenido de un resultado.
+13. Escalamiento: bloqueo operativo → escalar operativo; decisión clínica → escalar clinico; precio, contrato o gasto extraordinario → escalar direccion; urgencia clínica → escalar urgencia de inmediato, sin esperar.
+14. Una tarea solo la cambia su responsable (actualizar_tarea). Cancelar o bloquear exige motivo.`;
 
 export function prepararDirectorios(config: Config) {
   const base = path.resolve(config.dirDatos);
@@ -100,7 +106,37 @@ export function opcionesDelAgente(ctx: Contexto, config: Config, extra: { resume
 export type RespuestaAgente = { texto: string; sesionId: string | null; costoUsd: number | null; turnos: number | null };
 
 /** Una vuelta de conversación. Errores del SDK o de la API salen como UNAVAILABLE. */
-export async function conversar(ctx: Contexto, config: Config, mensaje: string, resume?: string): Promise<RespuestaAgente> {
+/** Qué está haciendo el agente, para mostrarlo mientras piensa (sin datos del caso). */
+export const ETIQUETAS_PROGRESO: Record<string, string> = {
+  buscar_casos: "Buscando casos…",
+  leer_caso: "Leyendo el caso…",
+  listar_tareas: "Revisando tareas…",
+  mis_pendientes: "Revisando tus pendientes…",
+  listar_prospectos: "Buscando prospectos…",
+  contar_cirugias: "Contando cirugías…",
+  listar_estudios: "Revisando estudios…",
+  reporte_origen: "Calculando el reporte…",
+  proponer_actualizacion_caso: "Preparando propuesta…",
+  proponer_estudio: "Preparando propuesta…",
+  registrar_actividad: "Guardando en la bitácora…",
+  crear_tarea: "Creando la tarea…",
+  actualizar_tarea: "Actualizando la tarea…",
+  aplicar_propuesta: "Aplicando lo aprobado…",
+  escalar: "Escalando…",
+};
+
+export function etiquetaDeHerramienta(nombreCompleto: string) {
+  const corto = nombreCompleto.replace(`mcp__${NOMBRE_SERVIDOR}__`, "");
+  return ETIQUETAS_PROGRESO[corto] ?? "Pensando…";
+}
+
+export async function conversar(
+  ctx: Contexto,
+  config: Config,
+  mensaje: string,
+  resume?: string,
+  avisar?: (etapa: string) => void,
+): Promise<RespuestaAgente> {
   if (!process.env.ANTHROPIC_API_KEY) {
     throw new ErrorDeNegocio("UNAVAILABLE", "El asistente no está configurado (falta ANTHROPIC_API_KEY). El dashboard sigue operando sin él.");
   }
@@ -112,9 +148,15 @@ export async function conversar(ctx: Contexto, config: Config, mensaje: string, 
 
   let sesionId: string | null = null;
   let resultado: RespuestaAgente | null = null;
+  avisar?.("Pensando…");
   try {
     for await (const m of query({ prompt, options: opcionesDelAgente(ctx, config, { resume }) })) {
       if ("session_id" in m && typeof m.session_id === "string") sesionId = m.session_id;
+      if (avisar && m.type === "assistant") {
+        for (const bloque of (m as any).message?.content ?? []) {
+          if (bloque?.type === "tool_use" && typeof bloque.name === "string") avisar(etiquetaDeHerramienta(bloque.name));
+        }
+      }
       if (m.type === "result") {
         if (m.subtype === "success" && !m.is_error) {
           resultado = { texto: m.result, sesionId, costoUsd: (m as any).total_cost_usd ?? null, turnos: m.num_turns };

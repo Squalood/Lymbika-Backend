@@ -113,10 +113,13 @@ export const esquemaPropuesta = z
 
 const VIGENCIA_MS = 24 * 3600_000;
 
-export type Cambio = { campo: CampoPermitido; actual: unknown; propuesto: unknown };
+export type Cambio = { campo: CampoPermitido | string; actual: unknown; propuesto: unknown };
+
+export type TipoPropuesta = "caso" | "estudio" | "tarea" | "crear_caso";
 
 type CargaPropuesta = {
-  v: 1;
+  v: 1 | 2; // 2 = acción distinta de actualizar el caso (k)
+  k?: Exclude<TipoPropuesta, "caso">;
   id: string;
   u: number; // usuario que la generó y el único que puede aplicarla
   c: string; // documentId del caso
@@ -132,6 +135,8 @@ type CargaPropuesta = {
 /** Lo que recibe la interfaz (tarjeta de propuesta con botón Aprobar). */
 export type PropuestaParaUI = {
   propuestaId: string;
+  tipo: TipoPropuesta;
+  titulo: string;
   token: string;
   folio: string | null;
   casoDocumentId: string;
@@ -261,7 +266,7 @@ export async function proponerActualizacion(ctx: Contexto, entrada: unknown) {
   const token = firmar(carga, ctx.secretoPropuestas);
   ctx.almacen.guardar(carga.id, token, carga.exp);
   const expira = new Date(carga.exp).toISOString();
-  ctx.emitidas.push({ propuestaId: carga.id, token, folio: carga.f, casoDocumentId: carga.c, cambios, nota: carga.nota, expira });
+  ctx.emitidas.push({ propuestaId: carga.id, tipo: "caso", titulo: "Actualizar caso", token, folio: carga.f, casoDocumentId: carga.c, cambios, nota: carga.nota, expira });
 
   return {
     propuestaId: carga.id,
@@ -298,13 +303,15 @@ export async function aplicarPropuesta(ctx: Contexto, entrada: { propuestaId: st
  */
 export async function aplicarPropuestaFirmada(ctx: Contexto, token: string) {
   const p = verificarToken(token, ctx.secretoPropuestas);
-  if (p.v !== 1 || p.u !== ctx.usuario.id) {
+  if ((p.v !== 1 && p.v !== 2) || p.u !== ctx.usuario.id) {
     throw new ErrorDeNegocio("FORBIDDEN", "Esta propuesta la generó otro usuario.");
   }
   if (p.exp < ctx.ahora().getTime()) {
     ctx.almacen.borrar(p.id);
     throw new ErrorDeNegocio("EXPIRED", "La propuesta caducó (más de 24 horas). Genera una nueva.");
   }
+
+  if (p.v === 2) return aplicarAccion(ctx, p);
 
   const opKey = `propuesta:${p.id}`;
   const previa = await ctx.strapi.get("/actividades", { caso: p.c, opKey, pageSize: 1 });
@@ -344,4 +351,74 @@ export async function aplicarPropuestaFirmada(ctx: Contexto, token: string) {
   });
   ctx.almacen.borrar(p.id);
   return { folio: p.f, aplicados: p.cambios, actividad: actividad.data.documentId, duplicado: false };
+}
+
+// ── Acciones con aprobación (estudios, tareas, alta de caso) ────────────────
+// Mismas garantías que la actualización de caso: firmadas, del mismo usuario,
+// caducan en 24 h y la opKey es el id de la propuesta (aplicar dos veces no
+// duplica). Solo se aplican con el botón Aprobar.
+
+export function emitirAccion(
+  ctx: Contexto,
+  a: { k: Exclude<TipoPropuesta, "caso">; titulo: string; casoDocumentId: string | null; folio: string | null; nota: string; cambios: Cambio[]; datos: Record<string, unknown> },
+): PropuestaParaUI {
+  const iat = ctx.ahora().getTime();
+  const carga: CargaPropuesta = {
+    v: 2,
+    k: a.k,
+    id: `P-${crypto.randomBytes(6).toString("hex")}`,
+    u: ctx.usuario.id,
+    c: a.casoDocumentId ?? "",
+    f: a.folio,
+    ver: "",
+    iat,
+    exp: iat + VIGENCIA_MS,
+    nota: a.nota.slice(0, 2000),
+    cambios: a.cambios,
+    datos: a.datos,
+  };
+  const token = firmar(carga, ctx.secretoPropuestas);
+  ctx.almacen.guardar(carga.id, token, carga.exp);
+  const ui: PropuestaParaUI = {
+    propuestaId: carga.id,
+    tipo: a.k,
+    titulo: a.titulo,
+    token,
+    folio: carga.f,
+    casoDocumentId: carga.c,
+    cambios: carga.cambios,
+    nota: carga.nota,
+    expira: new Date(carga.exp).toISOString(),
+  };
+  ctx.emitidas.push(ui);
+  return ui;
+}
+
+async function aplicarAccion(ctx: Contexto, p: CargaPropuesta) {
+  const opKey = `propuesta:${p.id}`;
+  let resultado: Record<string, unknown>;
+  if (p.k === "estudio") {
+    const r = await ctx.strapi.post("/estudios", { data: { ...p.datos, caso: p.c, opKey } });
+    resultado = { estudio: r?.data?.documentId ?? null, duplicado: Boolean(r?.meta?.duplicado) };
+  } else if (p.k === "tarea") {
+    const r = await ctx.strapi.post("/tareas", { data: { ...p.datos, caso: p.c || null, opKey } });
+    resultado = { tarea: r?.data?.documentId ?? null, confidencial: Boolean(r?.data?.confidencial), duplicado: Boolean(r?.meta?.duplicado) };
+  } else if (p.k === "crear_caso") {
+    // El caso no tiene opKey: la bitácora de alta (misma opKey) marca que ya se creó.
+    const previa = await ctx.strapi.get("/actividades", { opKey, pageSize: 1 });
+    if (previa?.data?.length) {
+      ctx.almacen.borrar(p.id);
+      return { folio: previa.data[0].caso?.caseNumber ?? null, aplicados: p.cambios, caso: previa.data[0].caso?.documentId ?? null, duplicado: true };
+    }
+    const r = await ctx.strapi.post("/cases", { data: p.datos });
+    const caso = r?.data;
+    if (!caso?.documentId) throw new ErrorDeNegocio("UNKNOWN_EFFECT", "Strapi respondió, pero no devolvió el caso creado. Revísalo en el dashboard antes de repetir.");
+    await ctx.strapi.post("/actividades", { data: { caso: caso.documentId, tipo: "captura", texto: p.nota, cambios: { alta: "importación de chat" }, opKey } });
+    ctx.almacen.borrar(p.id);
+    return { folio: caso.caseNumber ?? null, aplicados: p.cambios, caso: caso.documentId, duplicado: false };
+  } else {
+    throw new ErrorDeNegocio("VALIDATION", "Propuesta inválida.");
+  }
+  ctx.almacen.borrar(p.id);
+  return { folio: p.f, aplicados: p.cambios, ...resultado };
 }

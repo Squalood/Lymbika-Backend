@@ -20,6 +20,19 @@ import { registrarActividad } from "../servicios/actividades.ts";
 import { crearTarea, listarTareas } from "../servicios/tareas.ts";
 import { aplicarPropuesta, formaCambios, proponerActualizacion } from "../servicios/propuestas.ts";
 import { reporteOrigen } from "../servicios/reportes.ts";
+import {
+  actualizarTarea,
+  contarCirugias,
+  escalar,
+  esquemaActualizarTarea,
+  esquemaCirugias,
+  esquemaEscalar,
+  esquemaEstudios,
+  esquemaProponerEstudio,
+  listarEstudios,
+  misPendientes,
+  proponerEstudio,
+} from "../servicios/operacion.ts";
 
 export const NOMBRE_SERVIDOR = "lymbika";
 
@@ -33,6 +46,12 @@ export const HERRAMIENTAS = [
   "aplicar_propuesta",
   "listar_prospectos",
   "reporte_origen",
+  "mis_pendientes",
+  "contar_cirugias",
+  "listar_estudios",
+  "proponer_estudio",
+  "actualizar_tarea",
+  "escalar",
 ] as const;
 
 /** Nombres completos tal como los ve el SDK: mcp__<servidor>__<herramienta>. */
@@ -134,6 +153,45 @@ export function crearHerramientas(ctx: Contexto) {
       },
       (args) => ejecutar(() => reporteOrigen(ctx, args), "found"),
       { annotations: { readOnlyHint: true } },
+    ),
+    tool(
+      "mis_pendientes",
+      "Pendientes del usuario hoy: tareas vencidas, de hoy y por aceptar, y su último brief.",
+      {},
+      () => ejecutar(() => misPendientes(ctx), "found"),
+      { annotations: { readOnlyHint: true } },
+    ),
+    tool(
+      "contar_cirugias",
+      "Cuenta cirugías con fecha entre desde y hasta (YYYY-MM-DD, ambos incluidos), por especialista y por hospital. Sin casos perdidos.",
+      esquemaCirugias.shape,
+      (args) => ejecutar(() => contarCirugias(ctx, args), "found"),
+      { annotations: { readOnlyHint: true } },
+    ),
+    tool(
+      "listar_estudios",
+      "Estudios (tipo, estado, laboratorio, fecha prometida, responsable). Filtros: caso, pendientes (sin resultado), vencidos, mios. Nunca hay contenido de resultados.",
+      esquemaEstudios.shape,
+      (args) => ejecutar(() => listarEstudios(ctx, args), "found"),
+      { annotations: { readOnlyHint: true } },
+    ),
+    tool(
+      "proponer_estudio",
+      "Propone registrar un estudio de un caso (tipo, laboratorio, fecha prometida, costo). NO escribe nada: queda pendiente de que el usuario lo apruebe en la interfaz.",
+      esquemaProponerEstudio.shape,
+      (args) => ejecutar(() => proponerEstudio(ctx, args), "proposed"),
+    ),
+    tool(
+      "actualizar_tarea",
+      "Cambia el estado de una tarea PROPIA (en_curso, bloqueada con motivo, hecha con evidencia, cancelada con motivo). tarea = documentId de mis_pendientes.",
+      esquemaActualizarTarea.shape,
+      (args) => ejecutar(() => actualizarTarea(ctx, args), "executed"),
+    ),
+    tool(
+      "escalar",
+      "Escala: operativo (bloqueo → responsable y control), clinico (decisión clínica → dirección médica), direccion (precio, contrato o gasto extraordinario → dirección), urgencia (urgencia clínica → alerta inmediata). Solo folio y motivo breve, sin datos clínicos.",
+      esquemaEscalar.shape,
+      (args) => ejecutar(() => escalar(ctx, args), "executed"),
     ),
   ];
 }

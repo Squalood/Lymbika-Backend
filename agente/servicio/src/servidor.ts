@@ -9,6 +9,9 @@
  *   POST /chat                  → { mensaje, sesionId?, aprobar?: string[] }
  *                                 ← { respuesta, sesionId, propuestas[], costoUsd }
  *   POST /propuestas/aplicar    → { token }   (botón Aprobar; funciona sin IA)
+ *   POST /importar-whatsapp     → { texto, caso?, peticionId? }  (sin IA; el chat no se guarda)
+ *                                 ← { analisis, caso, candidatos, alerta, propuestas[] }
+ *   GET  /progreso/:peticionId  → { etapa }  (qué está haciendo; solo para quien la pidió)
  *
  * La identidad sale del JWT (GET /users/me en Strapi). `aprobar` lo manda la
  * interfaz cuando el usuario pulsa el botón de una propuesta; el modelo no
@@ -22,8 +25,12 @@ import { leerConfig, type Config } from "./config.ts";
 import { resolverUsuario, type Contexto } from "./contexto.ts";
 import { ErrorDeNegocio, fallo } from "./errores.ts";
 import { AlmacenPropuestas, aplicarPropuestaFirmada } from "./servicios/propuestas.ts";
+import { MAX_CHAT, esquemaImportar, importarChat } from "./servicios/whatsapp.ts";
 
 const MAX_CUERPO = 32 * 1024;
+// Un chat exportado puede ser largo; solo esa ruta acepta más (en memoria, no se guarda).
+const MAX_CUERPO_CHAT = MAX_CHAT * 4 + 1024;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VENTANA_MS = 60_000;
 const MAX_POR_VENTANA = 20;
 
@@ -32,8 +39,10 @@ const esquemaChat = z
     mensaje: z.string().trim().min(1).max(4000),
     sesionId: z.string().uuid().optional(),
     aprobar: z.array(z.string().regex(/^P-[a-f0-9]{12}$/)).max(10).optional(),
+    peticionId: z.string().uuid().optional(),
   })
   .strict();
+const esquemaImportarHttp = esquemaImportar.extend({ peticionId: z.string().uuid().optional() });
 const esquemaAplicar = z.object({ token: z.string().min(10).max(20_000) }).strict();
 
 const ESTADO_HTTP: Record<string, number> = {
@@ -55,13 +64,13 @@ function responder(res: http.ServerResponse, estado: number, cuerpo: unknown) {
   res.end(JSON.stringify(cuerpo));
 }
 
-function leerCuerpo(req: http.IncomingMessage): Promise<unknown> {
+function leerCuerpo(req: http.IncomingMessage, maximo = MAX_CUERPO): Promise<unknown> {
   return new Promise((resolve, reject) => {
     let tam = 0;
     const partes: Buffer[] = [];
     req.on("data", (c: Buffer) => {
       tam += c.length;
-      if (tam > MAX_CUERPO) {
+      if (tam > maximo) {
         reject(new ErrorDeNegocio("VALIDATION", "Cuerpo demasiado grande."));
         req.destroy();
       } else partes.push(c);
@@ -82,6 +91,13 @@ export function crearServidor(config: Config = leerConfig()) {
   // Una sesión del SDK solo la puede continuar quien la abrió.
   const duenoDeSesion = new Map<string, number>();
   const peticiones = new Map<number, number[]>();
+  // Progreso por petición: solo una etiqueta ("Buscando casos…"), nunca datos.
+  const progreso = new Map<string, { u: number; etapa: string; t: number }>();
+  const avisador = (peticionId: string | undefined, usuarioId: number) => {
+    if (!peticionId) return undefined;
+    for (const [k, v] of progreso) if (Date.now() - v.t > 10 * 60_000) progreso.delete(k);
+    return (etapa: string) => progreso.set(peticionId, { u: usuarioId, etapa, t: Date.now() });
+  };
 
   function limitar(usuarioId: number) {
     const ahora = Date.now();
@@ -91,11 +107,11 @@ export function crearServidor(config: Config = leerConfig()) {
     if (recientes.length > MAX_POR_VENTANA) throw new ErrorDeNegocio("UNAVAILABLE", "Demasiadas peticiones; espera un minuto.");
   }
 
-  async function contexto(req: http.IncomingMessage, aprobadas: string[] = []): Promise<Contexto> {
+  async function contexto(req: http.IncomingMessage, aprobadas: string[] = [], sinLimite = false): Promise<Contexto> {
     const auth = req.headers.authorization ?? "";
     const jwt = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
     const { usuario, strapi } = await resolverUsuario(config.strapiUrl, jwt);
-    limitar(usuario.id);
+    if (!sinLimite) limitar(usuario.id); // el sondeo de progreso no gasta el límite de peticiones
     return {
       usuario,
       strapi,
@@ -117,7 +133,13 @@ export function crearServidor(config: Config = leerConfig()) {
         if (e.sesionId && duenoDeSesion.get(e.sesionId) !== ctx.usuario.id) {
           throw new ErrorDeNegocio("NOT_FOUND", "Sesión no encontrada; empieza una conversación nueva.");
         }
-        const r = await conversar(ctx, config, e.mensaje, e.sesionId);
+        const avisar = avisador(e.peticionId, ctx.usuario.id);
+        let r;
+        try {
+          r = await conversar(ctx, config, e.mensaje, e.sesionId, avisar);
+        } finally {
+          if (e.peticionId) progreso.delete(e.peticionId);
+        }
         if (r.sesionId) duenoDeSesion.set(r.sesionId, ctx.usuario.id);
         return responder(res, 200, {
           respuesta: r.texto,
@@ -125,6 +147,26 @@ export function crearServidor(config: Config = leerConfig()) {
           propuestas: ctx.emitidas,
           costoUsd: r.costoUsd,
         });
+      }
+
+      if (req.method === "GET" && req.url?.startsWith("/progreso/")) {
+        const id = req.url.slice("/progreso/".length);
+        if (!UUID.test(id)) throw new ErrorDeNegocio("VALIDATION", "Petición inválida.");
+        const ctx = await contexto(req, [], true);
+        const p = progreso.get(id);
+        return responder(res, 200, { etapa: p && p.u === ctx.usuario.id ? p.etapa : null });
+      }
+
+      if (req.method === "POST" && req.url === "/importar-whatsapp") {
+        const e = esquemaImportarHttp.parse(await leerCuerpo(req, MAX_CUERPO_CHAT));
+        const ctx = await contexto(req);
+        const avisar = avisador(e.peticionId, ctx.usuario.id);
+        try {
+          const r = await importarChat(ctx, { texto: e.texto, caso: e.caso }, avisar);
+          return responder(res, 200, { ...r, propuestas: ctx.emitidas });
+        } finally {
+          if (e.peticionId) progreso.delete(e.peticionId);
+        }
       }
 
       if (req.method === "POST" && req.url === "/propuestas/aplicar") {
