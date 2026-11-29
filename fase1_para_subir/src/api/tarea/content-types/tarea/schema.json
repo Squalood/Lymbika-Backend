@@ -1,0 +1,50 @@
+{
+  "kind": "collectionType",
+  "collectionName": "tareas",
+  "info": {
+    "singularName": "tarea",
+    "pluralName": "tareas",
+    "displayName": "Tarea",
+    "description": "Tarea de seguimiento ligada a un caso, con responsable y vencimiento. opKey es único y hace idempotente el alta."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "caso": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::case.case"
+    },
+    "titulo": {
+      "type": "string",
+      "required": true,
+      "maxLength": 200
+    },
+    "responsable": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "vencimiento": {
+      "type": "date"
+    },
+    "estado": {
+      "type": "enumeration",
+      "enum": ["pendiente", "hecha", "cancelada"],
+      "default": "pendiente",
+      "required": true
+    },
+    "opKey": {
+      "type": "string",
+      "required": true,
+      "unique": true
+    },
+    "autor": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    }
+  }
+}

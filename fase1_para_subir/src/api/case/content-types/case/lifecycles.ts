@@ -1,0 +1,63 @@
+import {
+  enlacePaciente,
+  generarToken,
+  siguienteNumeroDeCaso,
+} from "../../utils/identidad-caso";
+
+/**
+ * Completa la identidad de un caso creado desde el panel de Strapi, donde el
+ * coordinador no ve el token ni escribe el número. El intake del paciente ya
+ * los manda resueltos y aquí no se tocan.
+ *
+ * Además registra en `actividad` cada cambio de etapa (`estado`), venga del
+ * dashboard, del panel o del agente: los avances de etapa del resumen semanal
+ * se miden con esa bitácora. Nunca lanza: si la bitácora falla, el cambio del
+ * caso ya quedó guardado y solo se registra el error.
+ */
+export default {
+  async beforeCreate(event) {
+    const data = event.params.data;
+    if (!data.accessToken) data.accessToken = generarToken();
+    if (!data.patientLink) data.patientLink = enlacePaciente(data.accessToken);
+    if (!data.caseNumber) data.caseNumber = await siguienteNumeroDeCaso(strapi);
+    if (!data.source) data.source = "coordinacion";
+  },
+
+  // ── Bitácora de cambios de etapa ─────────────────────────────────────────
+  // Solo si el update toca `estado`: se guarda la etapa anterior en
+  // `event.state` (Strapi la comparte entre before y after del mismo evento).
+  async beforeUpdate(event) {
+    if (!event.params?.data || !("estado" in event.params.data)) return;
+    try {
+      const anterior = await strapi.db.query("api::case.case").findOne({
+        where: event.params.where,
+        select: ["id", "estado"],
+      });
+      event.state = { estadoAnterior: anterior?.estado ?? null };
+    } catch (error) {
+      strapi.log.error(`[case.etapa] no se pudo leer la etapa anterior: ${error.message}`);
+    }
+  },
+
+  async afterUpdate(event) {
+    const de = event.state?.estadoAnterior;
+    const caso = event.result;
+    if (de === undefined || !caso?.documentId || !caso.estado || caso.estado === de) return;
+    try {
+      // El autor sale de la petición en curso (JWT del dashboard o del agente);
+      // desde el panel de admin no hay usuario de users-permissions y queda null.
+      const autorId = strapi.requestContext.get()?.state?.user?.id ?? null;
+      const marca = new Date(caso.updatedAt ?? Date.now()).getTime();
+      await strapi.service("api::actividad.actividad").registrar({
+        casoDocumentId: caso.documentId,
+        autorId,
+        tipo: "cambio_etapa",
+        texto: `Etapa: ${de ?? "sin etapa"} → ${caso.estado}`,
+        cambios: { estado: { de, a: caso.estado } },
+        opKey: `etapa:${caso.documentId}:${marca}:${caso.estado}`,
+      });
+    } catch (error) {
+      strapi.log.error(`[case.etapa] ${caso.caseNumber}: no se registró el cambio de etapa: ${error.message}`);
+    }
+  },
+};

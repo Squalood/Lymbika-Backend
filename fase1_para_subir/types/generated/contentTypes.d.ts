@@ -1,0 +1,3023 @@
+import type { Schema, Struct } from '@strapi/strapi';
+
+export interface AdminApiToken extends Struct.CollectionTypeSchema {
+  collectionName: 'strapi_api_tokens';
+  info: {
+    description: '';
+    displayName: 'Api Token';
+    name: 'Api Token';
+    pluralName: 'api-tokens';
+    singularName: 'api-token';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    accessKey: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    description: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }> &
+      Schema.Attribute.DefaultTo<''>;
+    encryptedKey: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    expiresAt: Schema.Attribute.DateTime;
+    lastUsedAt: Schema.Attribute.DateTime;
+    lifespan: Schema.Attribute.BigInteger;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<'oneToMany', 'admin::api-token'> &
+      Schema.Attribute.Private;
+    name: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    permissions: Schema.Attribute.Relation<
+      'oneToMany',
+      'admin::api-token-permission'
+    >;
+    publishedAt: Schema.Attribute.DateTime;
+    type: Schema.Attribute.Enumeration<['read-only', 'full-access', 'custom']> &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'read-only'>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface AdminApiTokenPermission extends Struct.CollectionTypeSchema {
+  collectionName: 'strapi_api_token_permissions';
+  info: {
+    description: '';
+    displayName: 'API Token Permission';
+    name: 'API Token Permission';
+    pluralName: 'api-token-permissions';
+    singularName: 'api-token-permission';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    action: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'admin::api-token-permission'
+    > &
+      Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    token: Schema.Attribute.Relation<'manyToOne', 'admin::api-token'>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface AdminPermission extends Struct.CollectionTypeSchema {
+  collectionName: 'admin_permissions';
+  info: {
+    description: '';
+    displayName: 'Permission';
+    name: 'Permission';
+    pluralName: 'permissions';
+    singularName: 'permission';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    action: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    actionParameters: Schema.Attribute.JSON & Schema.Attribute.DefaultTo<{}>;
+    conditions: Schema.Attribute.JSON & Schema.Attribute.DefaultTo<[]>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<'oneToMany', 'admin::permission'> &
+      Schema.Attribute.Private;
+    properties: Schema.Attribute.JSON & Schema.Attribute.DefaultTo<{}>;
+    publishedAt: Schema.Attribute.DateTime;
+    role: Schema.Attribute.Relation<'manyToOne', 'admin::role'>;
+    subject: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface AdminRole extends Struct.CollectionTypeSchema {
+  collectionName: 'admin_roles';
+  info: {
+    description: '';
+    displayName: 'Role';
+    name: 'Role';
+    pluralName: 'roles';
+    singularName: 'role';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    code: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    description: Schema.Attribute.String;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<'oneToMany', 'admin::role'> &
+      Schema.Attribute.Private;
+    name: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    permissions: Schema.Attribute.Relation<'oneToMany', 'admin::permission'>;
+    publishedAt: Schema.Attribute.DateTime;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    users: Schema.Attribute.Relation<'manyToMany', 'admin::user'>;
+  };
+}
+
+export interface AdminSession extends Struct.CollectionTypeSchema {
+  collectionName: 'strapi_sessions';
+  info: {
+    description: 'Session Manager storage';
+    displayName: 'Session';
+    name: 'Session';
+    pluralName: 'sessions';
+    singularName: 'session';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+    i18n: {
+      localized: false;
+    };
+  };
+  attributes: {
+    absoluteExpiresAt: Schema.Attribute.DateTime & Schema.Attribute.Private;
+    childId: Schema.Attribute.String & Schema.Attribute.Private;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    deviceId: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Private;
+    expiresAt: Schema.Attribute.DateTime &
+      Schema.Attribute.Required &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<'oneToMany', 'admin::session'> &
+      Schema.Attribute.Private;
+    origin: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    sessionId: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Private &
+      Schema.Attribute.Unique;
+    status: Schema.Attribute.String & Schema.Attribute.Private;
+    type: Schema.Attribute.String & Schema.Attribute.Private;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    userId: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface AdminTransferToken extends Struct.CollectionTypeSchema {
+  collectionName: 'strapi_transfer_tokens';
+  info: {
+    description: '';
+    displayName: 'Transfer Token';
+    name: 'Transfer Token';
+    pluralName: 'transfer-tokens';
+    singularName: 'transfer-token';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    accessKey: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    description: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }> &
+      Schema.Attribute.DefaultTo<''>;
+    expiresAt: Schema.Attribute.DateTime;
+    lastUsedAt: Schema.Attribute.DateTime;
+    lifespan: Schema.Attribute.BigInteger;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'admin::transfer-token'
+    > &
+      Schema.Attribute.Private;
+    name: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    permissions: Schema.Attribute.Relation<
+      'oneToMany',
+      'admin::transfer-token-permission'
+    >;
+    publishedAt: Schema.Attribute.DateTime;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface AdminTransferTokenPermission
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'strapi_transfer_token_permissions';
+  info: {
+    description: '';
+    displayName: 'Transfer Token Permission';
+    name: 'Transfer Token Permission';
+    pluralName: 'transfer-token-permissions';
+    singularName: 'transfer-token-permission';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    action: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'admin::transfer-token-permission'
+    > &
+      Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    token: Schema.Attribute.Relation<'manyToOne', 'admin::transfer-token'>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface AdminUser extends Struct.CollectionTypeSchema {
+  collectionName: 'admin_users';
+  info: {
+    description: '';
+    displayName: 'User';
+    name: 'User';
+    pluralName: 'users';
+    singularName: 'user';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    blocked: Schema.Attribute.Boolean &
+      Schema.Attribute.Private &
+      Schema.Attribute.DefaultTo<false>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    email: Schema.Attribute.Email &
+      Schema.Attribute.Required &
+      Schema.Attribute.Private &
+      Schema.Attribute.Unique &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 6;
+      }>;
+    firstname: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    isActive: Schema.Attribute.Boolean &
+      Schema.Attribute.Private &
+      Schema.Attribute.DefaultTo<false>;
+    lastname: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<'oneToMany', 'admin::user'> &
+      Schema.Attribute.Private;
+    password: Schema.Attribute.Password &
+      Schema.Attribute.Private &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 6;
+      }>;
+    preferedLanguage: Schema.Attribute.String;
+    publishedAt: Schema.Attribute.DateTime;
+    registrationToken: Schema.Attribute.String & Schema.Attribute.Private;
+    resetPasswordToken: Schema.Attribute.String & Schema.Attribute.Private;
+    roles: Schema.Attribute.Relation<'manyToMany', 'admin::role'> &
+      Schema.Attribute.Private;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    username: Schema.Attribute.String;
+  };
+}
+
+export interface ApiAboutPageAboutPage extends Struct.SingleTypeSchema {
+  collectionName: 'about_pages';
+  info: {
+    displayName: 'about-page';
+    pluralName: 'about-pages';
+    singularName: 'about-page';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    contact: Schema.Attribute.Component<'contact.contact', false>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    hero_image: Schema.Attribute.Media<
+      'images' | 'files' | 'videos' | 'audios'
+    >;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::about-page.about-page'
+    > &
+      Schema.Attribute.Private;
+    mission_description: Schema.Attribute.Text;
+    mission_title: Schema.Attribute.String;
+    publishedAt: Schema.Attribute.DateTime;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    value: Schema.Attribute.Component<'item.values', true>;
+    values_title: Schema.Attribute.String;
+    vision_description: Schema.Attribute.Text;
+    vision_title: Schema.Attribute.String;
+  };
+}
+
+export interface ApiActividadActividad extends Struct.CollectionTypeSchema {
+  collectionName: 'actividades';
+  info: {
+    description: 'Bit\u00E1cora de un caso: notas, cambios de etapa, capturas aprobadas, res\u00FAmenes y eventos del sistema. Inmutable; opKey es \u00FAnico y hace idempotentes los reintentos.';
+    displayName: 'Actividad';
+    pluralName: 'actividades';
+    singularName: 'actividad';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    autor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    cambios: Schema.Attribute.JSON;
+    caso: Schema.Attribute.Relation<'manyToOne', 'api::case.case'>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    fecha: Schema.Attribute.DateTime & Schema.Attribute.Required;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::actividad.actividad'
+    > &
+      Schema.Attribute.Private;
+    opKey: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique;
+    publishedAt: Schema.Attribute.DateTime;
+    texto: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 4000;
+      }>;
+    tipo: Schema.Attribute.Enumeration<
+      ['nota', 'cambio_etapa', 'captura', 'resumen', 'sistema']
+    > &
+      Schema.Attribute.Required;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiCajaPosCajaPos extends Struct.CollectionTypeSchema {
+  collectionName: 'cajas_pos';
+  info: {
+    displayName: 'caja-pos';
+    pluralName: 'cajas-pos';
+    singularName: 'caja-pos';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    closedAt: Schema.Attribute.DateTime;
+    closedBy: Schema.Attribute.String;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    diffCard: Schema.Attribute.Decimal;
+    diffMXN: Schema.Attribute.Decimal;
+    diffTransfe: Schema.Attribute.Decimal;
+    diffUSD: Schema.Attribute.Decimal;
+    estado: Schema.Attribute.Enumeration<['Abierta', 'Cerrada']>;
+    expectedCard: Schema.Attribute.Decimal;
+    expectedMXN: Schema.Attribute.Decimal;
+    expectedTransfe: Schema.Attribute.Decimal;
+    expectedUSD: Schema.Attribute.Decimal;
+    fecha: Schema.Attribute.DateTime;
+    finalCard: Schema.Attribute.Decimal;
+    finalCashMXN: Schema.Attribute.Decimal;
+    finalCashUSD: Schema.Attribute.Decimal;
+    finalTransfe: Schema.Attribute.Decimal;
+    fondoInicial: Schema.Attribute.Decimal;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::caja-pos.caja-pos'
+    > &
+      Schema.Attribute.Private;
+    operador: Schema.Attribute.String;
+    pharmacy: Schema.Attribute.Relation<'oneToOne', 'api::pharmacy.pharmacy'>;
+    publishedAt: Schema.Attribute.DateTime;
+    tipoCambio: Schema.Attribute.Decimal;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiCaseCase extends Struct.CollectionTypeSchema {
+  collectionName: 'cases';
+  info: {
+    description: 'Casos de coordinaci\u00F3n creados desde el guided intake del paciente';
+    displayName: 'Case';
+    pluralName: 'cases';
+    singularName: 'case';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    accessToken: Schema.Attribute.String &
+      Schema.Attribute.Private &
+      Schema.Attribute.Unique;
+    blocker: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 500;
+      }>;
+    caseNumber: Schema.Attribute.String & Schema.Attribute.Unique;
+    channel: Schema.Attribute.Enumeration<
+      ['whatsapp', 'web', 'phone', 'in_person']
+    >;
+    city: Schema.Attribute.String;
+    closeReason: Schema.Attribute.Enumeration<
+      [
+        'no_contact',
+        'not_candidate',
+        'price',
+        'chose_other',
+        'not_interested',
+        'postponed',
+        'other',
+      ]
+    >;
+    consent: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    consentAt: Schema.Attribute.DateTime;
+    coordinator: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    documents: Schema.Attribute.Media<'images' | 'files', true>;
+    documentsStatus: Schema.Attribute.Enumeration<
+      ['upload_now', 'send_later', 'none']
+    >;
+    emergencyFlag: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    estado: Schema.Attribute.Enumeration<
+      [
+        'new',
+        'in_coordination',
+        'in_assessment',
+        'in_decision',
+        'scheduled',
+        'in_surgery',
+        'in_follow_up',
+        'closed_won',
+        'closed_lost',
+      ]
+    > &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'new'>;
+    followUpTasks: Schema.Attribute.Component<'case.follow-up-task', true>;
+    fullName: Schema.Attribute.String & Schema.Attribute.Required;
+    hospital: Schema.Attribute.Relation<'manyToOne', 'api::hospital.hospital'>;
+    intent: Schema.Attribute.Enumeration<
+      ['options', 'cost', 'assessment', 'second_opinion', 'schedule', 'unsure']
+    >;
+    internalNotes: Schema.Attribute.Text;
+    isTest: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    landingPath: Schema.Attribute.String;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<'oneToMany', 'api::case.case'> &
+      Schema.Attribute.Private;
+    medical_service: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::medical-service.medical-service'
+    >;
+    narrative: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 2000;
+      }>;
+    nextAction: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 500;
+      }>;
+    nextActionDue: Schema.Attribute.Date;
+    nextActionOwner: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    nextReviewDate: Schema.Attribute.Date;
+    originDetail: Schema.Attribute.String;
+    originType: Schema.Attribute.Enumeration<
+      [
+        'campaign',
+        'node',
+        'company',
+        'community',
+        'doctor',
+        'referral',
+        'other',
+        'pending',
+      ]
+    >;
+    patientLink: Schema.Attribute.String;
+    patientNextStep: Schema.Attribute.Text;
+    phone: Schema.Attribute.String & Schema.Attribute.Required;
+    priority: Schema.Attribute.Enumeration<
+      ['low', 'normal', 'high', 'urgent']
+    > &
+      Schema.Attribute.DefaultTo<'normal'>;
+    publishedAt: Schema.Attribute.DateTime;
+    quoteAmount: Schema.Attribute.Decimal;
+    quotePresented: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
+    quoteValidUntil: Schema.Attribute.Date;
+    referredBy: Schema.Attribute.Enumeration<['lymbika', 'doctor']>;
+    reviewedByDoctor: Schema.Attribute.Enumeration<['yes', 'no', 'unsure']>;
+    selected_doctor: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::doctor.doctor'
+    >;
+    source: Schema.Attribute.String;
+    surgeryDate: Schema.Attribute.DateTime;
+    surgeryDateConfirmed: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
+    surgeryIndicated: Schema.Attribute.Enumeration<['yes', 'no', 'unsure']>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    user: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    utm: Schema.Attribute.JSON;
+  };
+}
+
+export interface ApiCategoryCategory extends Struct.CollectionTypeSchema {
+  collectionName: 'categories';
+  info: {
+    description: '';
+    displayName: 'Category';
+    pluralName: 'categories';
+    singularName: 'category';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    categoryName: Schema.Attribute.String;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    description: Schema.Attribute.Text;
+    icon: Schema.Attribute.Enumeration<
+      ['Tablets', 'HeartPulse', 'Syringe', 'Baby', 'Pill', 'Sparkles']
+    >;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::category.category'
+    > &
+      Schema.Attribute.Private;
+    mainImage: Schema.Attribute.Media<'images' | 'files' | 'videos' | 'audios'>;
+    publishedAt: Schema.Attribute.DateTime;
+    slug: Schema.Attribute.UID<'categoryName'>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiClinicClinic extends Struct.CollectionTypeSchema {
+  collectionName: 'clinics';
+  info: {
+    description: '';
+    displayName: 'Clinic';
+    pluralName: 'clinics';
+    singularName: 'clinic';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    avisoLegal: Schema.Attribute.Text;
+    colorPage: Schema.Attribute.Enumeration<
+      ['navy', 'pink', 'green', 'blue', 'red']
+    >;
+    contactLocation: Schema.Attribute.Text;
+    contactPhone: Schema.Attribute.String;
+    contactSchedule: Schema.Attribute.String;
+    contactWhatsappLink: Schema.Attribute.String;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    disenoNuevo: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    doctor: Schema.Attribute.Component<'doctor.doctor', false>;
+    doctorPage: Schema.Attribute.Relation<'oneToOne', 'api::doctor.doctor'>;
+    faq_group: Schema.Attribute.Relation<
+      'oneToOne',
+      'api::faq-group.faq-group'
+    >;
+    featuredClinic: Schema.Attribute.Boolean;
+    features: Schema.Attribute.Component<'feature.features', true>;
+    gallery: Schema.Attribute.Media<
+      'images' | 'files' | 'videos' | 'audios',
+      true
+    >;
+    heroEyebrow: Schema.Attribute.String;
+    heroImage: Schema.Attribute.Media<'images' | 'files' | 'videos' | 'audios'>;
+    heroImageMobile: Schema.Attribute.Media<'images'>;
+    heroPills: Schema.Attribute.Component<'item.pill', true>;
+    heroSubtitle: Schema.Attribute.Text;
+    heroTitle: Schema.Attribute.String;
+    hospitals: Schema.Attribute.Relation<
+      'manyToMany',
+      'api::hospital.hospital'
+    >;
+    icon: Schema.Attribute.Enumeration<
+      [
+        'HeartPulse',
+        'Stethoscope',
+        'ScanHeart',
+        'Brain',
+        'Hospital',
+        'Ribbon',
+        'Venus',
+        'Baby',
+        'Sparkles',
+        'Shell',
+        'ClipboardPlus',
+        'Syringe',
+        'Dumbbell',
+        'Laugh ',
+        'BriefcaseMedical',
+        'PillBottle',
+        'Bone',
+        'Bandage',
+        'Dna',
+        'Ambulance',
+      ]
+    > &
+      Schema.Attribute.DefaultTo<'Stethoscope'>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::clinic.clinic'
+    > &
+      Schema.Attribute.Private;
+    mensajeWhatsapp: Schema.Attribute.String;
+    pageTexts: Schema.Attribute.JSON;
+    products: Schema.Attribute.Relation<'manyToMany', 'api::product.product'>;
+    publishedAt: Schema.Attribute.DateTime;
+    scheduleLink: Schema.Attribute.Text;
+    service_rates: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::service-rate.service-rate'
+    >;
+    slug: Schema.Attribute.UID<'title'>;
+    testimonials: Schema.Attribute.Component<'testimonial.testimonials', true>;
+    textoEquipo: Schema.Attribute.Text;
+    title: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    urgencia: Schema.Attribute.Component<'clinic.urgencia', false>;
+    videos: Schema.Attribute.Component<'video-id.youtube-video', true>;
+  };
+}
+
+export interface ApiCompraPosCompraPos extends Struct.CollectionTypeSchema {
+  collectionName: 'compras_pos';
+  info: {
+    displayName: 'compra-pos';
+    pluralName: 'compras-pos';
+    singularName: 'compra-pos';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    archivo: Schema.Attribute.Media<'images' | 'files' | 'videos' | 'audios'>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    destination_pharmacy: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::pharmacy.pharmacy'
+    >;
+    estado: Schema.Attribute.Enumeration<['registrada', 'cancelada']>;
+    fecha: Schema.Attribute.DateTime;
+    inventory_lots: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::inventory-lot.inventory-lot'
+    >;
+    items: Schema.Attribute.Component<'compra-item.compra-item', true>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::compra-pos.compra-pos'
+    > &
+      Schema.Attribute.Private;
+    notas: Schema.Attribute.Text;
+    operador: Schema.Attribute.String;
+    proveedor: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::proveedor.proveedor'
+    >;
+    publishedAt: Schema.Attribute.DateTime;
+    total: Schema.Attribute.Decimal;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiDevolucionPosDevolucionPos
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'devoluciones_pos';
+  info: {
+    displayName: 'devolucion-pos';
+    pluralName: 'devoluciones-pos';
+    singularName: 'devolucion-pos';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    estado: Schema.Attribute.Enumeration<['Completada', 'Cancelada']>;
+    fecha: Schema.Attribute.DateTime;
+    items: Schema.Attribute.Component<'venta-item.venta-item', true>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::devolucion-pos.devolucion-pos'
+    > &
+      Schema.Attribute.Private;
+    metodo: Schema.Attribute.Enumeration<['Efectivo', 'Tarjeta']>;
+    montoReembolso: Schema.Attribute.Decimal;
+    motivo: Schema.Attribute.String;
+    operador: Schema.Attribute.String;
+    pharmacies: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::pharmacy.pharmacy'
+    >;
+    publishedAt: Schema.Attribute.DateTime;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    venta: Schema.Attribute.Relation<'manyToOne', 'api::venta-pos.venta-pos'>;
+  };
+}
+
+export interface ApiDoctorDoctor extends Struct.CollectionTypeSchema {
+  collectionName: 'doctors';
+  info: {
+    description: '';
+    displayName: 'Doctor';
+    pluralName: 'doctors';
+    singularName: 'doctor';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    about: Schema.Attribute.Text;
+    bannerImage: Schema.Attribute.Media<
+      'images' | 'files' | 'videos' | 'audios'
+    >;
+    calendarLink: Schema.Attribute.String;
+    clinic: Schema.Attribute.Relation<'oneToOne', 'api::clinic.clinic'>;
+    closedAvailability: Schema.Attribute.Time;
+    contactButton: Schema.Attribute.String &
+      Schema.Attribute.DefaultTo<'526561100446'>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    credentials: Schema.Attribute.String;
+    dayAvailable: Schema.Attribute.Text;
+    doctorName: Schema.Attribute.String;
+    experience: Schema.Attribute.Blocks;
+    facebook: Schema.Attribute.String;
+    gallery: Schema.Attribute.Media<
+      'images' | 'files' | 'videos' | 'audios',
+      true
+    >;
+    image: Schema.Attribute.Media<
+      'images' | 'files' | 'videos' | 'audios',
+      true
+    >;
+    instagram: Schema.Attribute.String;
+    languagesSpoken: Schema.Attribute.String;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::doctor.doctor'
+    > &
+      Schema.Attribute.Private;
+    location: Schema.Attribute.String;
+    mainImage: Schema.Attribute.Media<'images' | 'files' | 'videos' | 'audios'>;
+    priceCon: Schema.Attribute.Decimal;
+    publishedAt: Schema.Attribute.DateTime;
+    review: Schema.Attribute.Integer;
+    reviews: Schema.Attribute.Relation<'oneToMany', 'api::review.review'>;
+    service_rates: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::service-rate.service-rate'
+    >;
+    services: Schema.Attribute.Relation<'oneToMany', 'api::service.service'>;
+    slug: Schema.Attribute.UID<'doctorName'>;
+    startAvailability: Schema.Attribute.Time;
+    tiktok: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    videos: Schema.Attribute.Component<'video-id.youtube-video', true>;
+    web: Schema.Attribute.String;
+  };
+}
+
+export interface ApiFacturaFactura extends Struct.CollectionTypeSchema {
+  collectionName: 'facturas';
+  info: {
+    displayName: 'factura';
+    pluralName: 'facturas';
+    singularName: 'factura';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    cfdiAlPublico: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    cfdiOrigen: Schema.Attribute.Text;
+    cliente: Schema.Attribute.String & Schema.Attribute.Required;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    diario: Schema.Attribute.Text;
+    estado: Schema.Attribute.Enumeration<['emitida', 'cancelada', 'borrador']>;
+    estadoPago: Schema.Attribute.Enumeration<
+      ['pendiente', 'pagada', 'pagada_parcial']
+    > &
+      Schema.Attribute.DefaultTo<'pendiente'>;
+    fecha: Schema.Attribute.DateTime & Schema.Attribute.Required;
+    fechaPago: Schema.Attribute.DateTime;
+    fechaVencimiento: Schema.Attribute.Date;
+    folio: Schema.Attribute.String & Schema.Attribute.Required;
+    formaDePago: Schema.Attribute.String;
+    items: Schema.Attribute.Component<'factura-item.items', true>;
+    iva16: Schema.Attribute.Decimal;
+    iva8: Schema.Attribute.Decimal;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::factura.factura'
+    > &
+      Schema.Attribute.Private;
+    montoPagado: Schema.Attribute.Decimal & Schema.Attribute.DefaultTo<0>;
+    pharmacy: Schema.Attribute.Relation<'manyToOne', 'api::pharmacy.pharmacy'>;
+    politicaDePago: Schema.Attribute.Text;
+    publishedAt: Schema.Attribute.DateTime;
+    rfc: Schema.Attribute.String;
+    subtotal: Schema.Attribute.Decimal;
+    tipoCliente: Schema.Attribute.Enumeration<['empresa', 'particular']>;
+    total: Schema.Attribute.Decimal;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    usoCfdi: Schema.Attribute.Text;
+    venta_pos: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::venta-pos.venta-pos'
+    >;
+  };
+}
+
+export interface ApiFaqGroupFaqGroup extends Struct.CollectionTypeSchema {
+  collectionName: 'faq_groups';
+  info: {
+    description: '';
+    displayName: 'faq-group';
+    pluralName: 'faq-groups';
+    singularName: 'faq-group';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    clinic: Schema.Attribute.Relation<'oneToOne', 'api::clinic.clinic'>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    descripction: Schema.Attribute.Text;
+    faq: Schema.Attribute.Component<'item.faq-item', true>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::faq-group.faq-group'
+    > &
+      Schema.Attribute.Private;
+    medical_service: Schema.Attribute.Relation<
+      'oneToOne',
+      'api::medical-service.medical-service'
+    >;
+    nameFaq: Schema.Attribute.String;
+    publishedAt: Schema.Attribute.DateTime;
+    slug: Schema.Attribute.UID<'title'>;
+    title: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiHomePageHomePage extends Struct.SingleTypeSchema {
+  collectionName: 'home_pages';
+  info: {
+    displayName: 'Home Page';
+    pluralName: 'home-pages';
+    singularName: 'home-page';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::home-page.home-page'
+    > &
+      Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    sections: Schema.Attribute.DynamicZone<
+      [
+        'hero.hero',
+        'gallery.gallery',
+        'home.turist-section',
+        'home.videos-section',
+        'home.promo-carousel',
+        'home.alyus-section',
+        'home.are-doctors-section',
+        'home.clinics',
+        'home.carousel-services',
+        'home.hospital-section',
+        'home.choose-category',
+        'home.surgery-faq',
+        'home.text-banner',
+      ]
+    >;
+    seoDescription: Schema.Attribute.Text;
+    seoTitle: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiHospitalHospital extends Struct.CollectionTypeSchema {
+  collectionName: 'hospitals';
+  info: {
+    description: '';
+    displayName: 'Hospital';
+    pluralName: 'hospitals';
+    singularName: 'hospital';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    clinics: Schema.Attribute.Relation<'manyToMany', 'api::clinic.clinic'>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    descripcion: Schema.Attribute.Text;
+    hospitalName: Schema.Attribute.String;
+    imagen: Schema.Attribute.Media<'images' | 'files' | 'videos' | 'audios'>;
+    infraestructura: Schema.Attribute.Integer;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::hospital.hospital'
+    > &
+      Schema.Attribute.Private;
+    precio: Schema.Attribute.Enumeration<['economico', 'estandar', 'premium']> &
+      Schema.Attribute.DefaultTo<'estandar'>;
+    publishedAt: Schema.Attribute.DateTime;
+    review: Schema.Attribute.Decimal;
+    servicio: Schema.Attribute.Integer;
+    slug: Schema.Attribute.UID<'hospitalName'>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiIndicacionIndicacion extends Struct.CollectionTypeSchema {
+  collectionName: 'indicaciones';
+  info: {
+    description: 'Padecimiento o s\u00EDntoma que trata un producto; base de la b\u00FAsqueda por s\u00EDntoma del bot';
+    displayName: 'Indicaci\u00F3n';
+    pluralName: 'indicaciones';
+    singularName: 'indicacion';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    descripcion: Schema.Attribute.Text;
+    especialidades: Schema.Attribute.Relation<
+      'manyToMany',
+      'api::service.service'
+    >;
+    estadoFicha: Schema.Attribute.Enumeration<['pendiente', 'revisada']> &
+      Schema.Attribute.DefaultTo<'pendiente'>;
+    fuenteInfo: Schema.Attribute.Enumeration<['ia', 'manual']>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::indicacion.indicacion'
+    > &
+      Schema.Attribute.Private;
+    nombre: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique;
+    products: Schema.Attribute.Relation<'manyToMany', 'api::product.product'>;
+    publishedAt: Schema.Attribute.DateTime;
+    senalesAlarma: Schema.Attribute.Text;
+    sinonimos: Schema.Attribute.Text;
+    slug: Schema.Attribute.UID<'nombre'>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiInventoryLotInventoryLot
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'inventory_lots';
+  info: {
+    displayName: 'inventoryLot';
+    pluralName: 'inventory-lots';
+    singularName: 'inventory-lot';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    compra: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::compra-pos.compra-pos'
+    >;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    currentAmount: Schema.Attribute.Integer;
+    discardedAt: Schema.Attribute.DateTime;
+    discardedBy: Schema.Attribute.String;
+    discardedQuantity: Schema.Attribute.Integer;
+    discardReason: Schema.Attribute.Enumeration<
+      ['expired', 'damaged', 'theft', 'other']
+    >;
+    expirationDate: Schema.Attribute.Date;
+    initialQuantity: Schema.Attribute.Integer;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::inventory-lot.inventory-lot'
+    > &
+      Schema.Attribute.Private;
+    lotNumber: Schema.Attribute.String;
+    pharmacy: Schema.Attribute.Relation<'manyToOne', 'api::pharmacy.pharmacy'>;
+    product: Schema.Attribute.Relation<'manyToOne', 'api::product.product'>;
+    publishedAt: Schema.Attribute.DateTime;
+    source_lot: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::inventory-lot.inventory-lot'
+    >;
+    state: Schema.Attribute.Enumeration<['activo', 'agotado', 'vencido']>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiLaboratorioLaboratorio extends Struct.CollectionTypeSchema {
+  collectionName: 'laboratorios';
+  info: {
+    displayName: 'laboratorio';
+    pluralName: 'laboratorios';
+    singularName: 'laboratorio';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::laboratorio.laboratorio'
+    > &
+      Schema.Attribute.Private;
+    name: Schema.Attribute.String;
+    products: Schema.Attribute.Relation<'oneToMany', 'api::product.product'>;
+    publishedAt: Schema.Attribute.DateTime;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiMedicalServiceMedicalService
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'medical_services';
+  info: {
+    displayName: 'Medical Service';
+    pluralName: 'medical-services';
+    singularName: 'medical-service';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    description: Schema.Attribute.Text;
+    faq_group: Schema.Attribute.Relation<
+      'oneToOne',
+      'api::faq-group.faq-group'
+    >;
+    has_landing_page: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
+    hospitals: Schema.Attribute.Relation<'oneToMany', 'api::hospital.hospital'>;
+    image: Schema.Attribute.Media<'images'>;
+    landing_gallery: Schema.Attribute.Media<
+      'images' | 'files' | 'videos' | 'audios',
+      true
+    >;
+    landing_video_url: Schema.Attribute.Component<
+      'video-id.youtube-video',
+      false
+    >;
+    landingBenefit: Schema.Attribute.Component<'feature.features', true>;
+    landingHero: Schema.Attribute.Component<'hero.hero-alt', false>;
+    landingStat: Schema.Attribute.Component<'item.values', true>;
+    landingTexts: Schema.Attribute.Component<
+      'landing-texts.landing-texts-medical-service',
+      false
+    >;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::medical-service.medical-service'
+    > &
+      Schema.Attribute.Private;
+    name: Schema.Attribute.String & Schema.Attribute.Required;
+    paraQuien: Schema.Attribute.Component<'plus.plus', true>;
+    pasos: Schema.Attribute.Component<'item.paso', true>;
+    publishedAt: Schema.Attribute.DateTime;
+    service_rates: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::service-rate.service-rate'
+    >;
+    slug: Schema.Attribute.UID<'name'>;
+    specialty: Schema.Attribute.Relation<'manyToOne', 'api::service.service'>;
+    type: Schema.Attribute.Enumeration<['consultation', 'procedure', 'study']> &
+      Schema.Attribute.Required;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiMembershipPageMembershipPage
+  extends Struct.SingleTypeSchema {
+  collectionName: 'membership_pages';
+  info: {
+    displayName: 'Membership Page';
+    pluralName: 'membership-pages';
+    singularName: 'membership-page';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    badge: Schema.Attribute.Component<'badge.badge', false>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    description: Schema.Attribute.Text;
+    faq_group: Schema.Attribute.Relation<
+      'oneToOne',
+      'api::faq-group.faq-group'
+    >;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::membership-page.membership-page'
+    > &
+      Schema.Attribute.Private;
+    memberships: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::membership.membership'
+    >;
+    publishedAt: Schema.Attribute.DateTime;
+    seoDescription: Schema.Attribute.Text;
+    seoTitle: Schema.Attribute.String;
+    texts: Schema.Attribute.Component<'landing-texts.membership-texts', false>;
+    title: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiMembershipMembership extends Struct.CollectionTypeSchema {
+  collectionName: 'memberships';
+  info: {
+    displayName: 'Membership';
+    pluralName: 'memberships';
+    singularName: 'membership';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    button: Schema.Attribute.Component<'button.button', false> &
+      Schema.Attribute.Required;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    description: Schema.Attribute.Text;
+    featured: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    features: Schema.Attribute.Component<'feature.features', true>;
+    icon: Schema.Attribute.Enumeration<['Stethoscope', 'Pill', 'Building2']>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::membership.membership'
+    > &
+      Schema.Attribute.Private;
+    name: Schema.Attribute.String & Schema.Attribute.Required;
+    order: Schema.Attribute.Integer;
+    priceF: Schema.Attribute.Decimal & Schema.Attribute.Required;
+    priceP: Schema.Attribute.Decimal & Schema.Attribute.Required;
+    publishedAt: Schema.Attribute.DateTime;
+    stripePriceIdF: Schema.Attribute.String & Schema.Attribute.Private;
+    stripePriceIdP: Schema.Attribute.String & Schema.Attribute.Private;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiNavbarSectionNavbarSection extends Struct.SingleTypeSchema {
+  collectionName: 'navbar_sections';
+  info: {
+    displayName: 'navbar-section';
+    pluralName: 'navbar-sections';
+    singularName: 'navbar-section';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    about_brand: Schema.Attribute.String;
+    about_brand_description: Schema.Attribute.Text;
+    about_brand_image: Schema.Attribute.Media<
+      'images' | 'files' | 'videos' | 'audios'
+    >;
+    about_trigger: Schema.Attribute.String;
+    clinics_featured_title: Schema.Attribute.String;
+    clinics_others_title: Schema.Attribute.String;
+    clinics_trigger: Schema.Attribute.String;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    doctors_item_description: Schema.Attribute.Text;
+    doctors_item_title: Schema.Attribute.String;
+    doctors_link: Schema.Attribute.String;
+    h1_brand_name: Schema.Attribute.String;
+    h1_brand_suffix: Schema.Attribute.String;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::navbar-section.navbar-section'
+    > &
+      Schema.Attribute.Private;
+    membership_item_description: Schema.Attribute.Text;
+    membership_item_title: Schema.Attribute.String;
+    mobile_account_section: Schema.Attribute.String;
+    mobile_cart_link: Schema.Attribute.String;
+    mobile_menu_title: Schema.Attribute.String;
+    mobile_user_link: Schema.Attribute.String;
+    mobile_wishlist_link: Schema.Attribute.String;
+    pharmacy_item_description: Schema.Attribute.Text;
+    pharmacy_item_title: Schema.Attribute.String;
+    pharmacy_trigger: Schema.Attribute.String;
+    publishedAt: Schema.Attribute.DateTime;
+    services_item_description: Schema.Attribute.Text;
+    services_item_title: Schema.Attribute.String;
+    surgeries_trigger: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiOrderOrder extends Struct.CollectionTypeSchema {
+  collectionName: 'orders';
+  info: {
+    description: '';
+    displayName: 'Order';
+    pluralName: 'orders';
+    singularName: 'order';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    estado: Schema.Attribute.Enumeration<['pending', 'paid', 'failed']> &
+      Schema.Attribute.DefaultTo<'pending'>;
+    isDelivery: Schema.Attribute.Boolean;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<'oneToMany', 'api::order.order'> &
+      Schema.Attribute.Private;
+    products: Schema.Attribute.JSON;
+    publishedAt: Schema.Attribute.DateTime;
+    stripeid: Schema.Attribute.String;
+    total: Schema.Attribute.Decimal;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    user: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    userEmail: Schema.Attribute.String;
+  };
+}
+
+export interface ApiPagePage extends Struct.CollectionTypeSchema {
+  collectionName: 'pages';
+  info: {
+    description: '';
+    displayName: 'page';
+    pluralName: 'pages';
+    singularName: 'page';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    badge: Schema.Attribute.Component<'badge.badge', true>;
+    Contact: Schema.Attribute.Component<'contact.contact', false>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    features: Schema.Attribute.Component<'feature.features', true>;
+    gallery: Schema.Attribute.Component<'gallery.gallery', false>;
+    hero: Schema.Attribute.Component<'hero.hero', false>;
+    imagenRe1: Schema.Attribute.Media<'images' | 'files' | 'videos' | 'audios'>;
+    landingPageJson: Schema.Attribute.JSON;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<'oneToMany', 'api::page.page'> &
+      Schema.Attribute.Private;
+    ModalPlan: Schema.Attribute.Component<'modal.trust-modal', true>;
+    namePage: Schema.Attribute.String;
+    plan: Schema.Attribute.Component<'pricing.plan', true>;
+    promo: Schema.Attribute.Component<'promo.promo', true>;
+    publishedAt: Schema.Attribute.DateTime;
+    slug: Schema.Attribute.UID<'namePage'>;
+    steps: Schema.Attribute.Component<'feature.features', true>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    values: Schema.Attribute.Component<'feature.features', true>;
+    videos: Schema.Attribute.Component<'video-id.youtube-video', true>;
+  };
+}
+
+export interface ApiPharmacyStockPharmacyStock
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'pharmacy_stocks';
+  info: {
+    description: 'Stock de un producto en una farmacia espec\u00EDfica';
+    displayName: 'Pharmacy Stock';
+    pluralName: 'pharmacy-stocks';
+    singularName: 'pharmacy-stock';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::pharmacy-stock.pharmacy-stock'
+    > &
+      Schema.Attribute.Private;
+    min_stock: Schema.Attribute.Integer & Schema.Attribute.DefaultTo<0>;
+    pairKey: Schema.Attribute.String;
+    pharmacy: Schema.Attribute.Relation<'manyToOne', 'api::pharmacy.pharmacy'>;
+    product: Schema.Attribute.Relation<'manyToOne', 'api::product.product'>;
+    publishedAt: Schema.Attribute.DateTime;
+    stock: Schema.Attribute.Integer &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<0>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiPharmacyPharmacy extends Struct.CollectionTypeSchema {
+  collectionName: 'pharmacies';
+  info: {
+    description: 'Farmacias registradas en el sistema';
+    displayName: 'Pharmacy';
+    pluralName: 'pharmacies';
+    singularName: 'pharmacy';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    clave: Schema.Attribute.UID<'nombre'> & Schema.Attribute.Required;
+    contacto_email: Schema.Attribute.Email;
+    contacto_tel: Schema.Attribute.String;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    direccion: Schema.Attribute.Text;
+    estado: Schema.Attribute.Enumeration<['activo', 'inactivo']> &
+      Schema.Attribute.DefaultTo<'activo'>;
+    facturas: Schema.Attribute.Relation<'oneToMany', 'api::factura.factura'>;
+    inventory_lots: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::inventory-lot.inventory-lot'
+    >;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::pharmacy.pharmacy'
+    > &
+      Schema.Attribute.Private;
+    min_stock_default: Schema.Attribute.Integer & Schema.Attribute.DefaultTo<5>;
+    nombre: Schema.Attribute.String & Schema.Attribute.Required;
+    pharmacy_stocks: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::pharmacy-stock.pharmacy-stock'
+    >;
+    publishedAt: Schema.Attribute.DateTime;
+    razonSocial: Schema.Attribute.String;
+    rfc: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiPrincipioActivoPrincipioActivo
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'principios_activos';
+  info: {
+    description: 'Informaci\u00F3n cl\u00EDnica por sustancia; la comparten todos los productos que la contienen';
+    displayName: 'Principio activo';
+    pluralName: 'principios-activos';
+    singularName: 'principio-activo';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    advertencias: Schema.Attribute.Text;
+    causaSomnolencia: Schema.Attribute.Boolean;
+    codigoAtc: Schema.Attribute.String;
+    contraindicaciones: Schema.Attribute.Text;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    efectosAdversos: Schema.Attribute.Text;
+    embarazo: Schema.Attribute.Enumeration<
+      ['compatible', 'precaucion', 'contraindicado', 'sinDatos']
+    >;
+    esAntibiotico: Schema.Attribute.Boolean;
+    estadoFicha: Schema.Attribute.Enumeration<['pendiente', 'revisada']> &
+      Schema.Attribute.DefaultTo<'pendiente'>;
+    fuenteInfo: Schema.Attribute.Enumeration<['ipp', 'plm', 'ia', 'otra']>;
+    interacciones: Schema.Attribute.Text;
+    lactancia: Schema.Attribute.Enumeration<
+      ['compatible', 'precaucion', 'contraindicado', 'sinDatos']
+    >;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::principio-activo.principio-activo'
+    > &
+      Schema.Attribute.Private;
+    nombre: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique;
+    publishedAt: Schema.Attribute.DateTime;
+    sinonimos: Schema.Attribute.Text;
+    slug: Schema.Attribute.UID<'nombre'>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiProductProduct extends Struct.CollectionTypeSchema {
+  collectionName: 'products';
+  info: {
+    description: '';
+    displayName: 'Product';
+    pluralName: 'products';
+    singularName: 'product';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    active: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
+    advertenciasAdicionales: Schema.Attribute.Text;
+    barCode: Schema.Attribute.String;
+    category: Schema.Attribute.Relation<'oneToOne', 'api::category.category'>;
+    clinics: Schema.Attribute.Relation<'manyToMany', 'api::clinic.clinic'>;
+    composicion: Schema.Attribute.Component<'producto.composicion', true>;
+    conReceta: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    contenidoCantidad: Schema.Attribute.Decimal;
+    contenidoUnidad: Schema.Attribute.Enumeration<
+      [
+        'tabletas',
+        'capsulas',
+        'ml',
+        'g',
+        'sobres',
+        'piezas',
+        'ampolletas',
+        'ovulos',
+        'supositorios',
+        'parches',
+        'dosis',
+      ]
+    >;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    descriptionPro: Schema.Attribute.Blocks;
+    drug_type: Schema.Attribute.Enumeration<['generic', 'branded']>;
+    edadMinimaMeses: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 0;
+        },
+        number
+      >;
+    estadoFicha: Schema.Attribute.Enumeration<['pendiente', 'revisada']> &
+      Schema.Attribute.DefaultTo<'pendiente'>;
+    fechaRevision: Schema.Attribute.Date;
+    formaFarmaceutica: Schema.Attribute.Enumeration<
+      [
+        'tableta',
+        'tabletaMasticable',
+        'tabletaEfervescente',
+        'tabletaSublingual',
+        'capsula',
+        'jarabe',
+        'suspension',
+        'solucionOral',
+        'gotasOrales',
+        'polvo',
+        'crema',
+        'gel',
+        'unguento',
+        'locion',
+        'solucionTopica',
+        'spray',
+        'inhalador',
+        'solucionNebulizar',
+        'solucionNasal',
+        'gotasOftalmicas',
+        'gotasOticas',
+        'ovulo',
+        'supositorio',
+        'inyectable',
+        'parche',
+        'otro',
+      ]
+    >;
+    fraccion: Schema.Attribute.Enumeration<['I', 'II', 'III', 'IV', 'V', 'VI']>;
+    fuenteInfo: Schema.Attribute.Enumeration<
+      ['empaque', 'ipp', 'plm', 'ia', 'otra']
+    >;
+    images: Schema.Attribute.Media<
+      'images' | 'files' | 'videos' | 'audios',
+      true
+    >;
+    impuesto: Schema.Attribute.Enumeration<['iva0', 'iva8', 'iva16']> &
+      Schema.Attribute.DefaultTo<'iva0'>;
+    indicaciones: Schema.Attribute.Relation<
+      'manyToMany',
+      'api::indicacion.indicacion'
+    >;
+    inventory_lots: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::inventory-lot.inventory-lot'
+    >;
+    isFeatured: Schema.Attribute.Boolean;
+    laboratorio: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::laboratorio.laboratorio'
+    >;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::product.product'
+    > &
+      Schema.Attribute.Private;
+    pharmacy_stocks: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::pharmacy-stock.pharmacy-stock'
+    >;
+    posologia: Schema.Attribute.Text;
+    price: Schema.Attribute.Decimal;
+    priceInpatient: Schema.Attribute.Decimal;
+    priceMember: Schema.Attribute.Decimal;
+    productName: Schema.Attribute.String;
+    prospecto: Schema.Attribute.Media<'files'>;
+    publishedAt: Schema.Attribute.DateTime;
+    registroSanitario: Schema.Attribute.String;
+    requiereRefrigeracion: Schema.Attribute.Boolean;
+    reviews: Schema.Attribute.Relation<'oneToMany', 'api::review.review'>;
+    revisadoPor: Schema.Attribute.String;
+    sal: Schema.Attribute.Text;
+    sinAzucar: Schema.Attribute.Boolean;
+    sku: Schema.Attribute.String;
+    slug: Schema.Attribute.UID<'productName'>;
+    stock_central: Schema.Attribute.Integer & Schema.Attribute.DefaultTo<0>;
+    tipo: Schema.Attribute.Enumeration<
+      [
+        'Pildora',
+        'Antigripal',
+        'Dolor y Fiebre',
+        'Gripe y Tos',
+        'Alergias y Respiratorios',
+        'Salud Digestiva',
+        'Vitaminas y Suplementos',
+        'Salud de la Piel',
+        'Cuidado Femenino',
+        'Salud Sexual y Reproductiva',
+        ' Salud Mental y Sue\u00F1o',
+        ' Diabetes y Control de Glucosa',
+        ' Hipertensi\u00F3n y Salud del Coraz\u00F3n',
+        ' Enfermedades Cr\u00F3nicas',
+        ' Medicamentos Especializados',
+        ' Antibi\u00F3ticos y Antivirales',
+        ' Cuidado Infantil y Pedi\u00E1trico',
+      ]
+    >;
+    tipoProducto: Schema.Attribute.Enumeration<
+      [
+        'medicamento',
+        'suplemento',
+        'dermocosmetico',
+        'dispositivoMedico',
+        'higienePersonal',
+        'otro',
+      ]
+    >;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    viaAdministracion: Schema.Attribute.Enumeration<
+      [
+        'oral',
+        'sublingual',
+        'topica',
+        'oftalmica',
+        'otica',
+        'nasal',
+        'inhalada',
+        'vaginal',
+        'rectal',
+        'intramuscular',
+        'intravenosa',
+        'subcutanea',
+        'otra',
+      ]
+    >;
+    videos: Schema.Attribute.Component<'video-id.youtube-video', true>;
+  };
+}
+
+export interface ApiProveedorProveedor extends Struct.CollectionTypeSchema {
+  collectionName: 'proveedores';
+  info: {
+    displayName: 'proveedor';
+    pluralName: 'proveedores';
+    singularName: 'proveedor';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    compra_pos: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::compra-pos.compra-pos'
+    >;
+    contactoEmail: Schema.Attribute.String;
+    contactoTelefono: Schema.Attribute.String;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::proveedor.proveedor'
+    > &
+      Schema.Attribute.Private;
+    name: Schema.Attribute.String & Schema.Attribute.Required;
+    notas: Schema.Attribute.Text;
+    publishedAt: Schema.Attribute.DateTime;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiReviewReview extends Struct.CollectionTypeSchema {
+  collectionName: 'reviews';
+  info: {
+    description: '';
+    displayName: 'Review';
+    pluralName: 'reviews';
+    singularName: 'review';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    bedsideManner: Schema.Attribute.Integer;
+    comment: Schema.Attribute.Text;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    doctor: Schema.Attribute.Relation<'manyToOne', 'api::doctor.doctor'>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::review.review'
+    > &
+      Schema.Attribute.Private;
+    product: Schema.Attribute.Relation<'manyToOne', 'api::product.product'>;
+    publishedAt: Schema.Attribute.DateTime;
+    recommend: Schema.Attribute.Integer;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    user: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    visitAgain: Schema.Attribute.Integer;
+    waitingTime: Schema.Attribute.Integer;
+  };
+}
+
+export interface ApiSchedulesPageSchedulesPage extends Struct.SingleTypeSchema {
+  collectionName: 'schedules_pages';
+  info: {
+    description: 'Landing de consulta de Farmacia+ (/schedules)';
+    displayName: 'Schedules Page';
+    pluralName: 'schedules-pages';
+    singularName: 'schedules-page';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    benefits: Schema.Attribute.Component<'item.pill', true>;
+    branchName: Schema.Attribute.String;
+    city: Schema.Attribute.String;
+    contact: Schema.Attribute.Component<'contact.contact', false>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    description: Schema.Attribute.Text;
+    doctors: Schema.Attribute.Relation<'oneToMany', 'api::doctor.doctor'>;
+    includes: Schema.Attribute.Component<'plus.plus', true>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::schedules-page.schedules-page'
+    > &
+      Schema.Attribute.Private;
+    logo: Schema.Attribute.Media<'images'>;
+    price: Schema.Attribute.Decimal;
+    priceLabel: Schema.Attribute.String;
+    prices: Schema.Attribute.Component<'pricing.plan', true>;
+    pricesNote: Schema.Attribute.Text;
+    promise: Schema.Attribute.String;
+    publishedAt: Schema.Attribute.DateTime;
+    reasons: Schema.Attribute.Component<'item.pill', true>;
+    sanitaryLicense: Schema.Attribute.String;
+    seoDescription: Schema.Attribute.Text;
+    seoTitle: Schema.Attribute.String;
+    steps: Schema.Attribute.Component<'feature.features', true>;
+    tip: Schema.Attribute.Component<'badge.badge', false>;
+    title: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiServiceRateServiceRate extends Struct.CollectionTypeSchema {
+  collectionName: 'service_rates';
+  info: {
+    displayName: 'Service Rate';
+    pluralName: 'service-rates';
+    singularName: 'service-rate';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    badgePrestigio: Schema.Attribute.String;
+    clinic: Schema.Attribute.Relation<'manyToOne', 'api::clinic.clinic'>;
+    comercialidad: Schema.Attribute.Integer;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    descripcion: Schema.Attribute.Text;
+    destacado: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    detallePrecio: Schema.Attribute.String;
+    doctor: Schema.Attribute.Relation<'manyToOne', 'api::doctor.doctor'>;
+    duration_min: Schema.Attribute.Integer;
+    enCatalogo: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    estiloTarjeta: Schema.Attribute.Enumeration<['claro', 'tinte', 'oscuro']> &
+      Schema.Attribute.DefaultTo<'claro'>;
+    icono: Schema.Attribute.Enumeration<
+      [
+        'Stethoscope',
+        'UserRound',
+        'Droplet',
+        'Activity',
+        'Heart',
+        'HeartPulse',
+        'HeartHandshake',
+        'Route',
+        'Syringe',
+        'Microscope',
+        'ClipboardCheck',
+        'Pill',
+        'Ambulance',
+        'Hospital',
+        'Scissors',
+        'Bandage',
+        'Baby',
+        'Brain',
+        'Bone',
+        'ScanHeart',
+        'Venus',
+        'Ribbon',
+        'Sparkles',
+      ]
+    > &
+      Schema.Attribute.DefaultTo<'Stethoscope'>;
+    items: Schema.Attribute.Component<'plus.plus', true>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::service-rate.service-rate'
+    > &
+      Schema.Attribute.Private;
+    medical_service: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::medical-service.medical-service'
+    >;
+    noIncluye: Schema.Attribute.Component<'plus.plus', true>;
+    notes: Schema.Attribute.Text;
+    package_items: Schema.Attribute.JSON;
+    package_label: Schema.Attribute.String;
+    package_note: Schema.Attribute.Text;
+    periodo: Schema.Attribute.String;
+    price: Schema.Attribute.Decimal & Schema.Attribute.Required;
+    publishedAt: Schema.Attribute.DateTime;
+    requiereCirugia: Schema.Attribute.Boolean;
+    textoSinPrecio: Schema.Attribute.String;
+    tituloTarjeta: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiServiceService extends Struct.CollectionTypeSchema {
+  collectionName: 'services';
+  info: {
+    description: '';
+    displayName: 'Specialty';
+    pluralName: 'services';
+    singularName: 'service';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    atePrimary: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    description: Schema.Attribute.Text;
+    icon: Schema.Attribute.Enumeration<
+      [
+        'Home',
+        'Smile',
+        'Droplets',
+        'HeartPulse',
+        'Scale',
+        'Atom',
+        'Baby',
+        'Brain',
+        'BrainCircuit',
+        'ScanFace',
+        'Flower2',
+        'Scissors',
+        'BrainCog',
+        'Stethoscope',
+        'Apple',
+        'Sparkles',
+        'Ear',
+        'Bone',
+        'Droplet',
+        'Wind',
+      ]
+    > &
+      Schema.Attribute.DefaultTo<'Stethoscope'>;
+    image: Schema.Attribute.Media<'images' | 'files' | 'videos' | 'audios'>;
+    indicaciones: Schema.Attribute.Relation<
+      'manyToMany',
+      'api::indicacion.indicacion'
+    >;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::service.service'
+    > &
+      Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    serviceName: Schema.Attribute.String;
+    slug: Schema.Attribute.UID<'serviceName'>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiSiteConfigSiteConfig extends Struct.SingleTypeSchema {
+  collectionName: 'site_configs';
+  info: {
+    description: 'Constantes globales del frontend: contacto, redes, nombre de la membresia y tipo de cambio';
+    displayName: 'Site Config';
+    pluralName: 'site-configs';
+    singularName: 'site-config';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    address: Schema.Attribute.Text;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    exchangeRateUsd: Schema.Attribute.Decimal &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 1;
+        },
+        number
+      >;
+    facebookUrl: Schema.Attribute.String;
+    instagramUrl: Schema.Attribute.String;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::site-config.site-config'
+    > &
+      Schema.Attribute.Private;
+    mapsUrl: Schema.Attribute.String;
+    membershipName: Schema.Attribute.String;
+    publishedAt: Schema.Attribute.DateTime;
+    tiktokUrl: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    whatsappNumber: Schema.Attribute.String;
+  };
+}
+
+export interface ApiStockOperationStockOperation
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'stock_operations';
+  info: {
+    description: 'Bit\u00E1cora de cada movimiento de stock hecho por /pos-stock. opKey es \u00FAnico y hace idempotentes los reintentos.';
+    displayName: 'Stock Operation';
+    pluralName: 'stock-operations';
+    singularName: 'stock-operation';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    kind: Schema.Attribute.Enumeration<
+      [
+        'sale',
+        'return',
+        'purchase',
+        'transfer',
+        'adjust',
+        'discard',
+        'migration',
+      ]
+    > &
+      Schema.Attribute.Required;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::stock-operation.stock-operation'
+    > &
+      Schema.Attribute.Private;
+    location: Schema.Attribute.String;
+    movements: Schema.Attribute.JSON;
+    notes: Schema.Attribute.Text;
+    opKey: Schema.Attribute.String & Schema.Attribute.Required;
+    publishedAt: Schema.Attribute.DateTime;
+    refDocumentId: Schema.Attribute.String;
+    refType: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    user: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    warnings: Schema.Attribute.JSON;
+  };
+}
+
+export interface ApiStockTransferStockTransfer
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'stock_transfers';
+  info: {
+    description: 'Registro de transferencias de stock entre farmacias';
+    displayName: 'Stock Transfer';
+    pluralName: 'stock-transfers';
+    singularName: 'stock-transfer';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    batchId: Schema.Attribute.String;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    from_lot: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::inventory-lot.inventory-lot'
+    >;
+    from_pharmacy: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::pharmacy.pharmacy'
+    >;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::stock-transfer.stock-transfer'
+    > &
+      Schema.Attribute.Private;
+    notes: Schema.Attribute.Text;
+    product: Schema.Attribute.Relation<'manyToOne', 'api::product.product'>;
+    publishedAt: Schema.Attribute.DateTime;
+    quantity: Schema.Attribute.Integer & Schema.Attribute.Required;
+    to_lot: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::inventory-lot.inventory-lot'
+    >;
+    to_pharmacy: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::pharmacy.pharmacy'
+    >;
+    transferred_at: Schema.Attribute.DateTime & Schema.Attribute.Required;
+    transferred_by: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiStripeEventStripeEvent extends Struct.CollectionTypeSchema {
+  collectionName: 'stripe_events';
+  info: {
+    displayName: 'Stripe Event';
+    pluralName: 'stripe-events';
+    singularName: 'stripe-event';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    detalle: Schema.Attribute.Text;
+    estado: Schema.Attribute.Enumeration<
+      ['recibido', 'procesado', 'ignorado', 'fallido']
+    > &
+      Schema.Attribute.DefaultTo<'recibido'>;
+    eventId: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::stripe-event.stripe-event'
+    > &
+      Schema.Attribute.Private;
+    objetoId: Schema.Attribute.String;
+    publishedAt: Schema.Attribute.DateTime;
+    tipo: Schema.Attribute.String & Schema.Attribute.Required;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
+  collectionName: 'tareas';
+  info: {
+    description: 'Tarea de seguimiento ligada a un caso, con responsable y vencimiento. opKey es \u00FAnico y hace idempotente el alta.';
+    displayName: 'Tarea';
+    pluralName: 'tareas';
+    singularName: 'tarea';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    autor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    caso: Schema.Attribute.Relation<'manyToOne', 'api::case.case'>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    estado: Schema.Attribute.Enumeration<['pendiente', 'hecha', 'cancelada']> &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'pendiente'>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<'oneToMany', 'api::tarea.tarea'> &
+      Schema.Attribute.Private;
+    opKey: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique;
+    publishedAt: Schema.Attribute.DateTime;
+    responsable: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    titulo: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 200;
+      }>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    vencimiento: Schema.Attribute.Date;
+  };
+}
+
+export interface ApiVentaPosVentaPos extends Struct.CollectionTypeSchema {
+  collectionName: 'ventas_pos';
+  info: {
+    description: '';
+    displayName: 'venta-pos';
+    pluralName: 'ventas-pos';
+    singularName: 'venta-pos';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    cambio: Schema.Attribute.Decimal;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    devolucion_pos: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::devolucion-pos.devolucion-pos'
+    >;
+    esMembresia: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    esProveedor: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    estado: Schema.Attribute.Enumeration<['completada', 'cancelada']>;
+    facturas: Schema.Attribute.Relation<'oneToMany', 'api::factura.factura'>;
+    fecha: Schema.Attribute.DateTime;
+    iva: Schema.Attribute.Decimal;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::venta-pos.venta-pos'
+    > &
+      Schema.Attribute.Private;
+    managementFee: Schema.Attribute.Decimal;
+    metodoPago: Schema.Attribute.Enumeration<
+      ['efectivo', 'tarjeta', 'mixto', 'transfe']
+    >;
+    montoTarjeta: Schema.Attribute.Decimal;
+    montoTransferencia: Schema.Attribute.Decimal;
+    nota: Schema.Attribute.Text;
+    operador: Schema.Attribute.String;
+    pharmacies: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::pharmacy.pharmacy'
+    >;
+    publishedAt: Schema.Attribute.DateTime;
+    recargoTarjeta: Schema.Attribute.Decimal;
+    recibido: Schema.Attribute.Decimal;
+    recibidoUSD: Schema.Attribute.Decimal & Schema.Attribute.DefaultTo<0>;
+    subtotal: Schema.Attribute.Decimal;
+    tipoCambioUsado: Schema.Attribute.Decimal;
+    total: Schema.Attribute.Decimal;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    venta: Schema.Attribute.Component<'venta-item.venta-item', true>;
+  };
+}
+
+export interface PluginContentReleasesRelease
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'strapi_releases';
+  info: {
+    displayName: 'Release';
+    pluralName: 'releases';
+    singularName: 'release';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    actions: Schema.Attribute.Relation<
+      'oneToMany',
+      'plugin::content-releases.release-action'
+    >;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'plugin::content-releases.release'
+    > &
+      Schema.Attribute.Private;
+    name: Schema.Attribute.String & Schema.Attribute.Required;
+    publishedAt: Schema.Attribute.DateTime;
+    releasedAt: Schema.Attribute.DateTime;
+    scheduledAt: Schema.Attribute.DateTime;
+    status: Schema.Attribute.Enumeration<
+      ['ready', 'blocked', 'failed', 'done', 'empty']
+    > &
+      Schema.Attribute.Required;
+    timezone: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface PluginContentReleasesReleaseAction
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'strapi_release_actions';
+  info: {
+    displayName: 'Release Action';
+    pluralName: 'release-actions';
+    singularName: 'release-action';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    contentType: Schema.Attribute.String & Schema.Attribute.Required;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    entryDocumentId: Schema.Attribute.String;
+    isEntryValid: Schema.Attribute.Boolean;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'plugin::content-releases.release-action'
+    > &
+      Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    release: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::content-releases.release'
+    >;
+    type: Schema.Attribute.Enumeration<['publish', 'unpublish']> &
+      Schema.Attribute.Required;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface PluginI18NLocale extends Struct.CollectionTypeSchema {
+  collectionName: 'i18n_locale';
+  info: {
+    collectionName: 'locales';
+    description: '';
+    displayName: 'Locale';
+    pluralName: 'locales';
+    singularName: 'locale';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    code: Schema.Attribute.String & Schema.Attribute.Unique;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'plugin::i18n.locale'
+    > &
+      Schema.Attribute.Private;
+    name: Schema.Attribute.String &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 50;
+          min: 1;
+        },
+        number
+      >;
+    publishedAt: Schema.Attribute.DateTime;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface PluginReviewWorkflowsWorkflow
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'strapi_workflows';
+  info: {
+    description: '';
+    displayName: 'Workflow';
+    name: 'Workflow';
+    pluralName: 'workflows';
+    singularName: 'workflow';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    contentTypes: Schema.Attribute.JSON &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'[]'>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'plugin::review-workflows.workflow'
+    > &
+      Schema.Attribute.Private;
+    name: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique;
+    publishedAt: Schema.Attribute.DateTime;
+    stageRequiredToPublish: Schema.Attribute.Relation<
+      'oneToOne',
+      'plugin::review-workflows.workflow-stage'
+    >;
+    stages: Schema.Attribute.Relation<
+      'oneToMany',
+      'plugin::review-workflows.workflow-stage'
+    >;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface PluginReviewWorkflowsWorkflowStage
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'strapi_workflows_stages';
+  info: {
+    description: '';
+    displayName: 'Stages';
+    name: 'Workflow Stage';
+    pluralName: 'workflow-stages';
+    singularName: 'workflow-stage';
+  };
+  options: {
+    draftAndPublish: false;
+    version: '1.1.0';
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    color: Schema.Attribute.String & Schema.Attribute.DefaultTo<'#4945FF'>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'plugin::review-workflows.workflow-stage'
+    > &
+      Schema.Attribute.Private;
+    name: Schema.Attribute.String;
+    permissions: Schema.Attribute.Relation<'manyToMany', 'admin::permission'>;
+    publishedAt: Schema.Attribute.DateTime;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    workflow: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::review-workflows.workflow'
+    >;
+  };
+}
+
+export interface PluginUploadFile extends Struct.CollectionTypeSchema {
+  collectionName: 'files';
+  info: {
+    description: '';
+    displayName: 'File';
+    pluralName: 'files';
+    singularName: 'file';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    alternativeText: Schema.Attribute.Text;
+    caption: Schema.Attribute.Text;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    ext: Schema.Attribute.String;
+    focalPoint: Schema.Attribute.JSON;
+    folder: Schema.Attribute.Relation<'manyToOne', 'plugin::upload.folder'> &
+      Schema.Attribute.Private;
+    folderPath: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Private &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    formats: Schema.Attribute.JSON;
+    hash: Schema.Attribute.String & Schema.Attribute.Required;
+    height: Schema.Attribute.Integer;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'plugin::upload.file'
+    > &
+      Schema.Attribute.Private;
+    mime: Schema.Attribute.String & Schema.Attribute.Required;
+    name: Schema.Attribute.String & Schema.Attribute.Required;
+    previewUrl: Schema.Attribute.Text;
+    provider: Schema.Attribute.String & Schema.Attribute.Required;
+    provider_metadata: Schema.Attribute.JSON;
+    publishedAt: Schema.Attribute.DateTime;
+    related: Schema.Attribute.Relation<'morphToMany'>;
+    size: Schema.Attribute.Decimal & Schema.Attribute.Required;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    url: Schema.Attribute.Text & Schema.Attribute.Required;
+    width: Schema.Attribute.Integer;
+  };
+}
+
+export interface PluginUploadFolder extends Struct.CollectionTypeSchema {
+  collectionName: 'upload_folders';
+  info: {
+    displayName: 'Folder';
+    pluralName: 'folders';
+    singularName: 'folder';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    children: Schema.Attribute.Relation<'oneToMany', 'plugin::upload.folder'>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    files: Schema.Attribute.Relation<'oneToMany', 'plugin::upload.file'>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'plugin::upload.folder'
+    > &
+      Schema.Attribute.Private;
+    name: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    parent: Schema.Attribute.Relation<'manyToOne', 'plugin::upload.folder'>;
+    path: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 1;
+      }>;
+    pathId: Schema.Attribute.Integer &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique;
+    publishedAt: Schema.Attribute.DateTime;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface PluginUsersPermissionsPermission
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'up_permissions';
+  info: {
+    description: '';
+    displayName: 'Permission';
+    name: 'permission';
+    pluralName: 'permissions';
+    singularName: 'permission';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    action: Schema.Attribute.String & Schema.Attribute.Required;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'plugin::users-permissions.permission'
+    > &
+      Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    role: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.role'
+    >;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface PluginUsersPermissionsRole
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'up_roles';
+  info: {
+    description: '';
+    displayName: 'Role';
+    name: 'role';
+    pluralName: 'roles';
+    singularName: 'role';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    description: Schema.Attribute.String;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'plugin::users-permissions.role'
+    > &
+      Schema.Attribute.Private;
+    name: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 3;
+      }>;
+    permissions: Schema.Attribute.Relation<
+      'oneToMany',
+      'plugin::users-permissions.permission'
+    >;
+    publishedAt: Schema.Attribute.DateTime;
+    type: Schema.Attribute.String & Schema.Attribute.Unique;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    users: Schema.Attribute.Relation<
+      'oneToMany',
+      'plugin::users-permissions.user'
+    >;
+  };
+}
+
+export interface PluginUsersPermissionsUser
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'up_users';
+  info: {
+    description: '';
+    displayName: 'User';
+    name: 'user';
+    pluralName: 'users';
+    singularName: 'user';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    bio: Schema.Attribute.Text;
+    blocked: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    confirmationToken: Schema.Attribute.String & Schema.Attribute.Private;
+    confirmed: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    doctor: Schema.Attribute.Relation<'oneToOne', 'api::doctor.doctor'>;
+    email: Schema.Attribute.Email &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 6;
+      }>;
+    firstName: Schema.Attribute.String;
+    lastName: Schema.Attribute.String;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'plugin::users-permissions.user'
+    > &
+      Schema.Attribute.Private;
+    membershipActive: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
+    membershipManual: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
+    password: Schema.Attribute.Password &
+      Schema.Attribute.Private &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 6;
+      }>;
+    provider: Schema.Attribute.String;
+    publishedAt: Schema.Attribute.DateTime;
+    resetPasswordToken: Schema.Attribute.String & Schema.Attribute.Private;
+    reviews: Schema.Attribute.Relation<'oneToMany', 'api::review.review'>;
+    role: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.role'
+    >;
+    stripeCustomerId: Schema.Attribute.String &
+      Schema.Attribute.Private &
+      Schema.Attribute.Unique;
+    stripeSubscriptionId: Schema.Attribute.String & Schema.Attribute.Private;
+    subscriptionCancelAtPeriodEnd: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
+    subscriptionCurrentPeriodEnd: Schema.Attribute.DateTime;
+    subscriptionStatus: Schema.Attribute.Enumeration<
+      [
+        'none',
+        'incomplete',
+        'trialing',
+        'active',
+        'past_due',
+        'unpaid',
+        'canceled',
+        'paused',
+      ]
+    > &
+      Schema.Attribute.DefaultTo<'none'>;
+    subscriptionTier: Schema.Attribute.Enumeration<['personal', 'familiar']>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    username: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique &
+      Schema.Attribute.SetMinMaxLength<{
+        minLength: 3;
+      }>;
+  };
+}
+
+declare module '@strapi/strapi' {
+  export module Public {
+    export interface ContentTypeSchemas {
+      'admin::api-token': AdminApiToken;
+      'admin::api-token-permission': AdminApiTokenPermission;
+      'admin::permission': AdminPermission;
+      'admin::role': AdminRole;
+      'admin::session': AdminSession;
+      'admin::transfer-token': AdminTransferToken;
+      'admin::transfer-token-permission': AdminTransferTokenPermission;
+      'admin::user': AdminUser;
+      'api::about-page.about-page': ApiAboutPageAboutPage;
+      'api::actividad.actividad': ApiActividadActividad;
+      'api::caja-pos.caja-pos': ApiCajaPosCajaPos;
+      'api::case.case': ApiCaseCase;
+      'api::category.category': ApiCategoryCategory;
+      'api::clinic.clinic': ApiClinicClinic;
+      'api::compra-pos.compra-pos': ApiCompraPosCompraPos;
+      'api::devolucion-pos.devolucion-pos': ApiDevolucionPosDevolucionPos;
+      'api::doctor.doctor': ApiDoctorDoctor;
+      'api::factura.factura': ApiFacturaFactura;
+      'api::faq-group.faq-group': ApiFaqGroupFaqGroup;
+      'api::home-page.home-page': ApiHomePageHomePage;
+      'api::hospital.hospital': ApiHospitalHospital;
+      'api::indicacion.indicacion': ApiIndicacionIndicacion;
+      'api::inventory-lot.inventory-lot': ApiInventoryLotInventoryLot;
+      'api::laboratorio.laboratorio': ApiLaboratorioLaboratorio;
+      'api::medical-service.medical-service': ApiMedicalServiceMedicalService;
+      'api::membership-page.membership-page': ApiMembershipPageMembershipPage;
+      'api::membership.membership': ApiMembershipMembership;
+      'api::navbar-section.navbar-section': ApiNavbarSectionNavbarSection;
+      'api::order.order': ApiOrderOrder;
+      'api::page.page': ApiPagePage;
+      'api::pharmacy-stock.pharmacy-stock': ApiPharmacyStockPharmacyStock;
+      'api::pharmacy.pharmacy': ApiPharmacyPharmacy;
+      'api::principio-activo.principio-activo': ApiPrincipioActivoPrincipioActivo;
+      'api::product.product': ApiProductProduct;
+      'api::proveedor.proveedor': ApiProveedorProveedor;
+      'api::review.review': ApiReviewReview;
+      'api::schedules-page.schedules-page': ApiSchedulesPageSchedulesPage;
+      'api::service-rate.service-rate': ApiServiceRateServiceRate;
+      'api::service.service': ApiServiceService;
+      'api::site-config.site-config': ApiSiteConfigSiteConfig;
+      'api::stock-operation.stock-operation': ApiStockOperationStockOperation;
+      'api::stock-transfer.stock-transfer': ApiStockTransferStockTransfer;
+      'api::stripe-event.stripe-event': ApiStripeEventStripeEvent;
+      'api::tarea.tarea': ApiTareaTarea;
+      'api::venta-pos.venta-pos': ApiVentaPosVentaPos;
+      'plugin::content-releases.release': PluginContentReleasesRelease;
+      'plugin::content-releases.release-action': PluginContentReleasesReleaseAction;
+      'plugin::i18n.locale': PluginI18NLocale;
+      'plugin::review-workflows.workflow': PluginReviewWorkflowsWorkflow;
+      'plugin::review-workflows.workflow-stage': PluginReviewWorkflowsWorkflowStage;
+      'plugin::upload.file': PluginUploadFile;
+      'plugin::upload.folder': PluginUploadFolder;
+      'plugin::users-permissions.permission': PluginUsersPermissionsPermission;
+      'plugin::users-permissions.role': PluginUsersPermissionsRole;
+      'plugin::users-permissions.user': PluginUsersPermissionsUser;
+    }
+  }
+}

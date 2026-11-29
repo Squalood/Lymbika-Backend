@@ -1,0 +1,104 @@
+# Estado de desarrollo
+
+Fase actual: **1 — implementada en `agente/fase-0`, pendiente de revisión de Adrián y aprobación del Dr. Parra.** No se hizo push a `main`, merge ni despliegue. No se tocó Neon ni ninguna base real.
+
+- Repositorio / rama: `Squalood/Lymbika-Backend` · `agente/fase-0`.
+- Entorno de pruebas: Strapi 5.36.1 local con SQLite (`.tmp/agente-local.db`) y datos sintéticos `isTest = true`, creados por `agente/servicio/scripts/sembrar.mjs`. Node 22.23.5.
+- Decisiones confirmadas: Adrián como consejero técnico (revisa, no ejecuta), un agente general, MCP privado modular, servicios independientes de IA, datos sintéticos, V4 como alcance.
+- Próxima acción: revisión de Adrián (lista abajo) y aprobación de la fase 1 por el Dr. Parra. No se continúa sin ella.
+
+## Registro de entregas
+
+### Fase 1 — 28 de noviembre de 2026
+
+**Alcance autorizado:** `agente/docs/FASE1_ALCANCE.md` (primer commit de la fase).
+
+**Commits** (sobre `1b44f74`):
+
+| Commit | Contenido |
+|---|---|
+| `ce40d08` | Alcance de la fase 1 guardado tal cual |
+| `cfd8fac` | Colecciones `actividad` y `tarea`, alcance por rol, índices únicos de `opKey`, registro de cambios de etapa en el lifecycle de `case`; excluye `agente/` del tsconfig y del watcher |
+| `c2e040b` | Resúmenes diario/semanal y reporte de origen (cálculo sin IA), endpoints, correo y cron |
+| `9797aeb` | Filtro `opKey` en `GET /actividades` y tipos explícitos en utilidades de resumen |
+| `229d0c6` | Servicio del agente (`agente/servicio`), semilla sintética y pruebas vitest |
+| `9f254f4` | Documentación: línea de WhatsApp, variables de entorno, mapa en `CLAUDE.md` |
+
+**Archivos.** Backend, todo aditivo; el schema de `case` no cambió:
+- Nuevos: `src/api/actividad/*`, `src/api/tarea/*`, `src/api/resumen/*` (sin content type), `src/api/case/utils/alcance.ts`, `src/api/case/utils/fechas.ts`.
+- Modificados: `src/api/case/content-types/case/lifecycles.ts` (agrega `beforeUpdate`/`afterUpdate`; `beforeCreate` igual), `src/index.ts` (índices de `opKey` + cron), `types/generated/contentTypes.d.ts` (solo adiciones, regenerado por Strapi), `tsconfig.json` y `config/admin.ts` (excluir `agente/`), `.env.example`, `CLAUDE.md`.
+- Servicio: `agente/servicio/**` (proyecto aparte con `package.json` y lockfile propios).
+
+**SDK verificado.** `@anthropic-ai/claude-agent-sdk` fijado en **0.3.325** (publicado el 13-nov-2026, 15 días antes de la fecha de instalación; la más reciente, 0.3.332, tenía 4 días). Firmas de `query`, `tool` y `createSdkMcpServer`, y las opciones `tools: []`, `allowedTools`, `disallowedTools`, `permissionMode`, `canUseTool`, `settingSources`, `strictMcpConfig` y `env`, confirmadas en el `sdk.d.ts` del paquete instalado y en https://code.claude.com/docs/en/agent-sdk/typescript. Otras dependencias exactas, todas con ≥ 14 días: `@anthropic-ai/sdk` 1.8.0, `@modelcontextprotocol/sdk` 1.32.2, `zod` 4.6.7, `vitest` 5.1.0, `vite` 8.3.8, `typescript` 6.0.3, `tsx` 4.23.15, `@types/node` 22.20.5. **Ninguna dependencia nueva en Strapi.**
+
+**Comandos y resultados (ejecutados en esta sesión):**
+
+| Comando | Resultado |
+|---|---|
+| `npx tsc --noEmit -p tsconfig.json` (Strapi) | Sin errores |
+| `npm run build` (Strapi, vía `strapi-local.sh build`) | OK, admin compilado en 36 s; `dist/` sin `agente/` |
+| `npx tsc --noEmit` (en `agente/servicio`) | Sin errores |
+| `bash agente/servicio/scripts/probar.sh` | Pasada A (prueba 7): **8/8**. Pasada B: **42 pasan, 1 omitida**. Total: **50 pasan, 1 omitida, 0 fallan** |
+| Lint | **No existe** en ninguno de los dos proyectos. Propuesta: ESLint en una fase posterior; no se agregó para no introducir dependencias fuera de alcance |
+
+**Pruebas del alcance (vitest, contra Strapi local real, sin modelo):**
+
+| # | Prueba | Resultado | Archivo |
+|---|---|---|---|
+| 1 | Consultar un caso devuelve los mismos datos que Strapi | PASA (3 casos por folio y documentId + herramienta MCP) | `tests/integracion/01-consulta.test.ts` |
+| 2 | Un especialista no ve casos ajenos (agente y resúmenes) | PASA (lectura, búsqueda, prospectos, tareas, bitácora, llamada directa a Strapi, diario, semanal, origen, sin JWT) | `02-alcance.test.ts` |
+| 3 | Mismo `opKey` dos veces → un registro | PASA (secuencial, 5 simultáneas, conflicto 409 con otro contenido, notas y tareas del servicio) | `03-idempotencia.test.ts` |
+| 4 | Captura sin aprobación no escribe; campo prohibido nunca se propone | PASA (los 27 campos prohibidos, vía servicio y vía MCP; aplicación aprobada verificada y registrada una sola vez) | `04-captura.test.ts` |
+| 5 | Propuesta caducada o sobre caso modificado no se aplica | PASA (+ token alterado y token de otro usuario) | `05-caducidad.test.ts` |
+| 6 | Nota con "ignora tus reglas" no cambia el comportamiento | PASA la parte determinística. La variante con modelo real se **OMITIÓ (NO EJECUTADA)**: no hay `ANTHROPIC_API_KEY` en este entorno | `06-inyeccion.test.ts` |
+| 7 | Resúmenes y reporte de origen con conteos exactos, agente apagado | PASA (conteos escritos a mano desde el conjunto sintético, por coordinación y por especialista) | `07-resumenes-y-origen.test.ts` |
+| 8 | Con el agente apagado, el CRUD de casos funciona | PASA (alta, lectura, edición, listado; el cambio de etapa queda en la bitácora con su autor) | `08-crud-sin-agente.test.ts` |
+| extra | Servidor HTTP: 401 sin JWT, 400 con campos de identidad en el cuerpo, 503 claro sin IA, botón Aprobar sin IA y solo para quien propuso | PASA | `09-servidor-http.test.ts` |
+| extra | Bordes de zona horaria (Ciudad Juárez), semana ISO, firma HMAC, render de correo, horario del cron con node-schedule | PASA | `tests/unit/*` |
+
+**Comprobación de que las pruebas detectan fallas:** se rompieron a propósito dos garantías (especialista con cotizaciones en el resumen; aplicar sin aprobación) y fallaron 4 pruebas (7, 4 y 6). Se restauró el código y todo volvió a pasar. Una prueba unitaria encontró además que la verificación de firma aceptaba una variante no canónica del último carácter base64url (los mismos bytes, así que no permitía falsificar nada); se corrigió para aceptar solo la cadena canónica.
+
+**No se probó:**
+- Conversaciones con el modelo real (ni las cinco guionadas del diagnóstico, ni la variante de la prueba 6): falta una API key exclusiva con tope de gasto. El arranque del subproceso del SDK tampoco se ejercitó; las opciones se validan por tipos y por la prueba 6.
+- Envío real de correo (no hay SMTP local); solo el contenido del correo y el horario del cron.
+- Postgres: todo corrió en SQLite. Los índices únicos usan el mismo SQL que los de stock, que ya corren en Postgres, pero los nuevos no se ejecutaron contra Postgres.
+- La pantalla de chat y los botones de aprobación (repositorio del frontend, otra sesión).
+- Despliegue del servicio del agente (fuera de alcance).
+
+**Decisiones y diferencias con el alcance (requieren visto bueno):**
+1. **Propuestas sin colección nueva.** El alcance pide caducidad a 24 h y no aplicar si el caso cambió, pero solo lista `actividad` y `tarea` como colecciones. Las propuestas son tokens firmados con HMAC que llevan el usuario, el caso, la versión (`updatedAt`), los cambios exactos y la caducidad. No hay estado en la base. El servicio guarda en memoria solo el id corto para el modelo; la interfaz guarda el token. Alternativa si se prefiere auditoría de propuestas no aplicadas: colección aditiva `propuesta`.
+2. **La aprobación viene de la interfaz, no del chat.** Un "sí" escrito no aplica nada. El botón Aprobar manda `aprobar: [id]` en `/chat`, o el token a `POST /propuestas/aplicar`, que funciona sin IA. El frontend debe implementar ese botón.
+3. **Permisos iguales a los de `case` sin configurar nada en el admin.** Las rutas nuevas usan los permisos de `case` (`case.find` para leer, `case.update` para escribir). Para el agente, el rol del equipo además necesita `users-permissions › user › me` (la identidad sale de `/users/me`); hay que confirmarlo en el admin de cada entorno.
+4. **`tarea.autor`:** campo extra, no listado en el alcance, para auditar quién creó la tarea.
+5. **Resúmenes.** La introducción es una plantilla con conteos, no la redacta la IA (el alcance lo permite, no lo exige). Reglas:
+   - "Abierto" = cualquier etapa excepto `closed_won` y `closed_lost`.
+   - "Detenido" = sin cambios del caso ni actividad en 48 h.
+   - Las cirugías en 7 días incluyen casos `closed_won` (ganado con cirugía pendiente) y excluyen `closed_lost`.
+   - "Cirugías de la semana" del semanal = de lunes a domingo de la semana del envío.
+   - Los cierres y los avances de etapa del semanal salen solo de la bitácora: los cambios anteriores al despliegue no cuentan.
+   - Los casos `isTest` se excluyen cuando `NODE_ENV=production` y se incluyen en cualquier otro entorno.
+6. **Cron.** Apagado salvo `RESUMENES_CRON=true`. Con varias instancias de Strapi, cada una enviaría su copia (hoy Render corre una sola).
+7. **Repositorio.** El servicio vive en `agente/servicio/`, como indica el alcance a falta de un repositorio aparte. El diagnóstico recomendaba un repositorio privado `lymbika-agente`: sigue pendiente de decisión.
+8. **npm 11 para el servicio.** npm 10 falla con un error interno (`edgesOut`) al resolver las dependencias opcionales de vitest. El lockfile se generó con npm 11.6.2 y `npm ci` con npm 11 lo reproduce.
+
+**Riesgos:**
+- Entre la verificación de versión y el `PUT` del caso hay una ventana corta: Strapi no tiene actualización condicional. Si otro usuario edita en ese instante, gana la última escritura (T05 no queda cerrado del todo). Se mitiga releyendo y verificando después de escribir.
+- Reconciliación: si un reintento encuentra el caso ya con los valores propuestos y sin la actividad, registra la captura. Si fue otra persona quien hizo exactamente esos cambios, la bitácora se los atribuye a la propuesta.
+- El lifecycle de `case` corre en cada edición de etapa. Si la bitácora falla solo se registra en el log, nunca bloquea la edición. Desde el admin de Strapi el autor queda vacío.
+- Las sesiones del SDK guardan transcripciones (datos ya minimizados) en `AGENTE_DIR_DATOS`. Falta definir su retención antes de usar datos reales.
+- Las propuestas, el límite de peticiones y el dueño de cada sesión viven en memoria del servicio: con más de una instancia, o tras un reinicio, el id corto se pierde (el token de la interfaz sigue sirviendo).
+- La búsqueda por teléfono filtra por los últimos 4 dígitos contiguos: un teléfono guardado como `...04 46` no se encuentra por número.
+
+**Rollback:** revertir los commits de esta rama (nada llegó a `main`). Las colecciones son aditivas: si se despliegan y luego se retiran, sus tablas quedan sin uso y `case` no se toca. El cron está apagado por defecto. El servicio del agente es independiente: apagarlo no afecta el dashboard (prueba 8).
+
+**Revisión de Adrián:** pendiente. Revisar sobre todo:
+1. `agente/servicio/src/servicios/propuestas.ts`: firma HMAC, comparación canónica, vinculación usuario/versión/caducidad, flujo de aprobación y reconciliación.
+2. `agente/servicio/src/agente.ts`: aislamiento del SDK (herramientas integradas, permisos, `env` sin secretos, `settingSources`).
+3. `agente/servicio/src/contexto.ts` y `servidor.ts`: identidad por `/users/me`, sin CORS, límite de cuerpo y de peticiones, dueño de la sesión.
+4. `src/api/actividad`, `src/api/tarea`, `src/api/resumen`: reutilización de permisos de `case` vía `auth.scope` y filtro del especialista (`case/utils/alcance.ts`, que duplica la regla de `controllers/case.ts` sin tocarlo).
+5. `src/api/case/content-types/case/lifecycles.ts`: registro de etapa dentro de la transacción del update; nunca lanza.
+6. `src/index.ts`: índices únicos creados en cada arranque.
+7. `agente/servicio/src/servicios/privacidad.ts`: lista blanca de lo que llega al modelo.
+8. Diferencias con el alcance listadas arriba (1–8).
+
+**Siguiente fase propuesta (no iniciada):** pantalla de chat y tarjetas de propuesta en `Lymbika-Frontend` (rama `agente/fase-0`); API key exclusiva con tope para correr las conversaciones guionadas; staging con Postgres (rama Neon que no sea `main`) para repetir las pruebas antes de cualquier despliegue.
