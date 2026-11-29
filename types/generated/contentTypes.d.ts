@@ -467,6 +467,52 @@ export interface ApiAboutPageAboutPage extends Struct.SingleTypeSchema {
   };
 }
 
+export interface ApiActividadActividad extends Struct.CollectionTypeSchema {
+  collectionName: 'actividades';
+  info: {
+    description: 'Bit\u00E1cora de un caso: notas, cambios de etapa, capturas aprobadas, res\u00FAmenes y eventos del sistema. Inmutable; opKey es \u00FAnico y hace idempotentes los reintentos.';
+    displayName: 'Actividad';
+    pluralName: 'actividades';
+    singularName: 'actividad';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    autor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    cambios: Schema.Attribute.JSON;
+    caso: Schema.Attribute.Relation<'manyToOne', 'api::case.case'>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    fecha: Schema.Attribute.DateTime & Schema.Attribute.Required;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::actividad.actividad'
+    > &
+      Schema.Attribute.Private;
+    opKey: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique;
+    publishedAt: Schema.Attribute.DateTime;
+    texto: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 4000;
+      }>;
+    tipo: Schema.Attribute.Enumeration<
+      ['nota', 'cambio_etapa', 'captura', 'resumen', 'sistema']
+    > &
+      Schema.Attribute.Required;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface ApiCajaPosCajaPos extends Struct.CollectionTypeSchema {
   collectionName: 'cajas_pos';
   info: {
@@ -2281,6 +2327,52 @@ export interface ApiStripeEventStripeEvent extends Struct.CollectionTypeSchema {
   };
 }
 
+export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
+  collectionName: 'tareas';
+  info: {
+    description: 'Tarea de seguimiento ligada a un caso, con responsable y vencimiento. opKey es \u00FAnico y hace idempotente el alta.';
+    displayName: 'Tarea';
+    pluralName: 'tareas';
+    singularName: 'tarea';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    autor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    caso: Schema.Attribute.Relation<'manyToOne', 'api::case.case'>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    estado: Schema.Attribute.Enumeration<['pendiente', 'hecha', 'cancelada']> &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'pendiente'>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<'oneToMany', 'api::tarea.tarea'> &
+      Schema.Attribute.Private;
+    opKey: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique;
+    publishedAt: Schema.Attribute.DateTime;
+    responsable: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    titulo: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 200;
+      }>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    vencimiento: Schema.Attribute.Date;
+  };
+}
+
 export interface ApiVentaPosVentaPos extends Struct.CollectionTypeSchema {
   collectionName: 'ventas_pos';
   info: {
@@ -2880,6 +2972,7 @@ declare module '@strapi/strapi' {
       'admin::transfer-token-permission': AdminTransferTokenPermission;
       'admin::user': AdminUser;
       'api::about-page.about-page': ApiAboutPageAboutPage;
+      'api::actividad.actividad': ApiActividadActividad;
       'api::caja-pos.caja-pos': ApiCajaPosCajaPos;
       'api::case.case': ApiCaseCase;
       'api::category.category': ApiCategoryCategory;
@@ -2913,6 +3006,7 @@ declare module '@strapi/strapi' {
       'api::stock-operation.stock-operation': ApiStockOperationStockOperation;
       'api::stock-transfer.stock-transfer': ApiStockTransferStockTransfer;
       'api::stripe-event.stripe-event': ApiStripeEventStripeEvent;
+      'api::tarea.tarea': ApiTareaTarea;
       'api::venta-pos.venta-pos': ApiVentaPosVentaPos;
       'plugin::content-releases.release': PluginContentReleasesRelease;
       'plugin::content-releases.release-action': PluginContentReleasesReleaseAction;

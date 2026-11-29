@@ -1,0 +1,47 @@
+{
+  "kind": "collectionType",
+  "collectionName": "actividades",
+  "info": {
+    "singularName": "actividad",
+    "pluralName": "actividades",
+    "displayName": "Actividad",
+    "description": "Bitácora de un caso: notas, cambios de etapa, capturas aprobadas, resúmenes y eventos del sistema. Inmutable; opKey es único y hace idempotentes los reintentos."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "caso": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::case.case"
+    },
+    "autor": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "tipo": {
+      "type": "enumeration",
+      "enum": ["nota", "cambio_etapa", "captura", "resumen", "sistema"],
+      "required": true
+    },
+    "texto": {
+      "type": "text",
+      "maxLength": 4000
+    },
+    "cambios": {
+      "type": "json"
+    },
+    "opKey": {
+      "type": "string",
+      "required": true,
+      "unique": true
+    },
+    "fecha": {
+      "type": "datetime",
+      "required": true
+    }
+  }
+}

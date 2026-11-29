@@ -38,6 +38,9 @@
     // Do not include test files
     "**/*.test.*",
     // Do not include plugins in the server compilation
-    "src/plugins/**"
+    "src/plugins/**",
+    // Servicio del asistente: proyecto aparte con su propio package.json y
+    // tsconfig; no se compila ni se despliega con Strapi.
+    "agente/"
   ]
 }

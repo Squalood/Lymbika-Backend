@@ -13,7 +13,7 @@ Contexto general (máquina, Neon `dev-local` vs `main`, `.env` local vs `.env.pr
 ## Comandos
 - `npm run develop` → admin y API en http://localhost:1337 (autoreload; **sincroniza el esquema de la BD**).
 - `npm run build` (compila admin) · `npm run start` (prod, sin autoreload).
-- No hay tests ni linter configurados. Verificar compilando (`npm run build`) o arrancando `develop`.
+- No hay linter. Pruebas solo del asistente (vitest, en `agente/servicio`, contra Strapi local SQLite): `bash agente/servicio/scripts/probar.sh`. Lo demás se verifica compilando (`npm run build`) o arrancando `develop`.
 - `node scripts/probar-webhook.js` manda eventos firmados al webhook local sin Stripe CLI.
 
 ## Mapa de content types (`src/api/*`)
@@ -40,6 +40,12 @@ Casi todos usan controller/service/router de fábrica (`factories.createCore*`, 
 - `clinic`, `doctor`, `hospital`, `service` (especialidad), `medical-service` (con landing: hero, FAQ, galería, hospitales), `service-rate` (precio por servicio+doctor+clínica, paquetes), `surgery`, `faq-group`.
 - Diseño nuevo de clínicas (nov-2026; detalle en el CLAUDE.md del front): `clinic.disenoNuevo` lo activa por clínica; `clinic` suma `heroEyebrow`, `heroPills`, `heroImageMobile`, `urgencia` (componente `clinic.urgencia`), `hospitals` (manyToMany ↔ `hospital.clinics`), `faq_group` (oneToOne ↔ `faq-group.clinic`), `mensajeWhatsapp`, `textoEquipo`, `avisoLegal`. `service-rate` (= paquete) suma `enCatalogo`, `tituloTarjeta`, `descripcion`, `periodo`, `detallePrecio`, `textoSinPrecio`, `noIncluye`, `estiloTarjeta`, `icono`. `medical-service` suma `paraQuien` y `pasos` (componente `item.paso`). Todo opcional: sin capturar, el front cae al diseño anterior.
 - `case` ★ — casos de pacientes (sin draft). Rutas públicas en `routes/case-paciente.ts` (`auth: false`): `POST /cases/intake`, `GET /cases/by-token/:token`, `POST /cases/by-token/:token/documents`. Ningún rol debe tener permisos sobre el core router de `case`. `lifecycles.ts` completa token/número (`LYM-<año>-<000001>`)/link si se crea desde el panel (`utils/identidad-caso.ts`); `utils/notificar-caso.ts` avisa por correo a `CASE_NOTIFY_EMAILS` con datos mínimos y nunca lanza.
+
+**Asistente (fase 1, rama `agente/fase-0`; ver `agente/docs/`)**
+- `actividad` ★ — bitácora de un caso (nota, cambio_etapa, captura, resumen, sistema), `opKey` único (índice en `src/index.ts`), inmutable. Rutas propias `GET/POST /actividades` con los permisos de `case` (`find` para leer, `update` para escribir); el especialista solo ve lo de sus casos (`case/utils/alcance.ts`). `cambio_etapa`/`sistema` solo los escribe el servidor: el lifecycle de `case` registra cada cambio de `estado`.
+- `tarea` ★ — caso, título, responsable (del equipo), vencimiento, estado, `opKey` único. `GET/POST /tareas`, `PUT /tareas/:id`, mismos permisos.
+- `resumen` ★ (sin content type) — `GET /resumenes/diario`, `/resumenes/semanal`, `/reportes/origen`. Cálculo puro sin IA en `utils/calculo.ts`, fechas de `America/Ciudad_Juarez` (`case/utils/fechas.ts`); en producción excluye `isTest`. Correo por el SMTP existente con cron (solo con `RESUMENES_CRON=true`).
+- `agente/servicio/` — servicio del asistente (Agent SDK + MCP privado), proyecto aparte, excluido del build. Strapi local con SQLite y semilla sintética: `bash agente/servicio/scripts/strapi-local.sh sembrar|develop`; pruebas: `bash agente/servicio/scripts/probar.sh`.
 
 **Contenido / páginas (single types)**
 - `home-page` (dynamic zone de `components/home/*`; ver `docs/home-page-migration.md`), `about-page`, `navbar-section`, `schedules-page`, `site-config` (constantes globales del frontend), `page` (collection, legado).
