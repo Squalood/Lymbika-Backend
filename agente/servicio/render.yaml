@@ -1,0 +1,40 @@
+# Servicio del asistente en Render (web service aparte de Strapi).
+#
+# Render lee los Blueprints de la raíz del repo; este archivo vive junto al
+# servicio para no mezclarse con el despliegue de Strapi. Para usarlo: New →
+# Blueprint → este repo → "Blueprint path" = agente/servicio/render.yaml. O crea
+# el web service a mano con los mismos valores (ver README, "Despliegue en Render").
+#
+# Los valores con `sync: false` se capturan en el panel de Render; nunca se
+# commitean.
+services:
+  - type: web
+    name: lymbika-agente
+    runtime: node
+    rootDir: agente/servicio
+    # El lockfile se generó con npm 11 (npm 10 falla con las opcionales de vitest).
+    buildCommand: npx -y npm@11.6.2 ci
+    startCommand: npm start
+    healthCheckPath: /salud
+    # Solo se redespliega si cambia el servicio, no con cada cambio de Strapi.
+    buildFilter:
+      paths:
+        - agente/servicio/**
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Escuchar en todas las interfaces: el tráfico llega por el proxy de Render.
+      - key: AGENTE_HOST
+        value: 0.0.0.0
+      # https://lymbika-backend.onrender.com (sin / final).
+      - key: STRAPI_URL
+        sync: false
+      # 32+ caracteres aleatorios, distinto del de local (openssl rand -base64 48).
+      - key: AGENTE_SECRETO_PROPUESTAS
+        sync: false
+      # Llave exclusiva del asistente, con tope de gasto mensual.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # Opcional; por defecto claude-opus-5-5.
+      - key: AGENTE_MODELO
+        sync: false

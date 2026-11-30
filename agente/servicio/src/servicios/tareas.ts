@@ -1,0 +1,99 @@
+/**
+ * Tareas desde el agente. El responsable se resuelve contra el equipo real
+ * (GET /cases/equipo/miembros) por nombre o "yo"; si el nombre coincide con
+ * varios, es AMBIGUOUS y el agente debe preguntar.
+ */
+
+import { z } from "zod";
+import type { Contexto } from "../contexto.ts";
+import { ErrorDeNegocio } from "../errores.ts";
+import { esquemaReferencia, obtenerCaso } from "./casos.ts";
+import { claveOperacion, diaJuarez } from "./claves.ts";
+
+const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Usa YYYY-MM-DD.");
+
+const normalizar = (s: string) =>
+  s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
+
+/** documentId de un miembro del equipo a partir de "yo", su documentId o su nombre. */
+export async function resolverMiembro(ctx: Contexto, valor: string): Promise<{ documentId: string; nombre: string }> {
+  if (normalizar(valor) === "yo") return { documentId: ctx.usuario.documentId, nombre: ctx.usuario.nombre };
+  const r = await ctx.strapi.get("/cases/equipo/miembros");
+  const equipo: Array<{ documentId: string; nombre: string }> = r?.data ?? [];
+  const exacto = equipo.find((m) => m.documentId === valor || normalizar(m.nombre) === normalizar(valor));
+  if (exacto) return exacto;
+  const parciales = equipo.filter((m) => normalizar(m.nombre).includes(normalizar(valor)));
+  if (parciales.length === 1) return parciales[0];
+  if (parciales.length > 1) {
+    throw new ErrorDeNegocio("AMBIGUOUS", `"${valor}" coincide con varias personas del equipo.`, {
+      opciones: parciales.map((m) => m.nombre),
+    });
+  }
+  throw new ErrorDeNegocio("NOT_FOUND", `No hay nadie del equipo llamado "${valor}".`);
+}
+
+export const esquemaTarea = z
+  .object({
+    caso: esquemaReferencia,
+    titulo: z.string().trim().min(1).max(200),
+    responsable: z.string().trim().min(1).max(80).optional(),
+    vencimiento: FECHA.optional(),
+  })
+  .strict();
+
+export async function crearTarea(ctx: Contexto, entrada: z.input<typeof esquemaTarea>) {
+  const e = esquemaTarea.parse(entrada);
+  const caso = await obtenerCaso(ctx, e.caso);
+  const responsable = e.responsable ? await resolverMiembro(ctx, e.responsable) : null;
+  const opKey = claveOperacion("tarea", [
+    ctx.usuario.id,
+    caso.documentId,
+    e.titulo,
+    responsable?.documentId ?? null,
+    e.vencimiento ?? null,
+    diaJuarez(ctx.ahora()),
+  ]);
+  const r = await ctx.strapi.post("/tareas", {
+    data: {
+      caso: caso.documentId,
+      titulo: e.titulo,
+      responsable: responsable?.documentId ?? null,
+      vencimiento: e.vencimiento ?? null,
+      opKey,
+    },
+  });
+  return { tarea: resumirTarea(r.data), duplicado: Boolean(r.meta?.duplicado) };
+}
+
+export const esquemaListarTareas = z
+  .object({
+    estado: z.enum(["pendiente", "hecha", "cancelada"]).optional(),
+    responsable: z.string().trim().min(1).max(80).optional(),
+    caso: esquemaReferencia.optional(),
+    vencidas: z.boolean().optional(),
+  })
+  .strict();
+
+export async function listarTareas(ctx: Contexto, entrada: z.input<typeof esquemaListarTareas>) {
+  const e = esquemaListarTareas.parse(entrada);
+  const consulta: Record<string, string | number> = { pageSize: 50 };
+  if (e.estado) consulta.estado = e.estado;
+  if (e.vencidas) consulta.vencidas = "true";
+  if (e.responsable) {
+    consulta.responsable = normalizar(e.responsable) === "ninguno" ? "ninguno" : (await resolverMiembro(ctx, e.responsable)).documentId;
+  }
+  if (e.caso) consulta.caso = (await obtenerCaso(ctx, e.caso)).documentId;
+  const r = await ctx.strapi.get("/tareas", consulta);
+  return { total: r?.meta?.pagination?.total ?? 0, tareas: (r?.data ?? []).map(resumirTarea) };
+}
+
+function resumirTarea(t: any) {
+  return {
+    documentId: t.documentId,
+    titulo: t.titulo,
+    estado: t.estado,
+    vencimiento: t.vencimiento,
+    folio: t.caso?.caseNumber ?? null,
+    responsable: t.responsable?.nombre ?? null,
+  };
+}

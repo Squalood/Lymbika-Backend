@@ -130,6 +130,36 @@
       "type": "relation",
       "relation": "oneToOne",
       "target": "api::doctor.doctor"
+    },
+    "horasJornada": {
+      "type": "decimal",
+      "min": 0,
+      "max": 24
+    },
+    "bloqueInicio": {
+      "type": "string",
+      "regex": "^([01]\\d|2[0-3]):[0-5]\\d$"
+    },
+    "bloqueFin": {
+      "type": "string",
+      "regex": "^([01]\\d|2[0-3]):[0-5]\\d$"
+    },
+    "areasTrabajo": {
+      "type": "json"
+    },
+    "nivelEquipo": {
+      "type": "enumeration",
+      "enum": [
+        "operativo",
+        "control",
+        "tecnico",
+        "direccion_medica",
+        "direccion"
+      ]
+    },
+    "veConfidencial": {
+      "type": "boolean",
+      "default": false
     }
   }
 }

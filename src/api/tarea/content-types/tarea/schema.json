@@ -1,0 +1,147 @@
+{
+  "kind": "collectionType",
+  "collectionName": "tareas",
+  "info": {
+    "singularName": "tarea",
+    "pluralName": "tareas",
+    "displayName": "Tarea",
+    "description": "Tarea de seguimiento (ligada a un caso o administrativa), con responsable, vencimiento, estado, tipo de trabajo y confidencialidad. opKey es único y hace idempotente el alta."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "caso": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::case.case"
+    },
+    "titulo": {
+      "type": "string",
+      "required": true,
+      "maxLength": 200
+    },
+    "responsable": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "vencimiento": {
+      "type": "date"
+    },
+    "estado": {
+      "type": "enumeration",
+      "enum": [
+        "pendiente",
+        "en_curso",
+        "bloqueada",
+        "hecha",
+        "cancelada"
+      ],
+      "default": "pendiente",
+      "required": true
+    },
+    "opKey": {
+      "type": "string",
+      "required": true,
+      "unique": true
+    },
+    "autor": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "tipoTrabajo": {
+      "type": "enumeration",
+      "enum": [
+        "seguimiento",
+        "cotizacion",
+        "estudio",
+        "logistica_quirurgica",
+        "agenda",
+        "farmacia",
+        "comunidades",
+        "facturacion",
+        "pagos",
+        "depositos",
+        "conciliacion",
+        "honorarios",
+        "nomina",
+        "contratos",
+        "administracion",
+        "administracion_apoyo",
+        "control",
+        "datos",
+        "incidencia",
+        "decision_clinica",
+        "decision_direccion"
+      ],
+      "default": "seguimiento"
+    },
+    "confidencial": {
+      "type": "boolean",
+      "default": false
+    },
+    "minutosEstimados": {
+      "type": "integer",
+      "default": 30,
+      "min": 1,
+      "max": 480
+    },
+    "prioridad": {
+      "type": "enumeration",
+      "enum": [
+        "normal",
+        "alta",
+        "urgente"
+      ],
+      "default": "normal"
+    },
+    "origen": {
+      "type": "enumeration",
+      "enum": [
+        "manual",
+        "agente",
+        "deteccion",
+        "seguimiento_paciente",
+        "estudio",
+        "whatsapp",
+        "escalamiento"
+      ],
+      "default": "manual"
+    },
+    "aceptacion": {
+      "type": "enumeration",
+      "enum": [
+        "aceptada",
+        "pendiente_aceptacion"
+      ],
+      "default": "aceptada"
+    },
+    "responsableAnterior": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "responsableSugerido": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "motivo": {
+      "type": "text",
+      "maxLength": 1000
+    },
+    "evidencia": {
+      "type": "text",
+      "maxLength": 2000
+    },
+    "completadaEn": {
+      "type": "datetime"
+    },
+    "bloqueadaDesde": {
+      "type": "datetime"
+    }
+  }
+}

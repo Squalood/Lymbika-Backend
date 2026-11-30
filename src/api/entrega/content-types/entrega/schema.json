@@ -1,0 +1,71 @@
+{
+  "kind": "collectionType",
+  "collectionName": "entregas",
+  "info": {
+    "singularName": "entrega",
+    "pluralName": "entregas",
+    "displayName": "Entrega",
+    "description": "Lo que el agente entregó a una persona (brief, excepciones, reporte, pregunta de seguimiento, supervisión, planeación, WBR o alerta). opKey único: cada rutina sale una sola vez por persona y día, aunque el servidor se reinicie."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "tipo": {
+      "type": "enumeration",
+      "enum": [
+        "brief",
+        "excepciones",
+        "reporte_dia",
+        "pregunta",
+        "supervision",
+        "planeacion",
+        "wbr",
+        "alerta"
+      ],
+      "required": true
+    },
+    "destinatario": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "fecha": {
+      "type": "date",
+      "required": true
+    },
+    "titulo": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "contenido": {
+      "type": "json"
+    },
+    "texto": {
+      "type": "text"
+    },
+    "correo": {
+      "type": "enumeration",
+      "enum": [
+        "enviado",
+        "sin_smtp",
+        "sin_correo",
+        "fallido"
+      ],
+      "default": "sin_smtp"
+    },
+    "respuesta": {
+      "type": "text",
+      "maxLength": 4000
+    },
+    "respondidaEn": {
+      "type": "datetime"
+    },
+    "opKey": {
+      "type": "string",
+      "required": true,
+      "unique": true
+    }
+  }
+}

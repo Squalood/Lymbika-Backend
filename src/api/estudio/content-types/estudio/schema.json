@@ -1,0 +1,71 @@
+{
+  "kind": "collectionType",
+  "collectionName": "estudios",
+  "info": {
+    "singularName": "estudio",
+    "pluralName": "estudios",
+    "displayName": "Estudio",
+    "description": "Estudio solicitado para un caso: solo su estado y logística. Nunca guarda ni resume el contenido clínico del resultado."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "caso": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::case.case"
+    },
+    "tipo": {
+      "type": "string",
+      "required": true,
+      "maxLength": 120
+    },
+    "laboratorio": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::laboratorio.laboratorio"
+    },
+    "proveedor": {
+      "type": "string",
+      "maxLength": 120
+    },
+    "estado": {
+      "type": "enumeration",
+      "enum": [
+        "solicitado",
+        "agendado",
+        "realizado",
+        "resultado_recibido",
+        "cancelado"
+      ],
+      "default": "solicitado",
+      "required": true
+    },
+    "fechaPrometida": {
+      "type": "date"
+    },
+    "responsable": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "costo": {
+      "type": "decimal",
+      "min": 0
+    },
+    "requeridoParaCirugia": {
+      "type": "boolean",
+      "default": true
+    },
+    "fechaResultado": {
+      "type": "datetime"
+    },
+    "opKey": {
+      "type": "string",
+      "required": true,
+      "unique": true
+    }
+  }
+}

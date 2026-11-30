@@ -1,0 +1,8 @@
+[25/11/26, 10:02:11] Lymbika Healthcare: Hola Lucía, para tu cirugía de hernia el doctor pide biometría hemática y electrocardiograma. ¿Te queda el laboratorio el 2/12?
+[25/11/26, 10:05:40] Lucía Ficticia: Sí, ahí voy el 2/12. ¿Me pueden mandar la cotización completa?
+[25/11/26, 10:06:02] Lymbika Healthcare: Claro, te la enviamos hoy.
+[26/11/26, 09:30:00] Lymbika Healthcare: Te agendamos cita de valoración el 4/12 a las 10 am.
+[26/11/26, 09:31:12] Lymbika Healthcare: La cirugía queda programada para el 9 de diciembre.
+[27/11/26, 18:12:45] Lucía Ficticia: Listo, ya hice la transferencia del anticipo, aquí va el comprobante.
+[27/11/26, 18:13:01] Lucía Ficticia: ‎<adjunto: comprobante-ficticio.jpg>
+[28/11/26, 08:00:00] Lucía Ficticia: Ayer en la noche tuve fiebre y mucho dolor en la zona.

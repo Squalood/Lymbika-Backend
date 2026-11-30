@@ -3,6 +3,8 @@
 import path from 'path';
 
 import { registrarDerivadosDeFicha } from './api/product/utils/derivar-ficha';
+import { programarResumenes } from './api/resumen/utils/programar';
+import { programarOperacion } from './api/operacion/utils/reloj';
 
 // Se resuelve desde la raiz del proyecto y no con una ruta relativa: este
 // archivo vive en src/index.ts en desarrollo y en dist/src/index.js una vez
@@ -109,6 +111,40 @@ async function asegurarIndicesDeStock(strapi) {
   }
 }
 
+/**
+ * `opKey` único en la bitácora (`actividades`) y en `tareas`: hace idempotentes
+ * los reintentos del dashboard y del servicio del agente. El `unique` del schema
+ * solo lo valida Strapi antes de insertar (dos peticiones simultáneas pasarían
+ * las dos); el índice es el candado real. Mismo criterio que el de stock: se
+ * crea en cada arranque y nunca lanza.
+ */
+async function asegurarIndicesDelAgente(strapi) {
+  const client = strapi.db.dialect?.client;
+  if (client !== 'postgres' && client !== 'sqlite') {
+    strapi.log.warn(`[agente] base "${client}": no se crean los índices únicos de opKey`);
+    return;
+  }
+  try {
+    const knex = strapi.db.connection;
+    for (const [uid, nombre] of [
+      ['api::actividad.actividad', 'actividades_op_key_uq'],
+      ['api::tarea.tarea', 'tareas_op_key_uq'],
+      ['api::estudio.estudio', 'estudios_op_key_uq'],
+      ['api::entrega.entrega', 'entregas_op_key_uq'],
+    ]) {
+      const meta = strapi.db.metadata.get(uid);
+      await knex.raw('CREATE UNIQUE INDEX IF NOT EXISTS ?? ON ?? (??)', [
+        nombre,
+        meta.tableName,
+        meta.attributes.opKey.columnName,
+      ]);
+    }
+    strapi.log.info('[agente] índices únicos de opKey (actividad, tarea, estudio, entrega) listos');
+  } catch (error) {
+    strapi.log.error(`[agente] no se pudieron asegurar los índices de opKey: ${error.message}`);
+  }
+}
+
 export default {
   /**
    * An asynchronous register function that runs before
@@ -130,6 +166,11 @@ export default {
    */
   async bootstrap({ strapi }) {
     await asegurarIndicesDeStock(strapi);
+    await asegurarIndicesDelAgente(strapi);
+    // Resúmenes diario/semanal por correo: solo con RESUMENES_CRON=true.
+    programarResumenes(strapi);
+    // Rutinas del agente (brief, seguimiento, supervisión, WBR) y detección: solo con OPERACION_CRON=true.
+    programarOperacion(strapi);
 
     const provider = strapi.config.get('plugin::upload.provider');
     if (provider !== 'aws-s3') {

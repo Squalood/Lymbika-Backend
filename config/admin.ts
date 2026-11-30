@@ -10,6 +10,9 @@ export default ({ env }) => ({
       salt: env('TRANSFER_TOKEN_SALT'),
     },
   },
+  // El servicio del asistente vive en agente/ con su propio proyecto: editarlo
+  // no debe reiniciar `strapi develop`.
+  watchIgnoreFiles: ['**/agente/**'],
   flags: {
     nps: env.bool('FLAG_NPS', true),
     promoteEE: env.bool('FLAG_PROMOTE_EE', true),
