@@ -1064,7 +1064,7 @@ export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
   attributes: {
     contenido: Schema.Attribute.JSON;
     correo: Schema.Attribute.Enumeration<
-      ['enviado', 'sin_smtp', 'sin_correo', 'fallido']
+      ['enviado', 'sin_smtp', 'sin_correo', 'fallido', 'apagado']
     > &
       Schema.Attribute.DefaultTo<'sin_smtp'>;
     createdAt: Schema.Attribute.DateTime;
@@ -1101,6 +1101,7 @@ export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
         'planeacion',
         'wbr',
         'alerta',
+        'cierre',
       ]
     > &
       Schema.Attribute.Required;
@@ -1670,6 +1671,36 @@ export interface ApiNavbarSectionNavbarSection extends Struct.SingleTypeSchema {
     services_item_description: Schema.Attribute.Text;
     services_item_title: Schema.Attribute.String;
     surgeries_trigger: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiOperacionAjusteOperacion extends Struct.SingleTypeSchema {
+  collectionName: 'ajustes_operacion';
+  info: {
+    description: 'Interruptores de las rutinas del asistente que direcci\u00F3n cambia desde /dashboard/configuracion: env\u00EDo por correo y la \u00FAltima vez que corri\u00F3 cada rutina. OPERACION_CORREO=false en el servidor apaga el correo aunque aqu\u00ED est\u00E9 encendido.';
+    displayName: 'Ajustes de operaci\u00F3n';
+    pluralName: 'ajustes-operacion';
+    singularName: 'ajuste-operacion';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    correoRutinas: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::operacion.ajuste-operacion'
+    > &
+      Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    ultimasCorridas: Schema.Attribute.JSON;
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -2673,6 +2704,7 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
       Schema.Attribute.SetMinMaxLength<{
         maxLength: 2000;
       }>;
+    iniciadaEn: Schema.Attribute.DateTime;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<'oneToMany', 'api::tarea.tarea'> &
       Schema.Attribute.Private;
@@ -3398,6 +3430,7 @@ declare module '@strapi/strapi' {
       'api::membership-page.membership-page': ApiMembershipPageMembershipPage;
       'api::membership.membership': ApiMembershipMembership;
       'api::navbar-section.navbar-section': ApiNavbarSectionNavbarSection;
+      'api::operacion.ajuste-operacion': ApiOperacionAjusteOperacion;
       'api::order.order': ApiOrderOrder;
       'api::page.page': ApiPagePage;
       'api::pharmacy-stock.pharmacy-stock': ApiPharmacyStockPharmacyStock;

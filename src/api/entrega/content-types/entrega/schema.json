@@ -22,7 +22,8 @@
         "supervision",
         "planeacion",
         "wbr",
-        "alerta"
+        "alerta",
+        "cierre"
       ],
       "required": true
     },
@@ -51,7 +52,8 @@
         "enviado",
         "sin_smtp",
         "sin_correo",
-        "fallido"
+        "fallido",
+        "apagado"
       ],
       "default": "sin_smtp"
     },

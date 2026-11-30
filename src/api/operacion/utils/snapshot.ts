@@ -19,6 +19,8 @@ export type CasoOp = {
   emergencyFlag: boolean;
   nextAction: string | null;
   ownerId: number | null;
+  /** Coordinador del caso (quien lo lleva); para contar quién registró cada contacto. */
+  coordinadorId: number | null;
   nextActionDue: string | null;
   nextReviewDate: string | null;
   blocker: string | null;
@@ -52,6 +54,10 @@ export type TareaOp = {
   evidencia: string | null;
   completadaEn: string | null;
   bloqueadaDesde: string | null;
+  /** Cuándo la empezó su responsable (botón Empezar): cuenta como avance. */
+  iniciadaEn: string | null;
+  origen: string | null;
+  opKey: string | null;
   casoDocumentId: string | null;
   folio: string | null;
   createdAt: string;
@@ -69,7 +75,7 @@ export type EstudioOp = {
 };
 
 export type ActividadOp = { casoDocumentId: string; folio: string; autorId: number | null; tipo: string; fecha: string; cambios: any };
-export type EntregaOp = { tipo: string; destinatarioId: number | null; respondida: boolean; fecha: string };
+export type EntregaOp = { tipo: string; destinatarioId: number | null; respondida: boolean; respondidaEn: string | null; fecha: string };
 export type FacturaOp = { estado: string; estadoPago: string | null; total: number; fecha: string | null };
 
 export type Snapshot = {
@@ -99,13 +105,14 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       ],
       populate: {
         nextActionOwner: { select: ["id"] },
+        coordinator: { select: ["id"] },
         selected_doctor: { select: ["doctorName"] },
         hospital: { select: ["hospitalName"] },
         medical_service: { select: ["name"], populate: { specialty: { select: ["serviceName"] } } },
       },
     }),
     strapi.db.query("api::tarea.tarea").findMany({
-      select: ["documentId", "titulo", "estado", "tipoTrabajo", "confidencial", "prioridad", "vencimiento", "minutosEstimados", "aceptacion", "evidencia", "completadaEn", "bloqueadaDesde", "createdAt"],
+      select: ["documentId", "titulo", "estado", "tipoTrabajo", "confidencial", "prioridad", "vencimiento", "minutosEstimados", "aceptacion", "evidencia", "completadaEn", "bloqueadaDesde", "iniciadaEn", "origen", "opKey", "createdAt"],
       populate: { responsable: { select: ["id"] }, responsableSugerido: { select: ["id"] }, caso: { select: ["documentId", "caseNumber"] } },
     }),
     strapi.db.query("api::estudio.estudio").findMany({
@@ -152,6 +159,7 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       emergencyFlag: Boolean(c.emergencyFlag),
       nextAction: c.nextAction ?? null,
       ownerId: c.nextActionOwner?.id ?? null,
+      coordinadorId: c.coordinator?.id ?? null,
       nextActionDue: c.nextActionDue ?? null,
       nextReviewDate: c.nextReviewDate ?? null,
       blocker: c.blocker ?? null,
@@ -184,6 +192,9 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       evidencia: t.evidencia ?? null,
       completadaEn: iso(t.completadaEn),
       bloqueadaDesde: iso(t.bloqueadaDesde),
+      iniciadaEn: iso(t.iniciadaEn),
+      origen: t.origen ?? null,
+      opKey: t.opKey ?? null,
       casoDocumentId: t.caso?.documentId ?? null,
       folio: t.caso?.caseNumber ?? null,
       createdAt: iso(t.createdAt)!,
@@ -199,7 +210,7 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       responsableId: e.responsable?.id ?? null,
     })),
     actividades: acts,
-    entregasHoy: entregas.map((e: any) => ({ tipo: e.tipo, destinatarioId: e.destinatario?.id ?? null, respondida: Boolean(e.respondidaEn), fecha: e.fecha })),
+    entregasHoy: entregas.map((e: any) => ({ tipo: e.tipo, destinatarioId: e.destinatario?.id ?? null, respondida: Boolean(e.respondidaEn), respondidaEn: iso(e.respondidaEn), fecha: e.fecha })),
     facturas,
   };
 }

@@ -52,6 +52,7 @@ const caso = (extra: Partial<CasoOp>): CasoOp => ({
   emergencyFlag: false,
   nextAction: "Llamar",
   ownerId: 1,
+  coordinadorId: null,
   nextActionDue: "2026-12-10",
   nextReviewDate: null,
   blocker: null,
@@ -86,6 +87,9 @@ const tarea = (extra: Partial<TareaOp>): TareaOp => ({
   evidencia: null,
   completadaEn: null,
   bloqueadaDesde: null,
+  iniciadaEn: null,
+  origen: null,
+  opKey: null,
   casoDocumentId: null,
   folio: null,
   createdAt: "2026-12-01T18:00:00.000Z",
@@ -187,7 +191,7 @@ describe("supervisión para control", () => {
     ...Array.from({ length: 6 }, (_, i) => tarea({ responsableId: i % 2 ? 2 : 1, estado: "bloqueada", bloqueadaDesde: "2026-11-30T10:00:00.000Z", titulo: `Bloq ${i}` })),
   ];
   const casos = [caso({ emergencyFlag: true }), ...Array.from({ length: 4 }, () => caso({ nextAction: null }))];
-  const s = snap({ tareas: muchas, casos, entregasHoy: [{ tipo: "pregunta", destinatarioId: 2, respondida: false, fecha: HOY }] });
+  const s = snap({ tareas: muchas, casos, entregasHoy: [{ tipo: "pregunta", destinatarioId: 2, respondida: false, respondidaEn: null, fecha: HOY }] });
 
   it("máximo 10 puntos, ordenados por impacto (urgencias primero)", () => {
     const r = supervision(control, s, EQUIPO, HOY, AHORA);

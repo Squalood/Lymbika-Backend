@@ -14,7 +14,9 @@
  * igual que RESUMENES_CRON: un develop local con datos de prueba no manda nada.
  */
 
-import { ZONA_OPERACION, hoyLocal } from "../../case/utils/fechas";
+import { ZONA_OPERACION, hoyLocal, sumarDias } from "../../case/utils/fechas";
+import { marcarCorridas } from "./ajustes";
+import { completarConCaptura } from "./captura";
 import { ejecutarDeteccion } from "./deteccion";
 import { entregar, type TipoEntrega, yaEntregada } from "./entregar";
 import { aMinutos, cargarEquipo, diaSemanaLocal, horaLocal, type Miembro, momentoDe } from "./equipo";
@@ -31,6 +33,7 @@ export const RUTINAS = [
   "supervision",
   "planeacion",
   "wbr",
+  "cierre",
   "deteccion",
 ] as const;
 export type Rutina = (typeof RUTINAS)[number];
@@ -44,6 +47,7 @@ const TIPO: Record<Exclude<Rutina, "deteccion">, TipoEntrega> = {
   supervision: "supervision",
   planeacion: "planeacion",
   wbr: "wbr",
+  cierre: "cierre",
 };
 
 export function diasHabiles(): number[] {
@@ -82,13 +86,31 @@ export function momentoRutina(m: Miembro, rutina: Rutina, diaSemana: number): nu
       if (diaSemana !== 5) return null;
       if (!(m.areas.includes("control") || m.nivel === "direccion" || m.nivel === "direccion_medica")) return null;
       return dentroOInicio(aMinutos("09:00"));
+    case "cierre":
+      // Dirección: al final de su jornada si termina a las 18:00 o después; si
+      // no, al inicio de la siguiente (y entonces reporta el día hábil anterior).
+      if (!(m.nivel === "direccion" || m.nivel === "direccion_medica")) return null;
+      return fin >= CIERRE_MIN ? fin - 15 : ini;
     default:
       return null;
   }
 }
 
+/** A partir de esta hora el cierre reporta el mismo día; antes, el día hábil anterior. */
+const CIERRE_MIN = aMinutos("18:00");
+
+export function diaDelCierre(hoy: string, ahora: Date): string {
+  if (aMinutos(horaLocal(ahora)) >= CIERRE_MIN) return hoy;
+  const habiles = diasHabiles();
+  let d = sumarDias(hoy, -1);
+  for (let i = 0; i < 7 && !habiles.includes(new Date(`${d}T12:00:00Z`).getUTCDay()); i++) d = sumarDias(d, -1);
+  return d;
+}
+
 export function calcular(rutina: Exclude<Rutina, "deteccion">, m: Miembro, s: Awaited<ReturnType<typeof cargarSnapshot>>, equipo: Miembro[], hoy: string, ahora: Date) {
   switch (rutina) {
+    case "cierre":
+      return R.cierre(equipo, s, diaDelCierre(hoy, ahora), ahora);
     case "brief":
       return R.brief(m, s, hoy, ahora);
     case "excepciones":
@@ -122,10 +144,12 @@ export async function ejecutarRutina(
   const hoy = hoyLocal(ahora);
   if (rutina === "deteccion") {
     const [s, ctx] = await Promise.all([cargarSnapshot(strapi, hoy), contextoDeAsignacion(strapi, hoy)]);
-    return { resultados: [], deteccion: await ejecutarDeteccion(strapi, s, ctx, ahora) };
+    const deteccion = await ejecutarDeteccion(strapi, s, ctx, ahora);
+    await marcarCorridas(strapi, ["deteccion"], ahora);
+    return { resultados: [], deteccion };
   }
   const equipo = await cargarEquipo(strapi);
-  const s = await cargarSnapshot(strapi, hoy);
+  let s = await cargarSnapshot(strapi, hoy);
   const dia = diaSemanaLocal(ahora);
   const minuto = aMinutos(horaLocal(ahora));
   const habil = diasHabiles().includes(dia);
@@ -146,6 +170,8 @@ export async function ejecutarRutina(
       resultados.push({ rutina, persona: m.nombre, entregada: false, motivo: "ya entregada hoy" });
       continue;
     }
+    // Brief: con menos de 5 pendientes, sus primeras tareas del día son de captura.
+    if (rutina === "brief" && (await completarConCaptura(strapi, m, s, hoy, ahora))) s = await cargarSnapshot(strapi, hoy);
     const reporte = calcular(rutina, m, s, equipo, hoy, ahora);
     if (!reporte) {
       // 13:30 sin excepciones: no se manda nada (y tampoco se marca, por si
@@ -156,6 +182,7 @@ export async function ejecutarRutina(
     const r = await entregar(strapi, m, TIPO[rutina], hoy, reporte, opKey);
     resultados.push({ rutina, persona: m.nombre, entregada: r.creada, correo: r.correo, puntos: reporte.items.length, motivo: r.creada ? undefined : r.correo });
   }
+  if (opciones.forzar) await marcarCorridas(strapi, [rutina], ahora);
   return { resultados };
 }
 
@@ -165,15 +192,19 @@ export async function tick(strapi: any, ahora = new Date()) {
   if (ocupado) return; // un tick lento no se encima con el siguiente
   ocupado = true;
   try {
+    const corridas: string[] = [];
     for (const r of RUTINAS.filter((r) => r !== "deteccion")) {
       try {
         const { resultados } = await ejecutarRutina(strapi, r, { ahora });
         const n = resultados.filter((x) => x.entregada).length;
         if (n) strapi.log.info(`[operacion] ${r}: ${n} entrega(s)`);
+        corridas.push(r);
       } catch (error: any) {
         strapi.log.error(`[operacion] ${r}: ${error.message}`);
       }
     }
+    // Para /dashboard/configuracion: cuándo corrió cada rutina (una escritura por tick).
+    await marcarCorridas(strapi, corridas, ahora);
   } finally {
     ocupado = false;
   }

@@ -137,6 +137,9 @@
       "type": "text",
       "maxLength": 2000
     },
+    "iniciadaEn": {
+      "type": "datetime"
+    },
     "completadaEn": {
       "type": "datetime"
     },
