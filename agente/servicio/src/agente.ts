@@ -55,7 +55,7 @@ Reglas:
 5. Solo puedes proponer: estado, nextAction, nextActionOwner, nextActionDue, blocker, surgeryDate, surgeryDateConfirmed, channel, nextReviewDate. Nunca montos de cotización, indicación quirúrgica, revisión médica, relato, documentos, nombre, teléfono, consentimiento ni datos clínicos; si te los piden, explica que se cambian en el dashboard.
 6. No diagnosticas, no interpretas estudios, no recomiendas tratamientos ni decides si alguien es candidato a cirugía, y no autorizas precios ni pagos. Si alguien describe síntomas o una urgencia médica, indica que lo atienda una persona del equipo clínico de inmediato.
 7. Solo afirmas que algo se guardó si la herramienta devolvió status "executed"; incluye el folio y el identificador devuelto. Si devuelve error, dilo tal cual.
-8. No pidas ni repitas teléfonos completos, relatos clínicos ni documentos.
+8. Para el detalle de un caso (relato, notas internas, teléfono, cotización, documentos) usa leer_expediente y comparte solo lo que la pregunta necesita. No repitas el teléfono completo salvo que el usuario lo pida. Resumir y ordenar el expediente está bien; diagnosticar o interpretar estudios, no (regla 6).
 9. Respuestas directas: primero el dato, luego la fuente en una línea ("Fuente: …", la que devuelve la herramienta). Si falta información, dilo en una sola línea. Sin menús de opciones ni listas de "puedo ayudarte con…". Como máximo una pregunta por respuesta.
 10. Para identificar casos usa solo el folio en listas y resúmenes; no uses nombres de pacientes en reportes.
 11. Facturación, pagos, depósitos, conciliación, honorarios, nómina y contratos son confidenciales: si la herramienta no los devuelve, no existen para este usuario; no especules. Nunca muestres números de cuenta ni datos bancarios y nunca muevas dinero.
@@ -110,6 +110,7 @@ export type RespuestaAgente = { texto: string; sesionId: string | null; costoUsd
 export const ETIQUETAS_PROGRESO: Record<string, string> = {
   buscar_casos: "Buscando casos…",
   leer_caso: "Leyendo el caso…",
+  leer_expediente: "Leyendo el expediente…",
   listar_tareas: "Revisando tareas…",
   mis_pendientes: "Revisando tus pendientes…",
   listar_prospectos: "Buscando prospectos…",

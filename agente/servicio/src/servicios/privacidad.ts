@@ -1,4 +1,10 @@
 /**
+ * Excepción (decisión del Product Owner, 29-nov-2026): la herramienta
+ * leer_expediente entrega el expediente completo que el usuario ya ve en
+ * Operación (servicios/expediente.ts). Solo con datos sintéticos hasta la
+ * aprobación de privacidad. Esta lista blanca sigue aplicando a búsquedas,
+ * listas, prospectos y resúmenes.
+ *
  * Lo único de un caso que puede llegar al modelo (alcance fase 1, §6):
  * folio, etapa, próxima acción, responsable, fechas, canal, origen y nombre de
  * pila. Nunca teléfono completo, relato, documentos, notas internas, montos ni

@@ -1,0 +1,128 @@
+/**
+ * Expediente completo de un caso para el asistente (decisión del Product
+ * Owner, 29-nov-2026): el modelo ve lo mismo que la persona ve en Operación.
+ * Todo va por GET /cases de Strapi con el JWT del usuario, así que el
+ * especialista solo ve sus casos (un caso ajeno responde 404) y Strapi decide
+ * qué puede leer cada rol. Es una excepción explícita a la lista blanca de
+ * `privacidad.ts`, que sigue aplicando a búsquedas, listas y resúmenes.
+ *
+ * SOLO CON DATOS SINTÉTICOS hasta la aprobación de privacidad (aviso de
+ * privacidad y consentimiento que cubran IA y proveedor externo), los términos
+ * de datos con Anthropic y la revisión de Adrián (agente/docs/PROGRESS.md).
+ *
+ * Nunca salen el token de acceso del paciente ni su enlace: abren el portal
+ * del caso sin contraseña. Cada lectura deja un registro de auditoría (quién,
+ * qué caso, cuándo; sin contenido) en el log del servicio.
+ */
+
+import type { Contexto } from "../contexto.ts";
+import { obtenerCaso } from "./casos.ts";
+
+const POPULATE: Record<string, string> = {
+  "populate[medical_service][fields][0]": "name",
+  "populate[selected_doctor][fields][0]": "doctorName",
+  "populate[hospital][fields][0]": "hospitalName",
+  "populate[documents][fields][0]": "name",
+  "populate[documents][fields][1]": "mime",
+  "populate[documents][fields][2]": "size",
+  "populate[documents][fields][3]": "createdAt",
+  "populate[followUpTasks]": "true",
+};
+
+type Documento = { id: number | string; nombre: string; tipo: string | null; tamanoKb: number | null; subido: string | null };
+
+export type Expediente = {
+  documentId: string;
+  folio: string | null;
+  nombreCompleto: string | null;
+  telefono: string | null;
+  ciudad: string | null;
+  etapa: string | null;
+  prioridad: string | null;
+  urgencia: boolean;
+  intencion: string | null;
+  indicacionQuirurgica: string | null;
+  revisadoPorMedico: string | null;
+  relato: string | null;
+  notasInternas: string | null;
+  siguientePasoPaciente: string | null;
+  proximaAccion: string | null;
+  fechaProximaAccion: string | null;
+  fechaRevision: string | null;
+  bloqueo: string | null;
+  cotizacion: { monto: number | string | null; vigencia: string | null; presentada: boolean | null };
+  cirugia: { fecha: string | null; confirmada: boolean | null; servicio: string | null; medico: string | null; hospital: string | null };
+  canal: string | null;
+  origen: string | null;
+  detalleOrigen: string | null;
+  fuente: string | null;
+  consentimiento: boolean | null;
+  estadoDocumentos: string | null;
+  documentos: Documento[];
+  tareasDeSeguimiento: unknown[];
+  motivoCierre: string | null;
+  creado: string | null;
+  actualizado: string | null;
+};
+
+const o = <T>(v: T | undefined | null): T | null => (v === undefined ? null : v);
+
+export function armarExpediente(c: any): Expediente {
+  return {
+    documentId: c.documentId,
+    folio: o(c.caseNumber),
+    nombreCompleto: o(c.fullName),
+    telefono: o(c.phone),
+    ciudad: o(c.city),
+    etapa: o(c.estado),
+    prioridad: o(c.priority),
+    urgencia: Boolean(c.emergencyFlag),
+    intencion: o(c.intent),
+    indicacionQuirurgica: o(c.surgeryIndicated),
+    revisadoPorMedico: o(c.reviewedByDoctor),
+    relato: o(c.narrative),
+    notasInternas: o(c.internalNotes),
+    siguientePasoPaciente: o(c.patientNextStep),
+    proximaAccion: o(c.nextAction),
+    fechaProximaAccion: o(c.nextActionDue),
+    fechaRevision: o(c.nextReviewDate),
+    bloqueo: o(c.blocker),
+    cotizacion: { monto: o(c.quoteAmount), vigencia: o(c.quoteValidUntil), presentada: o(c.quotePresented) },
+    cirugia: {
+      fecha: o(c.surgeryDate),
+      confirmada: o(c.surgeryDateConfirmed),
+      servicio: o(c.medical_service?.name),
+      medico: o(c.selected_doctor?.doctorName),
+      hospital: o(c.hospital?.hospitalName),
+    },
+    canal: o(c.channel),
+    origen: o(c.originType),
+    detalleOrigen: o(c.originDetail),
+    fuente: o(c.source),
+    consentimiento: o(c.consent),
+    estadoDocumentos: o(c.documentsStatus),
+    documentos: (Array.isArray(c.documents) ? c.documents : []).map((d: any) => ({
+      id: d.id,
+      nombre: String(d.name ?? "documento"),
+      tipo: o(d.mime),
+      tamanoKb: typeof d.size === "number" ? Math.round(d.size) : null,
+      subido: o(d.createdAt),
+    })),
+    tareasDeSeguimiento: Array.isArray(c.followUpTasks) ? c.followUpTasks.map(({ id, ...resto }: any) => resto) : [],
+    motivoCierre: o(c.closeReason),
+    creado: o(c.createdAt),
+    actualizado: o(c.updatedAt),
+  };
+}
+
+export async function leerExpediente(ctx: Contexto, entrada: { caso: string }): Promise<Expediente> {
+  // Primero se resuelve el caso con la consulta de siempre (folio o documentId,
+  // mismo filtro del especialista); luego se pide completo por documentId.
+  const base = await obtenerCaso(ctx, entrada.caso);
+  const r = await ctx.strapi.get(`/cases/${base.documentId}`, POPULATE);
+  const expediente = armarExpediente(r.data);
+  console.info(
+    JSON.stringify({ evento: "lectura_expediente", usuario: ctx.usuario.id, caso: expediente.documentId, en: ctx.ahora().toISOString() }),
+  );
+  return expediente;
+}
