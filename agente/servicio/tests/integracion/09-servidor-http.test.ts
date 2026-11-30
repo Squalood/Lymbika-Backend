@@ -23,6 +23,7 @@ beforeAll(async () => {
   servidor = crearServidor({
     strapiUrl: STRAPI_URL,
     secretoPropuestas: SECRETO,
+    host: "127.0.0.1",
     puerto: 0,
     modelo: "claude-opus-5-5",
     maxTurnos: 4,

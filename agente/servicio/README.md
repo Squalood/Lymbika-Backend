@@ -61,6 +61,35 @@ Requisitos: Node 22 y npm ≥ 11.6 para este proyecto (`npx npm@11 …` si el np
    ```
    Sin `ANTHROPIC_API_KEY`, `/chat` responde 503 `UNAVAILABLE` (a propósito).
 
+## Variables de entorno
+
+| Variable | Obligatoria | Qué es |
+|---|---|---|
+| `STRAPI_URL` | Sí | Base de Strapi, sin `/` final. Local: `http://127.0.0.1:1337`; producción: `https://lymbika-backend.onrender.com`. |
+| `AGENTE_SECRETO_PROPUESTAS` | Sí | 32+ caracteres aleatorios para firmar propuestas. Uno distinto por entorno; si cambia, las propuestas pendientes caducan. |
+| `ANTHROPIC_API_KEY` | Para `/chat` | Llave exclusiva del asistente. Sin ella `/chat` responde 503 y lo demás funciona. |
+| `AGENTE_HOST` | No | Interfaz donde escucha. Por defecto `127.0.0.1` (solo la máquina local); en Render, `0.0.0.0`. |
+| `PORT` | No | Puerto. Por defecto `8787`; Render lo pone solo. |
+| `AGENTE_MODELO` | No | Por defecto `claude-opus-5-5`. |
+| `AGENTE_MAX_TURNOS`, `AGENTE_MAX_COSTO_USD`, `AGENTE_DIR_DATOS` | No | Topes por conversación y carpeta de transcripciones (ver `.env.example`). |
+
+## Despliegue en Render
+
+Web service aparte de Strapi. Está descrito en [`render.yaml`](render.yaml) (Blueprint con "Blueprint path" `agente/servicio/render.yaml`); a mano son estos valores:
+
+- **Root Directory:** `agente/servicio`
+- **Runtime:** Node, versión 22 (variable `NODE_VERSION=22`)
+- **Build Command:** `npx -y npm@11.6.2 ci`
+- **Start Command:** `npm start`
+- **Health Check Path:** `/salud`
+- **Variables:** `STRAPI_URL`, `AGENTE_SECRETO_PROPUESTAS`, `ANTHROPIC_API_KEY`, `AGENTE_HOST=0.0.0.0`, `NODE_VERSION=22` y, si se quiere otro modelo, `AGENTE_MODELO`.
+
+Notas:
+- **No poner `NODE_ENV=production`**: `npm start` usa `tsx`, que es dependencia de desarrollo, y `npm ci` la omite con ese valor.
+- El servicio no expone CORS: lo llaman los Server Actions del frontend (Amplify) del lado servidor con el JWT del usuario. En Amplify van `AGENTE_URL` = URL pública de este servicio, sin `/` final.
+- En el plan gratuito Render duerme el servicio tras 15 min sin tráfico y el primer mensaje tarda; para uso diario conviene un plan de pago.
+- `AGENTE_DIR_DATOS` vive en el disco efímero de Render: las transcripciones del SDK se pierden en cada despliegue (no hacen falta para operar; la bitácora real está en Strapi).
+
 ## Contrato HTTP
 
 - `POST /chat` `{ mensaje, sesionId?, aprobar?: ["P-…"] }` → `{ respuesta, sesionId, propuestas[], costoUsd }`. `propuestas[]` lo arma el servidor (no el modelo) para pintar tarjetas con botón **Aprobar**; `aprobar` lo manda la interfaz al pulsarlo.

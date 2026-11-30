@@ -13,6 +13,8 @@ function requerida(nombre: string): string {
 export type Config = {
   strapiUrl: string;
   secretoPropuestas: string;
+  /** 127.0.0.1 en local; 0.0.0.0 en Render (el proxy de Render entra por la red). */
+  host: string;
   puerto: number;
   modelo: string;
   maxTurnos: number;
@@ -28,6 +30,8 @@ export function leerConfig(): Config {
   return {
     strapiUrl,
     secretoPropuestas,
+    host: process.env.AGENTE_HOST?.trim() || "127.0.0.1",
+    // Render inyecta PORT; en local, 8787.
     puerto: Number(process.env.PORT ?? 8787),
     modelo: process.env.AGENTE_MODELO ?? "claude-opus-5-5",
     maxTurnos: Number(process.env.AGENTE_MAX_TURNOS ?? 12),

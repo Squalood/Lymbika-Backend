@@ -192,7 +192,7 @@ export function crearServidor(config: Config = leerConfig()) {
 // Arranque directo: `npm start`.
 if (import.meta.url === `file://${process.argv[1]}`) {
   const config = leerConfig();
-  crearServidor(config).listen(config.puerto, "127.0.0.1", () => {
-    console.log(`[agente] escuchando en http://127.0.0.1:${config.puerto} (Strapi: ${config.strapiUrl}, modelo: ${config.modelo})`);
+  crearServidor(config).listen(config.puerto, config.host, () => {
+    console.log(`[agente] escuchando en http://${config.host}:${config.puerto} (Strapi: ${config.strapiUrl}, modelo: ${config.modelo})`);
   });
 }
