@@ -311,7 +311,7 @@ export default ({ strapi }) => {
             blocked: false,
             role: rol.id,
           });
-          await strapi.db.query(USER).update({ where: { id: creado.id }, data: perfil });
+          await strapi.db.query(USER).update({ where: { id: creado.id }, data: { ...perfil } });
           documentId = creado.documentId;
         }
         const fila = await personaDelEquipo(documentId);
@@ -334,7 +334,7 @@ export default ({ strapi }) => {
         }
         if (perfil.email && !(await correoLibre(String(perfil.email), fila.id))) throw new Invalido("Ese correo ya lo usa otro usuario.");
         const antes = Object.fromEntries(Object.keys(perfil).map((k) => [k, fila[k]]));
-        await strapi.db.query(USER).update({ where: { id: fila.id }, data: perfil });
+        await strapi.db.query(USER).update({ where: { id: fila.id }, data: { ...perfil } });
         const cambios = soloCambios(antes, perfil);
         if (Object.keys(cambios).length) await registrar(ctx.state.user.id, "Equipo", fila.documentId, `${nombreDeUsuario(fila)}: ${Object.keys(cambios).join(", ")}`, cambios);
         return { persona: dtoPersona(await personaDelEquipo(fila.documentId)) };
@@ -365,7 +365,7 @@ export default ({ strapi }) => {
         if (final.tipo === "doctoralia" && !final.enlaceDoctoralia) throw new Invalido("Con Doctoralia, el enlace es obligatorio.");
         if (final.tipo === "whatsapp" && !final.whatsapp) throw new Invalido("Con agenda por WhatsApp, el número del médico es obligatorio.");
         const antes = Object.fromEntries(Object.keys(datos).map((k) => [k, fila[k]]));
-        await strapi.documents(AGENDA).update({ documentId: fila.documentId, data: datos as any });
+        await strapi.documents(AGENDA).update({ documentId: fila.documentId, data: { ...datos } as any });
         const cambios = soloCambios(antes, datos);
         if (Object.keys(cambios).length) await registrar(ctx.state.user.id, "Agenda", fila.documentId, `${fila.doctor?.doctorName ?? "médico"}: ${Object.keys(cambios).join(", ")}`, cambios);
         return { documentId: fila.documentId };
@@ -386,7 +386,7 @@ export default ({ strapi }) => {
           if (!b || !fila) continue;
           const perfil = perfilValido({ bloqueInicio: b.inicio ?? null, bloqueFin: b.fin ?? null });
           const antes = { bloqueInicio: fila.bloqueInicio, bloqueFin: fila.bloqueFin };
-          await strapi.db.query(USER).update({ where: { id: fila.id }, data: perfil });
+          await strapi.db.query(USER).update({ where: { id: fila.id }, data: { ...perfil } });
           const cambios = soloCambios(antes, perfil);
           if (Object.keys(cambios).length) await registrar(ctx.state.user.id, "Triage", fila.documentId, `bloque de ${nombreDeUsuario(fila)}`, cambios);
         }

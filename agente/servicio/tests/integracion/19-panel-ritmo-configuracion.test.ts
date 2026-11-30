@@ -95,6 +95,9 @@ describe("prueba 19: configuración, panel Hoy, ritmo y avisos", () => {
     expect((await api(dir, "PUT", `/operacion/configuracion/equipo/${yo.documentId}`, { data: { activo: false } })).status).toBe(400);
     const ok = await api(dir, "PUT", `/operacion/configuracion/equipo/${ramona.documentId}`, { data: { whatsapp: "6560000998" } });
     expect(ok.json.data.persona.whatsapp).toBe("6560000998");
+    // La bitácora anota solo lo que cambió (no el updatedAt que Strapi agrega al guardar).
+    const bit = (await api(dir, "GET", "/operacion/configuracion")).json.data.bitacora;
+    expect(bit[0].texto).toMatch(/: whatsapp$/);
   });
 
   it("al completar una tarea se asigna la siguiente sin responsable de su área, por prioridad", async () => {
