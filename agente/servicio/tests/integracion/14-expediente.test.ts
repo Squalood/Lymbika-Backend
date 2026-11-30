@@ -48,6 +48,30 @@ describe("prueba 14: expediente completo", () => {
     if (directo.patientLink) expect(texto).not.toContain(directo.patientLink);
   });
 
+  it("condición de privacidad: con AGENTE_EXPEDIENTE_COMPLETO apagada (por defecto) un caso real no se entrega; prendida, sí", async () => {
+    const alta = await api(s.usuarios.coord1.jwt, "POST", "/cases", {
+      data: { fullName: "Caso Real Ficticio", phone: "+52 656 222 3344", estado: "new", isTest: false, channel: "phone" },
+    });
+    expect(alta.status).toBeLessThan(300);
+    const real = alta.json.data.documentId;
+    const ctx = ctxDe(s, "coord1");
+    const antes = process.env.AGENTE_EXPEDIENTE_COMPLETO;
+    try {
+      delete process.env.AGENTE_EXPEDIENTE_COMPLETO;
+      await expect(leerExpediente(ctx, { caso: real })).rejects.toMatchObject({ code: "FORBIDDEN" });
+      const r = salidaHerramienta(await herramientaMcp(ctx, "leer_expediente").handler({ caso: real }, {}));
+      expect(r.status).toBe("failed");
+      expect(JSON.stringify(r)).not.toContain("Caso Real Ficticio");
+      // Los casos de prueba siguen disponibles.
+      expect((await leerExpediente(ctx, { caso: s.casos.F07 })).folio).toBe("LYM-TEST-F07");
+      process.env.AGENTE_EXPEDIENTE_COMPLETO = "1";
+      expect((await leerExpediente(ctx, { caso: real })).nombreCompleto).toBe("Caso Real Ficticio");
+    } finally {
+      if (antes === undefined) delete process.env.AGENTE_EXPEDIENTE_COMPLETO;
+      else process.env.AGENTE_EXPEDIENTE_COMPLETO = antes;
+    }
+  });
+
   it("el especialista no lee el expediente de un caso ajeno (NOT_FOUND, igual que uno inexistente)", async () => {
     const ctx = ctxDe(s, "esp1");
     await expect(leerExpediente(ctx, { caso: "LYM-TEST-F04" })).rejects.toMatchObject({ code: "NOT_FOUND" });

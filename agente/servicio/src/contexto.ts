@@ -8,6 +8,7 @@
 import { ClienteStrapi } from "./strapi/cliente.ts";
 import { ErrorDeNegocio } from "./errores.ts";
 import type { AlmacenPropuestas, PropuestaParaUI } from "./servicios/propuestas.ts";
+import type { Entrante, Tarjeta } from "./servicios/triage.ts";
 
 export type Usuario = { id: number; documentId: string; nombre: string };
 
@@ -21,6 +22,12 @@ export type Contexto = {
   /** Propuestas emitidas en esta petición: el servidor se las entrega a la interfaz tal cual. */
   emitidas: PropuestaParaUI[];
   ahora: () => Date;
+  /** Tarjetas sin aprobación (respuesta para WhatsApp, escalado…) que el servidor entrega a la interfaz. */
+  tarjetas?: Tarjeta[];
+  /** Mensaje de WhatsApp que la persona pegó para atender, ya revisado (triage.ts). */
+  entrante?: Entrante;
+  /** Horarios verificados en esta petición (id → horario): lo único que se puede ofrecer. */
+  horarios?: Map<string, { doctor: string; doctorNombre: string; especialidad: string; inicio: string; fin: string; texto: string }>;
 };
 
 /** Identidad del JWT según Strapi (GET /users/me). Un JWT inválido es UNAUTHENTICATED. */

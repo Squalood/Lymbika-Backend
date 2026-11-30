@@ -23,7 +23,7 @@ import { RUTINAS, type Rutina, ejecutarRutina } from "../utils/reloj";
 import { capacidadEquipo } from "../utils/rutinas";
 import { cargarSnapshot } from "../utils/snapshot";
 
-const ESCALAMIENTOS: TipoEscalamiento[] = ["operativo", "clinico", "direccion", "urgencia"];
+const ESCALAMIENTOS: TipoEscalamiento[] = ["operativo", "clinico", "direccion", "urgencia", "contacto"];
 const MAX_DIAS = 400;
 
 /** Pueden disparar rutinas a mano: control, datos/técnico y dirección. */
@@ -50,6 +50,7 @@ export default {
         nivel: m.nivel,
         horario: m.horasJornada > 0 ? `${m.inicio}–${m.fin}` : null,
         disponibleAhora: m.horasJornada > 0 ? dentroDeHorario(m, ahora) : null,
+        whatsapp: m.whatsapp,
       })),
       meta: {
         fuente: "Perfil de cada integrante (Strapi › Usuario).",
@@ -196,6 +197,10 @@ export default {
       opKey: data.opKey,
     });
     if (r.error) return ctx.notFound("Tarea no encontrada.");
+    if (r.contacto) {
+      ctx.body = { data: { tipo: "contacto", tarea: r.contacto.tarea.documentId, folio: r.contacto.folio, destino: r.contacto.destino } };
+      return;
+    }
     ctx.body = { data: r.urgencia ? { tipo: "urgencia", folio: r.urgencia.folio, notificados: r.urgencia.notificados } : { tipo: data.tipo, tarea: r.tarea.documentId, destino: r.destino } };
   },
 

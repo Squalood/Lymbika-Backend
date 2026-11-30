@@ -22,7 +22,7 @@ export class ClienteStrapi {
   }
   /**
    * Lectura sin sesión, igual que la hace lymbika.com: solo para el catálogo
-   * público (procedimientos, precios publicados, doctores, hospitales,
+   * público (servicios médicos, precios publicados, doctores, hospitales,
    * clínicas, productos). Con el JWT, Strapi aplicaría los permisos del rol del
    * equipo, que no incluyen esas colecciones.
    */

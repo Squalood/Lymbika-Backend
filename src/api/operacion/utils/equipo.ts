@@ -28,9 +28,14 @@ export type Miembro = {
   areas: Area[];
   nivel: string;
   veConfidencial: boolean;
+  /** WhatsApp del integrante (10 dígitos), para avisos que manda una persona. */
+  whatsapp: string | null;
 };
 
 export const INICIO_POR_DEFECTO = "09:00";
+
+/** Campos del usuario que arman un Miembro. */
+export const CAMPOS_MIEMBRO = [...CAMPOS_USUARIO, "email", "horasJornada", "bloqueInicio", "bloqueFin", "areasTrabajo", "nivelEquipo", "veConfidencial", "whatsapp"];
 
 export const aMinutos = (hhmm: string) => {
   const [h, m] = hhmm.split(":").map(Number);
@@ -71,13 +76,14 @@ export function aMiembro(u: any): Miembro | null {
     areas: Array.isArray(u.areasTrabajo) ? u.areasTrabajo : [],
     nivel: u.nivelEquipo ?? "operativo",
     veConfidencial: Boolean(u.veConfidencial),
+    whatsapp: u.whatsapp ?? null,
   };
 }
 
 export async function cargarEquipo(strapi: any): Promise<Miembro[]> {
   const usuarios = await strapi.db.query("plugin::users-permissions.user").findMany({
     where: { horasJornada: { $notNull: true }, blocked: { $ne: true } },
-    select: [...CAMPOS_USUARIO, "email", "horasJornada", "bloqueInicio", "bloqueFin", "areasTrabajo", "nivelEquipo", "veConfidencial"],
+    select: CAMPOS_MIEMBRO,
   });
   return usuarios.map(aMiembro).filter(Boolean) as Miembro[];
 }
@@ -85,7 +91,7 @@ export async function cargarEquipo(strapi: any): Promise<Miembro[]> {
 export async function miembroPorId(strapi: any, userId: number): Promise<Miembro | null> {
   const u = await strapi.db.query("plugin::users-permissions.user").findOne({
     where: { id: userId },
-    select: [...CAMPOS_USUARIO, "email", "horasJornada", "bloqueInicio", "bloqueFin", "areasTrabajo", "nivelEquipo", "veConfidencial"],
+    select: CAMPOS_MIEMBRO,
   });
   return aMiembro(u);
 }
@@ -94,6 +100,19 @@ export async function miembroPorId(strapi: any, userId: number): Promise<Miembro
 export function dentroDeHorario(m: Miembro, ahora: Date) {
   const t = aMinutos(horaLocal(ahora));
   return t >= aMinutos(m.inicio) && t <= aMinutos(m.fin);
+}
+
+/**
+ * Primero quien esté en su horario, en el orden dado (responsable, respaldo);
+ * si nadie lo está, el primero. Quien no tiene jornada capturada cuenta como
+ * disponible: mejor avisarle que dejar el pendiente sin nadie.
+ */
+export function elegirDisponible(usuarios: any[], ahora: Date): { id: number; nombre: string; whatsapp: string | null; disponible: boolean } | null {
+  const candidatos = usuarios.filter(Boolean).map((u) => {
+    const m = aMiembro(u);
+    return { id: u.id, nombre: m?.nombre ?? nombreDeUsuario(u), whatsapp: u.whatsapp ?? null, disponible: m ? dentroDeHorario(m, ahora) : true };
+  });
+  return candidatos.find((c) => c.disponible) ?? candidatos[0] ?? null;
 }
 
 /** Dirección no hace trabajo operativo (punto 1). */

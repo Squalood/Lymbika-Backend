@@ -28,6 +28,7 @@ const miembro = (id: number, extra: Partial<Miembro>): Miembro => ({
   bloque: false,
   areas: [],
   nivel: "operativo",
+  whatsapp: null,
   veConfidencial: false,
   ...extra,
 });

@@ -30,7 +30,7 @@ beforeAll(async () => {
   f = (semilla() as any).fase2;
 });
 
-describe.skipIf(!conFase2)("prueba 13: guía operativa y directorio", () => {
+describe.skipIf(!conFase2)("prueba 15: guía operativa y directorio", () => {
   it("¿cómo hago una cotización? → pasos, fuente con enlace, quién lo hace y a quién acudir", async () => {
     const r = await guiaOperativa(ctx("seguimiento"), { pregunta: "¿Cómo hago una cotización de cirugía?" });
     expect(r.encontrados).toBeGreaterThan(0);
@@ -72,7 +72,7 @@ describe.skipIf(!conFase2)("prueba 13: guía operativa y directorio", () => {
     const coti = await directorioEquipo(ctx("seguimiento"), { area: "cotizaciones" });
     expect(coti.equipo).toHaveLength(1);
     expect(coti.equipo[0].nombre.startsWith(f.equipo.cotizaciones.nombre)).toBe(true);
-    expect(Object.keys(coti.equipo[0]).sort()).toEqual(["areas", "disponibleAhora", "email", "horario", "nivel", "nombre"]);
+    expect(Object.keys(coti.equipo[0]).sort()).toEqual(["areas", "disponibleAhora", "email", "horario", "nivel", "nombre", "whatsapp"]);
   });
 
   it("las herramientas MCP responden igual; con permiso de casos basta (sin jornada capturada)", async () => {

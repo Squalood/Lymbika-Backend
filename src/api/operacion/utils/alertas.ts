@@ -4,7 +4,10 @@
  * - decisión clínica → dirección médica;
  * - precio, contrato o gasto extraordinario → dirección;
  * - urgencia clínica → alerta inmediata a dirección médica, sin esperar
- *   aprobación ni horario.
+ *   aprobación ni horario;
+ * - contacto de WhatsApp que el asistente no debe resolver solo (síntomas,
+ *   queja, precio no autorizado, duda) → responsable del procedimiento con
+ *   clave `triage-whatsapp` si está en su horario; si no, su respaldo.
  *
  * Las alertas solo llevan folio y la fuente; nunca síntomas ni texto del
  * paciente (regla 12). La valoración es de un humano.
@@ -12,10 +15,13 @@
 
 import { hoyLocal } from "../../case/utils/fechas";
 import { entregar } from "./entregar";
-import { cargarEquipo, type Miembro } from "./equipo";
+import { CAMPOS_MIEMBRO, cargarEquipo, dentroDeHorario, elegirDisponible, type Miembro } from "./equipo";
 import { contextoDeAsignacion, crearTareaServidor } from "./tareas";
 
-export type TipoEscalamiento = "operativo" | "clinico" | "direccion" | "urgencia";
+export type TipoEscalamiento = "operativo" | "clinico" | "direccion" | "urgencia" | "contacto";
+
+/** Procedimiento que dice quién atiende los contactos de WhatsApp escalados (admin › Procedimiento › clave). */
+export const CLAVE_TRIAGE = "triage-whatsapp";
 
 const porNivel = (equipo: Miembro[], nivel: string) => equipo.filter((m) => m.nivel === nivel);
 const porArea = (equipo: Miembro[], area: string) => equipo.filter((m) => m.areas.includes(area as any));
@@ -67,11 +73,67 @@ export async function alertarUrgencia(strapi: any, datos: { casoDocumentId?: str
   return { folio, notificados: destinos.length, entregas, tarea };
 }
 
+/**
+ * Contacto de WhatsApp que necesita a una persona. El destino sale del
+ * procedimiento `triage-whatsapp` (responsable si está en su horario; si no,
+ * respaldo). Sin procedimiento, quien tenga el área "agenda" y esté en horario.
+ * Quien no tiene jornada capturada cuenta como disponible: mejor avisarle que
+ * dejar el contacto sin nadie. Marca el caso como "escalado".
+ *
+ * El motivo es corto y sin texto clínico del paciente (regla 12): "pregunta por
+ * síntomas", "queja", "precio no autorizado"…
+ */
+export async function escalarContacto(
+  strapi: any,
+  datos: { casoDocumentId?: string | null; motivo: string; autorId: number | null; opKey: string; ahora?: Date },
+) {
+  const ahora = datos.ahora ?? new Date();
+  const hoy = hoyLocal(ahora);
+  const ctx = await contextoDeAsignacion(strapi, hoy);
+  const proc = await strapi.db.query("api::procedimiento.procedimiento").findOne({
+    where: { clave: CLAVE_TRIAGE, activo: { $ne: false } },
+    populate: { responsable: { select: CAMPOS_MIEMBRO }, respaldo: { select: CAMPOS_MIEMBRO } },
+  });
+  const delProcedimiento = [proc?.responsable, proc?.respaldo].filter(Boolean);
+  const destino = delProcedimiento.length
+    ? elegirDisponible(delProcedimiento, ahora)
+    : (() => {
+        const area = porArea(ctx.equipo, "agenda");
+        const m = area.find((x) => dentroDeHorario(x, ahora)) ?? area[0];
+        return m ? { id: m.id, nombre: m.nombre, whatsapp: m.whatsapp, disponible: dentroDeHorario(m, ahora) } : null;
+      })();
+
+  const folio = await folioDe(strapi, datos.casoDocumentId);
+  const motivo = datos.motivo.slice(0, 200);
+  const tarea = await crearTareaServidor(
+    strapi,
+    {
+      casoDocumentId: datos.casoDocumentId ?? null,
+      titulo: `WhatsApp: atender contacto${folio ? ` ${folio}` : ""}: ${motivo}`,
+      tipo: "agenda",
+      origen: "whatsapp",
+      prioridad: "alta",
+      vencimiento: hoy,
+      opKey: datos.opKey,
+      responsableFijoId: destino?.id ?? null,
+      autorId: datos.autorId,
+      minutos: 15,
+    },
+    ctx,
+  );
+  if (datos.casoDocumentId) {
+    await strapi.documents("api::case.case").update({ documentId: datos.casoDocumentId, data: { estadoContacto: "escalado" } as any });
+  }
+  if (!destino) strapi.log.error(`[operacion] contacto escalado${folio ? ` ${folio}` : ""}: no hay responsable de ${CLAVE_TRIAGE} ni nadie con área agenda`);
+  return { tarea, destino: destino ? { nombre: destino.nombre, whatsapp: destino.whatsapp, disponible: destino.disponible } : null, folio };
+}
+
 export async function escalar(
   strapi: any,
   datos: { tipo: TipoEscalamiento; tareaDocumentId?: string | null; casoDocumentId?: string | null; motivo: string; autorId: number | null; opKey: string },
 ) {
   if (datos.tipo === "urgencia") return { urgencia: await alertarUrgencia(strapi, { casoDocumentId: datos.casoDocumentId, fuente: "escalamiento", marca: datos.opKey }) };
+  if (datos.tipo === "contacto") return { contacto: await escalarContacto(strapi, datos) };
 
   const hoy = hoyLocal();
   const ctx = await contextoDeAsignacion(strapi, hoy);

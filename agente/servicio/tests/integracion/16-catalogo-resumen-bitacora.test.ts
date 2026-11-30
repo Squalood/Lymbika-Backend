@@ -1,6 +1,6 @@
 /**
  * Prueba 16 — El asistente con todas las fuentes: catálogo publicado
- * (procedimientos con paquetes y precios por doctor, doctores, hospitales,
+ * (servicios médicos con paquetes y precios por doctor, doctores, hospitales,
  * clínicas, productos), resumen del dashboard y bitácora del caso con lo
  * capturado de WhatsApp. Todo contra el Strapi local sembrado (sintético).
  */
@@ -21,10 +21,10 @@ const usar = async (quien: keyof Semilla["usuarios"], nombre: string, args: Reco
   salidaHerramienta(await herramientaMcp(ctxDe(s, quien), nombre).handler(args, {}));
 
 describe("prueba 16: catálogo, resumen y bitácora", () => {
-  it("encuentra el procedimiento sin acentos ni mayúsculas, con su paquete, precio en MXN, doctor, clínica y enlace", async () => {
-    const r = await usar("coord1", "consultar_catalogo", { buscar: "HÉRNIA", tipo: "procedimiento" });
+  it("encuentra el servicio médico sin acentos ni mayúsculas, con su paquete, precio en MXN, doctor, clínica y enlace", async () => {
+    const r = await usar("coord1", "consultar_catalogo", { buscar: "HÉRNIA", tipo: "servicio" });
     expect(r.status).toBe("found");
-    const hernia = r.data.procedimientos.find((p: any) => p.procedimiento === "Hernia (prueba)");
+    const hernia = r.data.servicios.find((p: any) => p.servicio === "Hernia (prueba)");
     expect(hernia).toBeTruthy();
     expect(hernia.especialidad).toBe("Cirugía general (prueba)");
     expect(hernia.hospitales.sort()).toEqual(["Hospital Sintético Norte", "Hospital Sintético Sur"]);
@@ -38,13 +38,13 @@ describe("prueba 16: catálogo, resumen y bitácora", () => {
     expect(r.data.fuente).toMatch(/MXN/);
   });
 
-  it("sin tipo busca en procedimientos, doctores, hospitales y clínicas; un doctor trae su consulta y sus procedimientos", async () => {
+  it("sin tipo busca en servicios, doctores, hospitales y clínicas; un doctor trae su consulta y sus servicios", async () => {
     const r = await usar("coord1", "consultar_catalogo", { buscar: "sintetico a" });
     const doctor = r.data.doctores?.find((d: any) => d.doctor === "Dr. Sintético A");
     expect(doctor).toBeTruthy();
     expect(Number(doctor.consultaMxn)).toBe(900);
     expect(doctor.especialidades).toContain("Cirugía general (prueba)");
-    expect(doctor.procedimientos.some((p: any) => p.procedimiento === "Hernia (prueba)" && Number(p.precioMxn) === 45900)).toBe(true);
+    expect(doctor.servicios.some((p: any) => p.servicio === "Hernia (prueba)" && Number(p.precioMxn) === 45900)).toBe(true);
     expect(doctor.enlace).toMatch(/\/doctor\/dr-sintetico-a$/);
 
     const clinica = (await usar("coord1", "consultar_catalogo", { buscar: "clinica centro", tipo: "clinica" })).data.clinicas[0];
@@ -64,8 +64,8 @@ describe("prueba 16: catálogo, resumen y bitácora", () => {
   it("el catálogo se lee como el sitio (sin sesión): no depende de los permisos del rol del equipo", async () => {
     const conJwt = await api(s.usuarios.coord1.jwt, "GET", "/service-rates");
     expect(conJwt.status).toBe(403); // el rol de coordinación no tiene permisos de catálogo
-    const r = await usar("coord1", "consultar_catalogo", { buscar: "rodilla", tipo: "procedimiento" });
-    expect(Number(r.data.procedimientos[0].paquetes[0].precioMxn)).toBe(120000);
+    const r = await usar("coord1", "consultar_catalogo", { buscar: "rodilla", tipo: "servicio" });
+    expect(Number(r.data.servicios[0].paquetes[0].precioMxn)).toBe(120000);
   });
 
   it("resumen del día y de la semana: los mismos datos que calcula Strapi para el dashboard", async () => {

@@ -35,7 +35,11 @@ describe("prueba 7: resumen diario (fecha = R)", () => {
       cotizacionesPorVencer: 1,
       urgentes: 2,
       prospectosQuirurgicos: 2,
+      esperandoRespuesta: 1,
+      contactosEscalados: 1,
     });
+    expect(folios(t.listas.esperandoRespuesta)).toEqual(["F01"]);
+    expect(folios(t.listas.contactosEscalados)).toEqual(["F05"]); // F11 declinó y está cerrado: no cuenta
     expect(folios(t.listas.vencidos)).toEqual(["F01"]);
     expect(folios(t.listas.paraHoy)).toEqual(["F02", "F13"]);
     expect(folios(t.listas.incompletos)).toEqual(["F03"]);
@@ -76,6 +80,8 @@ describe("prueba 7: resumen diario (fecha = R)", () => {
       cirugias7d: 1,
       urgentes: 1,
       prospectosQuirurgicos: 1,
+      esperandoRespuesta: 1,
+      contactosEscalados: 0,
     });
     expect(t.listas.cotizacionesPorVencer).toBeUndefined();
     expect(t.casosAbiertos).toBe(9); // F01 F02 F03 F06 F09 F13 + M01 M02 M03

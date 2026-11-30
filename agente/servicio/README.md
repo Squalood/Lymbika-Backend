@@ -23,7 +23,7 @@ El asistente trabaja como el doctor con todo a la mano: piensa antes de responde
 |---|---|---|---|
 | `buscar_casos` | Casos | Folio, teléfono o nombre; marca `ambiguo` si hay varios | No |
 | `leer_caso` | Casos | Folio o documentId; solo campos permitidos | No |
-| `leer_expediente` | Casos + bitácora | Lo que el usuario ve en Operación y las últimas 30 entradas de la bitácora (notas, cambios de etapa, lo capturado de WhatsApp) | No |
+| `leer_expediente` | Casos + bitácora | Lo que el usuario ve en Operación y las últimas 30 entradas de la bitácora (notas, cambios de etapa, lo capturado de WhatsApp). Casos reales solo con `AGENTE_EXPEDIENTE_COMPLETO=1` | No |
 | `guia_operativa` | Procedimientos | Qué hacer, dónde está, quién lo hace y cómo escalar | No |
 | `directorio_equipo` | Perfiles del equipo | Quién hace qué, horario y disponibilidad | No |
 | `buscar_en_drive` · `leer_hoja` | Google Drive | Excel y Sheets compartidos con el asistente (listas de precios) | No |
@@ -33,12 +33,17 @@ El asistente trabaja como el doctor con todo a la mano: piensa antes de responde
 | `proponer_alta_caso` | Casos | Alta de un paciente nuevo: busca duplicados por teléfono y nombre (si hay, los muestra y pregunta); si no, propuesta `crear_caso` firmada. Nombre y teléfono solo en la propuesta; al modelo, nombre de pila y últimos 4 dígitos | No |
 | `aplicar_propuesta` | Casos / estudios | Solo si el usuario la aprobó en la interfaz | Sí |
 | `listar_prospectos` | Casos | Indicación quirúrgica sí/no sé o intención costo/agenda | No |
-| `consultar_tarifas` | Paquetes publicados (service-rate) | Precio de lista por procedimiento o especialidad (doctor y clínica opcionales): precio, incluye, no incluye y fuente. No autoriza precios, descuentos ni pagos (→ `escalar direccion`) | No |
-| `consultar_catalogo` | Catálogo de lymbika.com | Procedimientos con paquetes y precio (MXN) por doctor y clínica, doctores, hospitales, clínicas y productos; sin importar acentos; con enlace | No |
+| `consultar_tarifas` | Paquetes publicados (service-rate) | Precio de lista por servicio médico o especialidad (doctor y clínica opcionales): precio, incluye, no incluye y fuente. No autoriza precios, descuentos ni pagos (→ `escalar direccion`) | No |
+| `consultar_catalogo` | Catálogo de lymbika.com | Servicios médicos (tipo `servicio`) con paquetes y precio (MXN) por doctor y clínica, doctores, hospitales, clínicas y productos; sin importar acentos; con enlace | No |
 | `resumen_operacion` | Resúmenes del dashboard | Diario y semanal, calculados por Strapi (`GET /resumenes/*`) | No |
 | `reporte_origen` | Casos | Conteos de `GET /reportes/origen` | No |
 | `mis_pendientes` · `contar_cirugias` · `listar_estudios` | Tareas / casos / estudios | El día del usuario, cirugías por especialista y hospital, estudios pendientes | No |
 | `escalar` | Operación | Operativo, clínico, dirección o urgencia (`/operacion/escalar` y `/operacion/alertas`) | Sí |
+| `buscar_horarios` | Agendas de médicos + Google Calendar | Hasta 3 horarios **verificados** contra libre/ocupado (Google); enlace de Doctoralia; o "acordar por WhatsApp" | No |
+| `proponer_respuesta_whatsapp` · `pedir_agenda_medico` | Triage de WhatsApp | Texto para el contacto (solo horarios verificados o los que dio la persona) o para el médico; la interfaz lo copia o lo abre en WhatsApp. **No envía** | No |
+| `proponer_cita` | Casos + Google Calendar | Propuesta de cita; al aprobarla se crea el evento (Google) y el caso queda "agendado" | No |
+| `marcar_contacto` | Casos | Esperando respuesta o declinó | Sí |
+| `escalar_contacto` | Operación | Pasa el contacto a la persona del procedimiento `triage-whatsapp` (o su respaldo fuera de horario) | Sí |
 
 ## Cómo correrlo en local, paso a paso
 
@@ -86,6 +91,7 @@ Requisitos: Node 22 y npm ≥ 11.6 para este proyecto (`npx npm@11 …` si el np
 | `AGENTE_ESFUERZO` | No | Cuánto razona antes de responder: `low`, `medium`, `high` (por defecto), `xhigh` o `max`. Más esfuerzo = respuestas más pensadas, más lentas y más caras. |
 | `AGENTE_MAX_TURNOS`, `AGENTE_MAX_COSTO_USD`, `AGENTE_DIR_DATOS` | No | Topes por mensaje (por defecto 20 pasos y 1 USD) y carpeta de transcripciones. Vacías = valor por defecto. |
 | `AGENTE_SITIO_URL` | No | Base de los enlaces del catálogo. Por defecto `https://lymbika.com`. |
+| `AGENTE_EXPEDIENTE_COMPLETO` | No | `1` permite `leer_expediente` con casos reales. Apagada por defecto: condición de privacidad pendiente (solo casos `isTest`). Quien aprueba privacidad la prende. |
 | `AGENTE_VERIFICAR_MODELO` | No | `0` apaga la llamada mínima al arrancar que comprueba clave, saldo y modelo. |
 
 ## Despliegue en Render
@@ -147,6 +153,27 @@ Antes, un error de la API llegaba como "El asistente no pudo terminar (success)"
 - **Privacidad:** al modelo solo llegan folio, etapa, próxima acción, responsable, fechas, canal, origen y nombre de pila (`servicios/privacidad.ts`, lista blanca). Teléfono solo como últimos 4 dígitos para desambiguar. El bloqueo actual se muestra al modelo solo como "hay un bloqueo".
 - **Propuestas:** firmadas con HMAC (usuario, caso, `updatedAt`, cambios exactos, 24 h). El modelo solo maneja el id corto; el token va a la interfaz. Al aplicar se revalida todo y se verifica releyendo el caso.
 - **Aislamiento del SDK:** `tools: []`, `disallowedTools`, `allowedTools` + `permissionMode: "dontAsk"`, `canUseTool`, `settingSources: []`, `strictMcpConfig`, `skills: []`, `env` sin secretos del servicio y `cwd` vacío.
+
+## Triage de WhatsApp (pestaña WhatsApp del asistente)
+
+Ninguna línea se conecta a un bot: quien atiende pega el mensaje que llegó (con el teléfono) y el asistente prepara; esa persona envía desde su WhatsApp. No hay recordatorios automáticos al contacto.
+
+1. **Revisión sin modelo** (`servicios/triage.ts`): síntomas o urgencia, queja, precio/descuento/convenio y temas clínicos → se escala solo, con un resumen sin texto clínico (nombre de pila, últimos 4 dígitos, folio, motivo). El modelo no lo ve.
+2. **Consulta**: el asistente identifica la especialidad y busca horarios en la **Agenda de médico** (Strapi):
+   - **Google** (médicos generales): libre/ocupado del calendario + horario de consulta; 2 h de anticipación; días distintos. Solo esos horarios se pueden ofrecer.
+   - **Doctoralia** (especialistas): da el enlace; la persona pega los horarios libres que ve.
+   - **WhatsApp** (otros): prepara el mensaje para preguntarle al médico.
+3. **Respuesta**: tarjeta con el texto y botones *Abrir en WhatsApp* / *Copiar*. Al usarlos, el caso queda **esperando respuesta**.
+4. **Cita**: cuando el contacto elige, `proponer_cita` → botón **Aprobar** → evento en el calendario (Google; id derivado de la propuesta, no duplica) y caso **agendado** con `citaConsulta`.
+5. **Escalado**: tarea en el dashboard para el responsable del procedimiento con clave `triage-whatsapp` si está en su horario; si no, su respaldo. Botón para avisarle por WhatsApp (su número en el perfil: `Usuario › whatsapp`).
+6. **Registro**: `case.estadoContacto` (agendado, esperando respuesta, declinó, escalado); cada cambio queda en la bitácora. El resumen del día trae las listas *WhatsApp: esperando respuesta* y *escalados*; la bandeja de Operación tiene las dos vistas.
+
+**Configurar (admin de Strapi, una vez):**
+- **Agenda de médico** por cada médico: `tipo` google / doctoralia / whatsapp; `calendarioId` (Google: el correo o id del calendario), `enlaceDoctoralia` o `whatsapp`; `duracionMin`; `horario` en hora de Juárez, por ejemplo `{"lun": [["09:00","14:00"]], "mar": [["09:00","14:00"],["16:00","19:00"]]}` (días `dom lun mar mie jue vie sab`).
+- **Procedimiento** con `clave` = `triage-whatsapp`: responsable (quien retoma; su bloque en el perfil, p. ej. 15:00–17:00) y respaldo.
+- **Usuario › whatsapp** (10 dígitos) de responsable y respaldo, para el botón de aviso.
+- **Google Calendar**: la misma cuenta de servicio de Drive (abajo). Activa **Google Calendar API** en el proyecto y que cada médico general comparta su calendario con el correo de la cuenta de servicio con permiso **"Hacer cambios en eventos"**.
+- `AGENTE_LINEA_WHATSAPP` (opcional, 10 dígitos; por defecto 6568612147): va en `source` de los casos que entran por esa línea.
 
 ## Conectar Google Drive (precios y Excel)
 

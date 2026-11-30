@@ -1,0 +1,59 @@
+{
+  "kind": "collectionType",
+  "collectionName": "agendas_medicos",
+  "info": {
+    "singularName": "agenda-medico",
+    "pluralName": "agendas-medicos",
+    "displayName": "Agenda de médico",
+    "description": "Dónde vive la agenda real de cada médico para que el asistente ofrezca solo horarios verificados: Google Calendar (médicos generales), Doctoralia (especialistas) o WhatsApp (se acuerda con el médico). Solo la ve el equipo."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "doctor": {
+      "type": "relation",
+      "relation": "oneToOne",
+      "target": "api::doctor.doctor"
+    },
+    "tipo": {
+      "type": "enumeration",
+      "enum": [
+        "google",
+        "doctoralia",
+        "whatsapp"
+      ],
+      "required": true
+    },
+    "calendarioId": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "enlaceDoctoralia": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "whatsapp": {
+      "type": "string",
+      "maxLength": 20
+    },
+    "duracionMin": {
+      "type": "integer",
+      "default": 30,
+      "min": 10,
+      "max": 240
+    },
+    "horario": {
+      "type": "json"
+    },
+    "activo": {
+      "type": "boolean",
+      "default": true
+    },
+    "notas": {
+      "type": "text",
+      "maxLength": 1000
+    }
+  }
+}

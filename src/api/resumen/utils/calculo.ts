@@ -41,6 +41,8 @@ export type CasoResumen = {
   source?: string | null;
   landingPath?: string | null;
   utm?: Record<string, string> | null;
+  /** Triage de WhatsApp: agendado | esperando_respuesta | declino | escalado. */
+  estadoContacto?: string | null;
   closeReason?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -83,6 +85,8 @@ export const LISTAS_DIARIO = [
   "cotizacionesPorVencer",
   "urgentes",
   "prospectosQuirurgicos",
+  "esperandoRespuesta",
+  "contactosEscalados",
 ] as const;
 export type ListaDiario = (typeof LISTAS_DIARIO)[number];
 
@@ -154,6 +158,10 @@ export function listasDelCaso(c: CasoResumen, o: OpcionesDiario): ListaDiario[] 
     if (["yes", "unsure"].includes(c.surgeryIndicated ?? "") || ["cost", "schedule"].includes(c.intent ?? "")) {
       listas.push("prospectosQuirurgicos");
     }
+    // Contactos de WhatsApp: lo que espera respuesta lo retoma la persona de
+    // seguimiento en su bloque; lo escalado necesita a una persona hoy.
+    if (c.estadoContacto === "esperando_respuesta") listas.push("esperandoRespuesta");
+    if (c.estadoContacto === "escalado") listas.push("contactosEscalados");
     if (
       o.incluirCotizaciones !== false &&
       c.estado === "in_decision" &&

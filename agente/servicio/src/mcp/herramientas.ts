@@ -39,6 +39,21 @@ import {
   proponerEstudio,
 } from "../servicios/operacion.ts";
 
+import {
+  buscarHorarios,
+  escalarContacto,
+  esquemaEscalarContacto,
+  esquemaMarcarContacto,
+  esquemaPedirAgenda,
+  formaBuscarHorarios,
+  formaCita,
+  formaRespuesta,
+  marcarContacto,
+  pedirAgendaMedico,
+  proponerCita,
+  proponerRespuestaWhatsapp,
+} from "../servicios/triage.ts";
+
 export const NOMBRE_SERVIDOR = "lymbika";
 
 export const HERRAMIENTAS = [
@@ -66,6 +81,12 @@ export const HERRAMIENTAS = [
   "proponer_estudio",
   "actualizar_tarea",
   "escalar",
+  "buscar_horarios",
+  "proponer_respuesta_whatsapp",
+  "pedir_agenda_medico",
+  "proponer_cita",
+  "marcar_contacto",
+  "escalar_contacto",
 ] as const;
 
 /** Nombres completos tal como los ve el SDK: mcp__<servidor>__<herramienta>. */
@@ -201,14 +222,14 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "consultar_catalogo",
-      "Catálogo publicado en lymbika.com: procedimientos con sus paquetes (precio en MXN por doctor y clínica, qué incluye y qué no), doctores (especialidad, consulta, horario, sus procedimientos), hospitales, clínicas (dirección, horario, teléfono) y productos de la farmacia (con tipo producto: precio y precio de miembro). buscar sin importar acentos; tipo opcional (sin tipo busca procedimientos, doctores, hospitales y clínicas). Devuelve el enlace a la página.",
+      "Catálogo publicado en lymbika.com: servicios médicos (cirugías y consultas) con sus paquetes (precio en MXN por doctor y clínica, qué incluye y qué no), doctores (especialidad, consulta, horario, sus servicios), hospitales, clínicas (dirección, horario, teléfono) y productos de la farmacia (con tipo producto: precio y precio de miembro). buscar sin importar acentos; tipo opcional (sin tipo busca servicios, doctores, hospitales y clínicas). Devuelve el enlace a la página. No confundir con la guía operativa (guia_operativa).",
       esquemaCatalogo.shape,
       (args) => ejecutar(() => consultarCatalogo(ctx, args), "found"),
       { annotations: { readOnlyHint: true } },
     ),
     tool(
       "consultar_tarifas",
-      "Precios de lista de un procedimiento o especialidad: los paquetes publicados en lymbika.com (precio en MXN, qué incluye y qué no, doctor, clínica y enlace de la fuente). doctor y clinica opcionales para acotar. Solo lectura: es precio de lista, no autoriza precios, descuentos ni pagos (para eso, escalar tipo direccion). Para «¿cuánto cuesta…?» usa esta.",
+      "Precios de lista de un servicio médico o especialidad: los paquetes publicados en lymbika.com (precio en MXN, qué incluye y qué no, doctor, clínica y enlace de la fuente). doctor y clinica opcionales para acotar. Solo lectura: es precio de lista, no autoriza precios, descuentos ni pagos (para eso, escalar tipo direccion). Para «¿cuánto cuesta…?» usa esta.",
       esquemaTarifas.shape,
       (args) => ejecutar(() => consultarTarifas(ctx, args), "found"),
       { annotations: { readOnlyHint: true } },
@@ -268,6 +289,44 @@ export function crearHerramientas(ctx: Contexto) {
       "Escala: operativo (bloqueo → responsable y control), clinico (decisión clínica → dirección médica), direccion (precio, contrato o gasto extraordinario → dirección), urgencia (urgencia clínica → alerta inmediata). Solo folio y motivo breve, sin datos clínicos.",
       esquemaEscalar.shape,
       (args) => ejecutar(() => escalar(ctx, args), "executed"),
+    ),
+    // ── Triage de WhatsApp: una persona envía; el asistente prepara ──
+    tool(
+      "buscar_horarios",
+      "Horarios de consulta por especialidad o médico. Google Calendar: devuelve hasta 3 horarios VERIFICADOS contra lo ocupado, cada uno con id (H-…). Doctoralia: devuelve el enlace para que la persona revise y te pegue los horarios. WhatsApp: el médico acuerda su agenda por mensaje (usa pedir_agenda_medico). Nunca ofrezcas un horario que no salga de aquí o de la persona.",
+      formaBuscarHorarios.shape,
+      (args) => ejecutar(() => buscarHorarios(ctx, args), "found"),
+      { annotations: { readOnlyHint: true } },
+    ),
+    tool(
+      "proponer_respuesta_whatsapp",
+      "Arma el mensaje para el contacto con 2–3 horarios: horarios = ids de buscar_horarios (Google), o horariosManuales = los que la persona leyó en Doctoralia o le dio el médico (con origen). El texto lo arma el servidor; la interfaz lo muestra con botones para copiarlo o abrirlo en WhatsApp. No envía nada.",
+      formaRespuesta.shape,
+      (args) => ejecutar(() => proponerRespuestaWhatsapp(ctx, args), "proposed"),
+    ),
+    tool(
+      "pedir_agenda_medico",
+      "Prepara el mensaje para preguntarle su disponibilidad a un médico que acuerda su agenda por WhatsApp. La interfaz muestra el botón para enviarlo. No envía nada.",
+      esquemaPedirAgenda.shape,
+      (args) => ejecutar(() => pedirAgendaMedico(ctx, args), "proposed"),
+    ),
+    tool(
+      "proponer_cita",
+      "Cuando el contacto confirmó un horario: propone agendar la consulta (con horario = id de buscar_horarios, o doctor + inicio ISO si se acordó en Doctoralia o por WhatsApp). NO escribe: se agenda cuando el usuario la aprueba con el botón; con Google se crea en el calendario del médico y el contacto queda 'agendado'.",
+      formaCita.shape,
+      (args) => ejecutar(() => proponerCita(ctx, args), "proposed"),
+    ),
+    tool(
+      "marcar_contacto",
+      "Cambia el estado del contacto de un caso: esperando_respuesta (se le ofrecieron horarios y no ha contestado) o declino (ya no quiere). Agendado lo pone la cita aprobada y escalado, escalar_contacto.",
+      esquemaMarcarContacto.shape,
+      (args) => ejecutar(() => marcarContacto(ctx, args), "executed"),
+    ),
+    tool(
+      "escalar_contacto",
+      "Pasa un contacto de WhatsApp a una persona (Valeshka, o su respaldo fuera de horario) cuando no tienes alta certeza de qué pide o pide algo fuera de consulta y horarios. motivo corto; resumen: quién es (nombre de pila y últimos 4 dígitos), qué pidió y qué alcanzaste a resolver, sin texto clínico. Crea la tarea en el dashboard y la interfaz muestra el botón para avisarle por WhatsApp.",
+      esquemaEscalarContacto.shape,
+      (args) => ejecutar(() => escalarContacto(ctx, args), "executed"),
     ),
   ];
 }

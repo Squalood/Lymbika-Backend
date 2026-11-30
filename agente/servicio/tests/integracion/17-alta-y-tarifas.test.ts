@@ -4,7 +4,7 @@
  * - proponer_alta_caso no crea nada: busca duplicados por teléfono y nombre,
  *   emite una propuesta crear_caso firmada y al modelo solo le devuelve nombre
  *   de pila y últimos 4 dígitos. Se aplica con el botón (aplicarPropuestaFirmada),
- *   una sola vez, y queda ligada al procedimiento del catálogo.
+ *   una sola vez, y queda ligada al servicio médico del catálogo.
  * - consultar_tarifas devuelve los paquetes públicos (precio, incluye/no
  *   incluye, doctor, clínica, fuente) y el aviso de precio de lista.
  * - Guía y directorio: basta el permiso de leer casos; un cliente recibe 403.
@@ -55,7 +55,7 @@ describe("prueba 17: alta de pacientes desde el chat", () => {
     const cambios = Object.fromEntries(p.cambios.map((c) => [c.campo, c.propuesto]));
     expect(cambios).toMatchObject({ Nombre: NOMBRE, Teléfono: TELEFONO, Canal: "WhatsApp", Servicio: "Hernia (prueba)" });
 
-    // Botón Aprobar: crea el caso una vez, ligado al procedimiento.
+    // Botón Aprobar: crea el caso una vez, ligado al servicio médico.
     const a: any = await aplicarPropuestaFirmada(ctx, p.token);
     expect(a.duplicado).toBe(false);
     folio = a.folio as string;
@@ -90,7 +90,7 @@ describe("prueba 17: alta de pacientes desde el chat", () => {
     expect(ctx.emitidas[0].cambios.some((c) => c.campo === "Aviso")).toBe(true);
   });
 
-  it("valida el teléfono y deja el servicio como texto si no coincide con un solo procedimiento", async () => {
+  it("valida el teléfono y deja el servicio como texto si no coincide con un solo servicio médico", async () => {
     const ctx = ctxDe(s, "coord1");
     expect((await usar(ctx, "proponer_alta_caso", { nombre: "Ana Corta", telefono: "12345", canal: "web", servicio: "hernia" })).r.status).toBe("failed");
     const { r } = await usar(ctx, "proponer_alta_caso", { nombre: `Ana Nueva${sufijo}`, telefono: `614${sufijo}1`.padEnd(10, "0"), canal: "web", servicio: "ortodoncia" });
