@@ -88,6 +88,18 @@ describe("prueba 20: funciones y horarios del equipo y registros diarios", () =>
     expect(conf.rutinasIndividuales?.documento ?? null).not.toBe("LOS-900");
   });
 
+  it("vista previa de un documento sin código LOS: el nombre del archivo hace de nombre del documento", async () => {
+    const sinCodigo = zip({
+      "[Content_Types].xml": "<Types/>",
+      "word/document.xml": documentoSintetico([
+        { nombre: `Sin${marca}`, puesto: "Prueba", horario: "08:00–09:00", bloques: [["08:00–09:00", "Algo"]], registrar: "Compromisos." },
+      ]).replace(/LOS-900/g, "Documento interno"),
+    }).toString("base64");
+    const r = await api(dir, "POST", "/operacion/configuracion/rutinas/vista-previa", { data: { nombre: "Perfiles del equipo.docx", contenido: sinCodigo } });
+    expect(r.status).toBe(200);
+    expect(r.json.data.documento).toBe("Perfiles del equipo");
+  });
+
   it("guardar: asigna cuentas, aplica el perfil pedido (validado) y deja bitácora; el correo de rutinas sigue igual", async () => {
     const personas = vista.personas.map((p: any) => ({ ...p, persona: p.sugerido, aplicarPerfil: false }));
     personas[1] = { ...personas[1], aplicarPerfil: true, perfil: { ...personas[1].perfil, nivel: "operativo", veConfidencial: false } };
