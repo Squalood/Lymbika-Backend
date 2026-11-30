@@ -1,6 +1,6 @@
 # Estado de desarrollo
 
-Fase actual: **operación autónoma (encargo LOS, puntos 1–18) y rediseño del asistente — implementados en `agente/fase-0` (backend y frontend), pendientes de revisión de Adrián y aprobación del Dr. Parra.** La fase 1 sigue también pendiente de revisión. No se hizo push a `main`, merge ni despliegue. No se tocó Neon ni ninguna base real.
+Fase actual: **paso a producción del asistente (Render, acceso fácil, sugerencias) — PR de `agente/fase-0` a `main` abiertos, sin merge.** Según el Dr. Parra, Adrián aprobó la rama; los cambios de despliegue de la última entrada están en su lista de revisión. No se hizo push a `main`, merge ni despliegue. No se tocó Neon ni ninguna base real.
 
 - Repositorios / rama: `Squalood/Lymbika-Backend` y `Squalood/Lymbika-Frontend` · `agente/fase-0`.
 - Entorno de pruebas: Strapi 5.36.1 local con SQLite (`.tmp/agente-local.db`) y datos sintéticos `isTest = true`, creados por `agente/servicio/scripts/sembrar.mjs`. Node 22.23.5.
@@ -8,6 +8,35 @@ Fase actual: **operación autónoma (encargo LOS, puntos 1–18) y rediseño del
 - Próxima acción: revisión de Adrián (lista abajo) y aprobación de la fase 1 por el Dr. Parra. No se continúa sin ella.
 
 ## Registro de entregas
+
+### Paso a producción: Render, acceso fácil y sugerencias — 29 de noviembre de 2026
+
+Pedido por el Dr. Parra, que indica que Adrián ya aprobó la rama. Los cambios de esta entrada son nuevos (despliegue y una colección), así que se suben como PR a `main` **sin merge**: el merge publica en Render y Amplify y requiere autorización expresa.
+
+**Backend:**
+- Servicio del agente: `AGENTE_HOST` (por defecto `127.0.0.1`; `0.0.0.0` en Render) y `PORT` del entorno. `agente/servicio/render.yaml` + sección "Despliegue en Render" del README (root `agente/servicio`, build `npx -y npm@11.6.2 ci`, start `npm start`, Node 22, health check `/salud`).
+- Colección `sugerencia` (sin draft; aditiva): `texto` (≤2000), `pagina`, `tipo` idea|error|otro, `estado` nueva|revisada|hecha, `autor` → user. `POST /sugerencias` (scope `case.find`; autor del JWT, demás campos descartados) y `GET /sugerencias` (solo `nivelEquipo` técnico o dirección, o `veConfidencial`). Correo corto a `CASE_NOTIFY_EMAILS` si hay SMTP; nunca lanza. Prueba 12.
+
+**Frontend:** `/asistente` → `/dashboard/asistente` (redirect temporal); tarjeta grande "Asistente" arriba en `/dashboard` para quien tiene acceso a Operación; enlace "Asistente" en el encabezado de Operación; `app/manifest.ts` (start_url `/asistente`, standalone); botón "Sugerir mejora" en el asistente (Server Action `enviarSugerencia` vía `mutateData`).
+
+**Comandos y resultados (todo local, SQLite y semilla sintética; nada contra Neon ni producción):**
+
+| Comando | Resultado |
+|---|---|
+| `bash agente/servicio/scripts/probar.sh` | Pasada A **8/8**; pasada B 15 archivos, **94 pasan, 1 omitida** (prueba 6 con modelo real; con `AGENTE_PRUEBAS_IA=1` pasó antes en esta misma sesión) |
+| `npx tsc --noEmit` (raíz y `agente/servicio`) | Sin errores |
+| `npm run build` (con el entorno SQLite de `strapi-local.sh build`) | OK |
+| Frontend `npm run lint`, `npx tsc --noEmit`, `npx next build` (Strapi local) | Sin errores; build OK con `/manifest.webmanifest` |
+
+**Prueba en navegador** (Chrome sin interfaz vía playwright-core, `next start`, 390 px, usuario sintético "seguimiento"): `/asistente` lleva a `/dashboard/asistente`; sin sesión, a `/signin`; "Sugerir mejora" → "Algo falla" → Enviar muestra el toast y la sugerencia queda en Strapi con autor, `tipo: error`, `estado: nueva`, `pagina: /dashboard/asistente`; la tarjeta de `/dashboard` y el enlace de Operación llevan al asistente. Sin errores de página ni scroll horizontal.
+
+**Para la revisión de Adrián:**
+1. **Servicio público en Render.** Resuelve el hallazgo 4 de la entrada anterior con una URL pública: sin CORS, cada petición exige el JWT del usuario (validado con `/users/me` en Strapi) y hay límite de peticiones. No hay autenticación entre servicios; si se quiere, un secreto compartido Amplify ↔ servicio es un cambio pequeño.
+2. `GET /sugerencias` reutiliza el scope `case.find` y filtra por perfil en el controller. El correo lleva el texto recortado a 500 caracteres (el cuadro pide no incluir datos de pacientes).
+
+**Variables nuevas:** Render (servicio nuevo): `STRAPI_URL`, `AGENTE_SECRETO_PROPUESTAS`, `ANTHROPIC_API_KEY`, `AGENTE_HOST=0.0.0.0`, `NODE_VERSION=22`, `AGENTE_MODELO` (opcional). Amplify: `AGENTE_URL`.
+
+**Rollback:** revertir los commits. `sugerencia` es aditiva (su tabla queda sin uso). El servicio del agente es independiente: apagarlo no afecta el dashboard.
 
 ### Verificación independiente de la rama integrada y arreglo en teléfono — 29 de noviembre de 2026
 
