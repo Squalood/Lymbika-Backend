@@ -2456,6 +2456,53 @@ export interface ApiStripeEventStripeEvent extends Struct.CollectionTypeSchema {
   };
 }
 
+export interface ApiSugerenciaSugerencia extends Struct.CollectionTypeSchema {
+  collectionName: 'sugerencias';
+  info: {
+    description: 'Mejora o falla que alguien del equipo reporta desde el asistente (bot\u00F3n "Sugerir mejora"). El autor es siempre el usuario del JWT.';
+    displayName: 'Sugerencia';
+    pluralName: 'sugerencias';
+    singularName: 'sugerencia';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    autor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    estado: Schema.Attribute.Enumeration<['nueva', 'revisada', 'hecha']> &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'nueva'>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::sugerencia.sugerencia'
+    > &
+      Schema.Attribute.Private;
+    pagina: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 200;
+      }>;
+    publishedAt: Schema.Attribute.DateTime;
+    texto: Schema.Attribute.Text &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 2000;
+      }>;
+    tipo: Schema.Attribute.Enumeration<['idea', 'error', 'otro']> &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'idea'>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
   collectionName: 'tareas';
   info: {
@@ -3227,6 +3274,7 @@ declare module '@strapi/strapi' {
       'api::stock-operation.stock-operation': ApiStockOperationStockOperation;
       'api::stock-transfer.stock-transfer': ApiStockTransferStockTransfer;
       'api::stripe-event.stripe-event': ApiStripeEventStripeEvent;
+      'api::sugerencia.sugerencia': ApiSugerenciaSugerencia;
       'api::tarea.tarea': ApiTareaTarea;
       'api::venta-pos.venta-pos': ApiVentaPosVentaPos;
       'plugin::content-releases.release': PluginContentReleasesRelease;

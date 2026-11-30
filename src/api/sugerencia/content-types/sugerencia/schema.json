@@ -1,0 +1,50 @@
+{
+  "kind": "collectionType",
+  "collectionName": "sugerencias",
+  "info": {
+    "singularName": "sugerencia",
+    "pluralName": "sugerencias",
+    "displayName": "Sugerencia",
+    "description": "Mejora o falla que alguien del equipo reporta desde el asistente (botón \"Sugerir mejora\"). El autor es siempre el usuario del JWT."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "texto": {
+      "type": "text",
+      "required": true,
+      "maxLength": 2000
+    },
+    "pagina": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "tipo": {
+      "type": "enumeration",
+      "enum": [
+        "idea",
+        "error",
+        "otro"
+      ],
+      "default": "idea",
+      "required": true
+    },
+    "estado": {
+      "type": "enumeration",
+      "enum": [
+        "nueva",
+        "revisada",
+        "hecha"
+      ],
+      "default": "nueva",
+      "required": true
+    },
+    "autor": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    }
+  }
+}
