@@ -6,9 +6,12 @@
  * qué puede leer cada rol. Es una excepción explícita a la lista blanca de
  * `privacidad.ts`, que sigue aplicando a búsquedas, listas y resúmenes.
  *
- * SOLO CON DATOS SINTÉTICOS hasta la aprobación de privacidad (aviso de
- * privacidad y consentimiento que cubran IA y proveedor externo), los términos
- * de datos con Anthropic y la revisión de Adrián (agente/docs/PROGRESS.md).
+ * Condición pendiente: solo datos sintéticos hasta aprobar privacidad (aviso y
+ * consentimiento que cubran IA y proveedor externo, y los términos de datos con
+ * Anthropic). Se hace cumplir aquí: con AGENTE_EXPEDIENTE_COMPLETO apagada (por
+ * defecto) solo se entrega el expediente de casos de prueba (`isTest`); un caso
+ * real responde FORBIDDEN antes de que nada llegue al modelo. Quien aprueba
+ * privacidad la prende en el servicio (AGENTE_EXPEDIENTE_COMPLETO=1).
  *
  * Nunca salen el token de acceso del paciente ni su enlace: abren el portal
  * del caso sin contraseña. Cada lectura deja un registro de auditoría (quién,
@@ -16,7 +19,11 @@
  */
 
 import type { Contexto } from "../contexto.ts";
+import { ErrorDeNegocio } from "../errores.ts";
 import { obtenerCaso } from "./casos.ts";
+
+/** ¿Se puede leer el expediente completo de casos reales? Apagado salvo AGENTE_EXPEDIENTE_COMPLETO=1. */
+export const expedienteRealHabilitado = () => ["1", "true", "si", "sí"].includes((process.env.AGENTE_EXPEDIENTE_COMPLETO ?? "").trim().toLowerCase());
 
 const POPULATE: Record<string, string> = {
   "populate[medical_service][fields][0]": "name",
@@ -127,11 +134,16 @@ export async function leerExpediente(ctx: Contexto, entrada: { caso: string }): 
   // Primero se resuelve el caso con la consulta de siempre (folio o documentId,
   // mismo filtro del especialista); luego se pide completo por documentId.
   const base = await obtenerCaso(ctx, entrada.caso);
-  const [r, actividades] = await Promise.all([
-    ctx.strapi.get(`/cases/${base.documentId}`, POPULATE),
-    // Misma ruta y alcance que la bitácora del dashboard (el especialista solo ve sus casos).
-    ctx.strapi.get("/actividades", { caso: base.documentId, pageSize: MAX_BITACORA }),
-  ]);
+  const r = await ctx.strapi.get(`/cases/${base.documentId}`, POPULATE);
+  if (r?.data?.isTest !== true && !expedienteRealHabilitado()) {
+    console.info(JSON.stringify({ evento: "expediente_apagado", usuario: ctx.usuario.id, caso: base.documentId, en: ctx.ahora().toISOString() }));
+    throw new ErrorDeNegocio(
+      "FORBIDDEN",
+      "El expediente completo de casos reales está apagado hasta aprobar privacidad (AGENTE_EXPEDIENTE_COMPLETO). Lo básico del caso sí está disponible con leer_caso.",
+    );
+  }
+  // Misma ruta y alcance que la bitácora del dashboard (el especialista solo ve sus casos).
+  const actividades = await ctx.strapi.get("/actividades", { caso: base.documentId, pageSize: MAX_BITACORA });
   const expediente = armarExpediente(r.data);
   expediente.bitacora = (actividades?.data ?? []).map((a: any) => ({
     fecha: o(a.fecha),

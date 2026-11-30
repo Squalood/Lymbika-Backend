@@ -1,7 +1,8 @@
 /**
  * Excepción (decisión del Product Owner, 29-nov-2026): la herramienta
  * leer_expediente entrega el expediente completo que el usuario ya ve en
- * Operación (servicios/expediente.ts). Solo con datos sintéticos hasta la
+ * Operación (servicios/expediente.ts). Con datos reales solo si está prendida
+ * AGENTE_EXPEDIENTE_COMPLETO (apagada por defecto; lo hace cumplir expediente.ts), hasta la
  * aprobación de privacidad. Esta lista blanca sigue aplicando a búsquedas,
  * listas, prospectos y resúmenes.
  *

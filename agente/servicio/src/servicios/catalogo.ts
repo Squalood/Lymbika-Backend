@@ -1,12 +1,13 @@
 /**
- * Catálogo público de lymbika.com: procedimientos con sus paquetes y precios
- * (service-rate: precio por procedimiento + doctor + clínica), doctores,
+ * Catálogo público de lymbika.com: servicios médicos (medical-service: cirugías
+ * y consultas, la "página de procedimiento" del sitio) con sus paquetes y precios
+ * (service-rate: precio por servicio + doctor + clínica), doctores,
  * hospitales, clínicas y productos de la farmacia. Es lo mismo que cualquiera
  * ve en el sitio: se lee sin sesión (`ClienteStrapi.publico`), solo lectura.
  *
  * Búsqueda sin acentos ni mayúsculas: Strapi compara con ILIKE en Postgres
  * ("colecistectomia" no encuentra "Colecistectomía"). Por eso los nombres de
- * procedimientos, doctores, hospitales y clínicas (cientos, no miles) se bajan
+ * servicios médicos, doctores, hospitales y clínicas (cientos, no miles) se bajan
  * una vez cada 10 minutos y se filtran aquí; el detalle se pide solo de los que
  * coinciden. Los productos (~3.000) se buscan en Strapi con el término tal cual
  * y, si no hay resultados, sin acentos.
@@ -16,7 +17,9 @@ import { z } from "zod";
 import type { Contexto } from "../contexto.ts";
 import { sinAcentos } from "./texto.ts";
 
-export const TIPOS_CATALOGO = ["procedimiento", "doctor", "hospital", "clinica", "producto"] as const;
+// "servicio" y no "procedimiento": en el asistente, `procedimiento` es la guía
+// operativa interna (guia_operativa); aquí es el servicio médico público.
+export const TIPOS_CATALOGO = ["servicio", "doctor", "hospital", "clinica", "producto"] as const;
 type TipoCatalogo = (typeof TIPOS_CATALOGO)[number];
 
 export const esquemaCatalogo = z
@@ -36,7 +39,7 @@ type Entrada = { documentId: string; texto: string };
 // ── Índices de nombres (sin datos personales: catálogo público) ───────────
 
 const INDICES: Record<Exclude<TipoCatalogo, "producto">, { ruta: string; consulta: Record<string, string>; texto: (x: any) => string }> = {
-  procedimiento: {
+  servicio: {
     ruta: "/medical-services",
     consulta: { "fields[0]": "name", "populate[specialty][fields][0]": "serviceName" },
     texto: (x) => `${x.name ?? ""} ${x.specialty?.serviceName ?? ""}`,
@@ -94,7 +97,7 @@ const textos = (lista: unknown) => (Array.isArray(lista) ? lista.map((x: any) =>
 
 // ── Detalle por tipo ───────────────────────────────────────────────────────
 
-async function procedimientos(ctx: Contexto, ids: string[]) {
+async function serviciosMedicos(ctx: Contexto, ids: string[]) {
   const r = await ctx.strapi.publico("/medical-services", {
     ...porIds(ids),
     "fields[0]": "name",
@@ -119,7 +122,7 @@ async function procedimientos(ctx: Contexto, ids: string[]) {
     "populate[service_rates][populate][noIncluye]": "true",
   });
   return (r?.data ?? []).map((m: any) => ({
-    procedimiento: m.name,
+    servicio: m.name,
     especialidad: m.specialty?.serviceName ?? null,
     descripcion: recortar(m.description),
     hospitales: (m.hospitals ?? []).map((h: any) => h.hospitalName),
@@ -170,8 +173,8 @@ async function doctores(ctx: Contexto, ids: string[]) {
     horario: [d.dayAvailable, d.startAvailability && d.closedAvailability ? `${d.startAvailability.slice(0, 5)}–${d.closedAvailability.slice(0, 5)}` : null]
       .filter(Boolean)
       .join(" · ") || null,
-    procedimientos: (d.service_rates ?? []).map((t: any) => ({
-      procedimiento: t.medical_service?.name ?? null,
+    servicios: (d.service_rates ?? []).map((t: any) => ({
+      servicio: t.medical_service?.name ?? null,
       paquete: t.tituloTarjeta || t.package_label || null,
       precioMxn: t.price ?? null,
     })),
@@ -253,7 +256,7 @@ async function productos(ctx: Contexto, buscar: string) {
 
 export async function consultarCatalogo(ctx: Contexto, entrada: z.input<typeof esquemaCatalogo>) {
   const e = esquemaCatalogo.parse(entrada);
-  const tipos: TipoCatalogo[] = e.tipo ? [e.tipo] : ["procedimiento", "doctor", "hospital", "clinica"];
+  const tipos: TipoCatalogo[] = e.tipo ? [e.tipo] : ["servicio", "doctor", "hospital", "clinica"];
   const resultados: Record<string, unknown[]> = {};
   for (const tipo of tipos) {
     if (tipo === "producto") {
@@ -262,7 +265,7 @@ export async function consultarCatalogo(ctx: Contexto, entrada: z.input<typeof e
     }
     const ids = coincidencias(await indice(ctx, tipo), e.buscar);
     if (!ids.length) continue;
-    if (tipo === "procedimiento") resultados.procedimientos = await procedimientos(ctx, ids);
+    if (tipo === "servicio") resultados.servicios = await serviciosMedicos(ctx, ids);
     if (tipo === "doctor") resultados.doctores = await doctores(ctx, ids);
     if (tipo === "hospital") resultados.hospitales = await hospitales(ctx, ids);
     if (tipo === "clinica") resultados.clinicas = await clinicas(ctx, ids);
@@ -279,14 +282,14 @@ export async function consultarCatalogo(ctx: Contexto, entrada: z.input<typeof e
 }
 
 // ── Tarifas (solo lectura) ─────────────────────────────────────────────────
-// Los paquetes públicos (service-rate) de un procedimiento o especialidad, con
+// Los paquetes públicos (service-rate) de un servicio médico o especialidad, con
 // filtro opcional por doctor o clínica. Son los mismos que muestra el sitio. El
 // asistente los da como precio de lista: no autoriza precios, descuentos ni
 // pagos (eso va a dirección con `escalar`).
 
 export const esquemaTarifas = z
   .object({
-    servicio: z.string().trim().min(2).max(80).describe("Procedimiento o especialidad, p. ej. \"hernia\" o \"cirugía general\""),
+    servicio: z.string().trim().min(2).max(80).describe("Servicio médico o especialidad, p. ej. \"hernia\" o \"cirugía general\""),
     doctor: z.string().trim().min(2).max(80).optional(),
     clinica: z.string().trim().min(2).max(80).optional(),
   })
@@ -302,12 +305,12 @@ const contiene = (texto: unknown, buscar: string | undefined) =>
 
 export async function consultarTarifas(ctx: Contexto, entrada: z.input<typeof esquemaTarifas>) {
   const e = esquemaTarifas.parse(entrada);
-  const ids = coincidencias(await indice(ctx, "procedimiento"), e.servicio);
-  const detalle = ids.length ? await procedimientos(ctx, ids) : [];
+  const ids = coincidencias(await indice(ctx, "servicio"), e.servicio);
+  const detalle = ids.length ? await serviciosMedicos(ctx, ids) : [];
   const tarifas = detalle
     .flatMap((m: any) =>
       m.paquetes.map((t: any) => ({
-        procedimiento: m.procedimiento,
+        servicio: m.servicio,
         especialidad: m.especialidad,
         ...t,
         fuente: m.enlace ?? `${SITIO}/specialty`,
@@ -324,20 +327,20 @@ export async function consultarTarifas(ctx: Contexto, entrada: z.input<typeof es
       ? {}
       : {
           sugerencia: detalle.length
-            ? "El procedimiento existe pero no tiene paquetes con ese doctor o clínica: prueba sin filtro."
+            ? "El servicio existe pero no tiene paquetes con ese doctor o clínica: prueba sin filtro."
             : "Sin paquetes publicados para eso: prueba otro término, consultar_catalogo o la lista de precios en Drive.",
         }),
   };
 }
 
 /**
- * Procedimiento del catálogo para ligar un alta (`case.medical_service`). Solo
+ * Servicio médico del catálogo para ligar un alta (`case.medical_service`). Solo
  * si el texto coincide con exactamente uno (todas sus palabras): ante la duda
  * no se liga y el servicio queda como texto en las notas.
  */
-export async function resolverProcedimiento(ctx: Contexto, texto: string): Promise<{ documentId: string; nombre: string } | null> {
+export async function resolverServicioMedico(ctx: Contexto, texto: string): Promise<{ documentId: string; nombre: string } | null> {
   const palabras = palabrasDe(texto);
-  const completos = (await indice(ctx, "procedimiento")).filter((e) => palabras.every((p) => e.texto.includes(p)));
+  const completos = (await indice(ctx, "servicio")).filter((e) => palabras.every((p) => e.texto.includes(p)));
   if (completos.length !== 1) return null;
   const r = await ctx.strapi.publico("/medical-services", { "filters[documentId][$eq]": completos[0].documentId, "fields[0]": "name" });
   const m = r?.data?.[0];

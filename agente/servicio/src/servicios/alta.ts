@@ -17,7 +17,7 @@ import { z } from "zod";
 import type { Contexto } from "../contexto.ts";
 import { ErrorDeNegocio } from "../errores.ts";
 import { buscarCasos } from "./casos.ts";
-import { resolverProcedimiento } from "./catalogo.ts";
+import { resolverServicioMedico } from "./catalogo.ts";
 import { diaJuarez } from "./claves.ts";
 import { nombreDePila, terminacionTelefono } from "./privacidad.ts";
 import { emitirAccion } from "./propuestas.ts";
@@ -84,9 +84,9 @@ export async function proponerAltaCaso(ctx: Contexto, entrada: z.input<typeof es
     };
   }
 
-  const procedimiento = await resolverProcedimiento(ctx, e.servicio);
+  const servicioMedico = await resolverServicioMedico(ctx, e.servicio);
   const siguientePaso = e.siguientePaso ?? SIGUIENTE_PASO_POR_DEFECTO;
-  const servicioTexto = procedimiento?.nombre ?? e.servicio;
+  const servicioTexto = servicioMedico?.nombre ?? e.servicio;
   const hoy = diaJuarez(ctx.ahora());
 
   const propuesta = emitirAccion(ctx, {
@@ -99,7 +99,7 @@ export async function proponerAltaCaso(ctx: Contexto, entrada: z.input<typeof es
       { campo: "Nombre", actual: null, propuesto: e.nombre },
       { campo: "Teléfono", actual: null, propuesto: telefono },
       { campo: "Canal", actual: null, propuesto: ETIQUETA_CANAL[e.canal] },
-      { campo: "Servicio", actual: null, propuesto: procedimiento ? procedimiento.nombre : `${e.servicio} (sin ligar al catálogo)` },
+      { campo: "Servicio", actual: null, propuesto: servicioMedico ? servicioMedico.nombre : `${e.servicio} (sin ligar al catálogo)` },
       { campo: "Siguiente paso", actual: null, propuesto: siguientePaso },
       ...(duplicados.length
         ? [{ campo: "Aviso", actual: null, propuesto: `Hay ${duplicados.length} caso(s) parecido(s); confirmaste que es un paciente nuevo.` }]
@@ -115,7 +115,7 @@ export async function proponerAltaCaso(ctx: Contexto, entrada: z.input<typeof es
       nextAction: siguientePaso,
       nextActionDue: hoy,
       internalNotes: `Alta desde el asistente. Interés: ${e.servicio}.`,
-      ...(procedimiento ? { medical_service: { connect: [procedimiento.documentId] } } : {}),
+      ...(servicioMedico ? { medical_service: { connect: [servicioMedico.documentId] } } : {}),
       // No va a Strapi como campo del caso: solo marca el origen en la bitácora.
       origenAlta: "asistente",
     },
@@ -127,7 +127,7 @@ export async function proponerAltaCaso(ctx: Contexto, entrada: z.input<typeof es
     paciente: { nombrePila: nombreDePila(e.nombre), telefonoTermina: terminacionTelefono(telefono) },
     canal: e.canal,
     servicio: servicioTexto,
-    ligadoAlCatalogo: Boolean(procedimiento),
+    ligadoAlCatalogo: Boolean(servicioMedico),
     siguientePaso,
     instruccion: "No se creó nada. Pide al usuario que revise la tarjeta y apruebe el alta con el botón Aprobar.",
   };

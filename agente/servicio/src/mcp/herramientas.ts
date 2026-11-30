@@ -222,14 +222,14 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "consultar_catalogo",
-      "Catálogo publicado en lymbika.com: procedimientos con sus paquetes (precio en MXN por doctor y clínica, qué incluye y qué no), doctores (especialidad, consulta, horario, sus procedimientos), hospitales, clínicas (dirección, horario, teléfono) y productos de la farmacia (con tipo producto: precio y precio de miembro). buscar sin importar acentos; tipo opcional (sin tipo busca procedimientos, doctores, hospitales y clínicas). Devuelve el enlace a la página.",
+      "Catálogo publicado en lymbika.com: servicios médicos (cirugías y consultas) con sus paquetes (precio en MXN por doctor y clínica, qué incluye y qué no), doctores (especialidad, consulta, horario, sus servicios), hospitales, clínicas (dirección, horario, teléfono) y productos de la farmacia (con tipo producto: precio y precio de miembro). buscar sin importar acentos; tipo opcional (sin tipo busca servicios, doctores, hospitales y clínicas). Devuelve el enlace a la página. No confundir con la guía operativa (guia_operativa).",
       esquemaCatalogo.shape,
       (args) => ejecutar(() => consultarCatalogo(ctx, args), "found"),
       { annotations: { readOnlyHint: true } },
     ),
     tool(
       "consultar_tarifas",
-      "Precios de lista de un procedimiento o especialidad: los paquetes publicados en lymbika.com (precio en MXN, qué incluye y qué no, doctor, clínica y enlace de la fuente). doctor y clinica opcionales para acotar. Solo lectura: es precio de lista, no autoriza precios, descuentos ni pagos (para eso, escalar tipo direccion). Para «¿cuánto cuesta…?» usa esta.",
+      "Precios de lista de un servicio médico o especialidad: los paquetes publicados en lymbika.com (precio en MXN, qué incluye y qué no, doctor, clínica y enlace de la fuente). doctor y clinica opcionales para acotar. Solo lectura: es precio de lista, no autoriza precios, descuentos ni pagos (para eso, escalar tipo direccion). Para «¿cuánto cuesta…?» usa esta.",
       esquemaTarifas.shape,
       (args) => ejecutar(() => consultarTarifas(ctx, args), "found"),
       { annotations: { readOnlyHint: true } },

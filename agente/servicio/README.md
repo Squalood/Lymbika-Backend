@@ -23,7 +23,7 @@ El asistente trabaja como el doctor con todo a la mano: piensa antes de responde
 |---|---|---|---|
 | `buscar_casos` | Casos | Folio, teléfono o nombre; marca `ambiguo` si hay varios | No |
 | `leer_caso` | Casos | Folio o documentId; solo campos permitidos | No |
-| `leer_expediente` | Casos + bitácora | Lo que el usuario ve en Operación y las últimas 30 entradas de la bitácora (notas, cambios de etapa, lo capturado de WhatsApp) | No |
+| `leer_expediente` | Casos + bitácora | Lo que el usuario ve en Operación y las últimas 30 entradas de la bitácora (notas, cambios de etapa, lo capturado de WhatsApp). Casos reales solo con `AGENTE_EXPEDIENTE_COMPLETO=1` | No |
 | `guia_operativa` | Procedimientos | Qué hacer, dónde está, quién lo hace y cómo escalar | No |
 | `directorio_equipo` | Perfiles del equipo | Quién hace qué, horario y disponibilidad | No |
 | `buscar_en_drive` · `leer_hoja` | Google Drive | Excel y Sheets compartidos con el asistente (listas de precios) | No |
@@ -33,8 +33,8 @@ El asistente trabaja como el doctor con todo a la mano: piensa antes de responde
 | `proponer_alta_caso` | Casos | Alta de un paciente nuevo: busca duplicados por teléfono y nombre (si hay, los muestra y pregunta); si no, propuesta `crear_caso` firmada. Nombre y teléfono solo en la propuesta; al modelo, nombre de pila y últimos 4 dígitos | No |
 | `aplicar_propuesta` | Casos / estudios | Solo si el usuario la aprobó en la interfaz | Sí |
 | `listar_prospectos` | Casos | Indicación quirúrgica sí/no sé o intención costo/agenda | No |
-| `consultar_tarifas` | Paquetes publicados (service-rate) | Precio de lista por procedimiento o especialidad (doctor y clínica opcionales): precio, incluye, no incluye y fuente. No autoriza precios, descuentos ni pagos (→ `escalar direccion`) | No |
-| `consultar_catalogo` | Catálogo de lymbika.com | Procedimientos con paquetes y precio (MXN) por doctor y clínica, doctores, hospitales, clínicas y productos; sin importar acentos; con enlace | No |
+| `consultar_tarifas` | Paquetes publicados (service-rate) | Precio de lista por servicio médico o especialidad (doctor y clínica opcionales): precio, incluye, no incluye y fuente. No autoriza precios, descuentos ni pagos (→ `escalar direccion`) | No |
+| `consultar_catalogo` | Catálogo de lymbika.com | Servicios médicos (tipo `servicio`) con paquetes y precio (MXN) por doctor y clínica, doctores, hospitales, clínicas y productos; sin importar acentos; con enlace | No |
 | `resumen_operacion` | Resúmenes del dashboard | Diario y semanal, calculados por Strapi (`GET /resumenes/*`) | No |
 | `reporte_origen` | Casos | Conteos de `GET /reportes/origen` | No |
 | `mis_pendientes` · `contar_cirugias` · `listar_estudios` | Tareas / casos / estudios | El día del usuario, cirugías por especialista y hospital, estudios pendientes | No |
@@ -91,6 +91,7 @@ Requisitos: Node 22 y npm ≥ 11.6 para este proyecto (`npx npm@11 …` si el np
 | `AGENTE_ESFUERZO` | No | Cuánto razona antes de responder: `low`, `medium`, `high` (por defecto), `xhigh` o `max`. Más esfuerzo = respuestas más pensadas, más lentas y más caras. |
 | `AGENTE_MAX_TURNOS`, `AGENTE_MAX_COSTO_USD`, `AGENTE_DIR_DATOS` | No | Topes por mensaje (por defecto 20 pasos y 1 USD) y carpeta de transcripciones. Vacías = valor por defecto. |
 | `AGENTE_SITIO_URL` | No | Base de los enlaces del catálogo. Por defecto `https://lymbika.com`. |
+| `AGENTE_EXPEDIENTE_COMPLETO` | No | `1` permite `leer_expediente` con casos reales. Apagada por defecto: condición de privacidad pendiente (solo casos `isTest`). Quien aprueba privacidad la prende. |
 | `AGENTE_VERIFICAR_MODELO` | No | `0` apaga la llamada mínima al arrancar que comprueba clave, saldo y modelo. |
 
 ## Despliegue en Render
