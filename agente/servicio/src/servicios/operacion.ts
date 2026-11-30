@@ -33,6 +33,8 @@ export async function misPendientes(ctx: Contexto) {
     vencidas: (d.vencidas ?? []).map(tareaCorta),
     hoy: (d.hoy ?? []).map(tareaCorta),
     porAceptar: (d.porAceptar ?? []).map(tareaCorta),
+    // Para decir en palabras cómo va ("llevas 3 de 5"); null fuera de jornada o sin meta.
+    avance: d.avance ? { completadas: d.avance.completadas, meta: d.avance.meta, faltan: d.avance.faltan, porcentaje: d.avance.porcentaje } : null,
     ultimoBrief: d.ultimoBrief ? { titulo: d.ultimoBrief.titulo, puntos: (d.ultimoBrief.contenido?.items ?? []).map((i: any) => i.texto) } : null,
     fuente: FUENTE_TAREAS,
   };

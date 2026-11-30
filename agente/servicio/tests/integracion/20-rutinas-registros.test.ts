@@ -198,6 +198,9 @@ describe("prueba 20: funciones y horarios del equipo y registros diarios", () =>
   it("panel Hoy: su rutina con lo registrado hoy por tipo", async () => {
     const hoyPanel = (await api(paulina.jwt, "GET", "/operacion/hoy")).json.data;
     expect(hoyPanel.rutina).toMatchObject({ puesto: "Atención de prueba", ahora: { hora: "00:00–23:59" } });
+    // Mi jornada: la misión y todos los bloques del día, para decirle en palabras qué toca y qué sigue.
+    expect(hoyPanel.rutina.mision).toContain(nombreA);
+    expect(hoyPanel.rutina.bloques).toEqual([{ hora: "00:00–23:59", que: "Atiende WhatsApp y agenda consultas" }]);
     expect(hoyPanel.rutina.esperados).toEqual([
       { tipo: "consulta", etiqueta: "Consulta agendada o realizada", hoy: 0 },
       { tipo: "mensajes", etiqueta: "Mensajes y llamadas atendidos", hoy: 1 },

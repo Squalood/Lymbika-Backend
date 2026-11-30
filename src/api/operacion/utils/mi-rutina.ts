@@ -88,14 +88,21 @@ export async function miRutina(strapi: any, userId: number, ahora = new Date()) 
   };
 }
 
-/** Versión corta para el panel Hoy. */
+/**
+ * Versión corta para el panel Hoy. `mision` y `bloques` (todo el día) sirven a
+ * la tarjeta "Mi jornada": le dice a cada quien en palabras qué toca ahora,
+ * qué sigue y cómo va, sin que tenga que abrir el documento de rutinas.
+ */
 export async function rutinaParaPanel(strapi: any, userId: number, ahora = new Date()) {
   try {
     const c = await miRutina(strapi, userId, ahora);
     if (!c.rutina) return null;
     return {
       puesto: c.rutina.puesto,
+      mision: c.rutina.mision || null,
+      horarioTexto: c.rutina.horarioTexto || null,
       nota: c.rutina.nota,
+      bloques: c.rutina.bloques,
       ahora: c.rutina.ahora,
       siguiente: c.rutina.siguiente,
       registrar: c.rutina.registrar,

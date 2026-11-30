@@ -9,6 +9,26 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Mi jornada: el asistente dice qué toca y cómo vas, y prepara el trabajo — 30 de noviembre de 2026
+
+**Pedido del Dr. Parra:** una interfaz más intuitiva que diga en palabras qué hacer y cómo va cada quien. El asistente trabaja para el equipo, no al revés. Hay un prototipo de referencia ("Mi jornada"), que trae nombres, horarios y enlaces reales y **no se subió al repositorio**: los datos salen del documento de funciones cargado en Configuración. Ramas `agente/mi-jornada` (backend, encima de `agente/p0-privacidad`) y `agente/mi-jornada` (frontend), sin merge. Sin revisión de Adrián.
+
+- **Backend:**
+  - La rutina de `GET /operacion/hoy` trae `mision`, `horarioTexto` y `bloques` (todo el día). Es un cambio aditivo.
+  - `mis_pendientes` trae `avance`.
+  - Regla 25: ante "¿qué hago?" el asistente dice qué toca y cómo va, y deja preparado el siguiente paso de lo más importante (máximo 3): propuesta, mensaje o búsqueda. No pide capturas de lo que ya está en el sistema.
+  - Regla 29 nueva: "cierra mi día".
+- **Frontend:** tarjeta "Mi jornada" arriba del panel Hoy, en lugar de la barra de avance y la tarjeta de rutina.
+  - En palabras: qué toca ahora, cómo vas (sin regaños) y qué sigue.
+  - Anillo de avance y "Tu día" con la misión y los bloques: ya pasó, ahora, después.
+  - Botones que le piden las cosas al asistente: "¿Qué hago ahora?", "Cuéntame qué hiciste", "Cierra mi día" y "¿Dónde encuentro lo que necesito?".
+  - Funciona sin IA: el texto sale de datos.
+- **Pruebas:**
+  - Prueba 20 (misión y bloques en el panel) y 11 (`avance` en `mis_pendientes`).
+  - `probar.sh`, `tsc` del servicio y de Strapi.
+  - Frontend: `npm run lint`, `tsc` y `next build` limpios. Se revisó la tarjeta en escritorio y celular con datos inventados.
+- **Archivos fuera de la zona del asistente:** ninguno.
+
 ### P0 de privacidad de la revisión de Adrián: C2, C3 y C6 — 30 de noviembre de 2026
 
 Rama `agente/p0-privacidad` (desde `main` en `1b662d5`), PR a `main` sin merge. Sin revisión de Adrián. C4 queda pendiente de la decisión A1 del Dr. Parra.
