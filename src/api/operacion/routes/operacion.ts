@@ -16,6 +16,11 @@ export default {
     { method: 'POST', path: '/operacion/alertas', handler: 'operacion.alerta', config: escribir },
     { method: 'POST', path: '/operacion/escalar', handler: 'operacion.escalar', config: escribir },
     { method: 'GET', path: '/reportes/cirugias', handler: 'operacion.cirugias', config: leer },
+    // Registros diarios del equipo y contexto individual (rutinas LOS).
+    { method: 'GET', path: '/operacion/mi-rutina', handler: 'registros.miRutina', config: leer },
+    { method: 'GET', path: '/registros/tipos', handler: 'registros.tipos', config: leer },
+    { method: 'GET', path: '/registros', handler: 'registros.listar', config: leer },
+    { method: 'POST', path: '/registros', handler: 'registros.crear', config: escribir },
     // Configuración para dirección (el controller exige nivel direccion o direccion_medica).
     { method: 'GET', path: '/operacion/configuracion', handler: 'configuracion.leer', config: leer },
     { method: 'POST', path: '/operacion/configuracion/equipo', handler: 'configuracion.altaPersona', config: escribir },
@@ -23,6 +28,8 @@ export default {
     { method: 'POST', path: '/operacion/configuracion/agendas', handler: 'configuracion.crearAgenda', config: escribir },
     { method: 'PUT', path: '/operacion/configuracion/agendas/:documentId', handler: 'configuracion.guardarAgenda', config: escribir },
     { method: 'PUT', path: '/operacion/configuracion/triage', handler: 'configuracion.guardarTriage', config: escribir },
+    // Correo de las rutinas ({ correoRutinas }) o funciones y horarios del equipo ({ personas: [...] }).
     { method: 'PUT', path: '/operacion/configuracion/rutinas', handler: 'configuracion.guardarRutinas', config: escribir },
+    { method: 'POST', path: '/operacion/configuracion/rutinas/vista-previa', handler: 'configuracion.vistaPreviaRutinas', config: escribir },
   ],
 };

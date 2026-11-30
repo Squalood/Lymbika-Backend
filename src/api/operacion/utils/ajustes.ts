@@ -1,22 +1,26 @@
 /**
  * Ajustes de la operación (single type `ajuste-operacion`): si las rutinas
- * mandan correo y cuándo corrió cada una por última vez. Los cambia dirección
- * desde /dashboard/configuracion; no se duplican en otro lado.
+ * mandan correo, cuándo corrió cada una por última vez y las funciones y
+ * horarios de cada integrante (documento de rutinas individuales, ver
+ * funciones.ts). Los cambia dirección desde /dashboard/configuracion; no se
+ * duplican en otro lado.
  *
  * OPERACION_CORREO=false (variable del servidor) apaga el correo de las
  * rutinas aunque aquí esté encendido: es el interruptor de emergencia.
  */
 
+import { leerGuardadas, type Guardadas } from "./funciones";
+
 const UID = "api::operacion.ajuste-operacion";
 
-export type Ajustes = { correoRutinas: boolean; ultimasCorridas: Record<string, string> };
+export type Ajustes = { correoRutinas: boolean; ultimasCorridas: Record<string, string>; rutinas?: unknown };
 
 export const correoApagadoEnServidor = (valor = process.env.OPERACION_CORREO) => (valor ?? "true").trim().toLowerCase() === "false";
 
 export async function leerAjustes(strapi: any): Promise<Ajustes> {
   try {
     const a = await strapi.documents(UID).findFirst();
-    return { correoRutinas: a?.correoRutinas !== false, ultimasCorridas: (a?.ultimasCorridas as Record<string, string>) ?? {} };
+    return { correoRutinas: a?.correoRutinas !== false, ultimasCorridas: (a?.ultimasCorridas as Record<string, string>) ?? {}, rutinas: a?.rutinas ?? null };
   } catch (error: any) {
     strapi.log.error(`[operacion] no se pudieron leer los ajustes: ${error.message}`);
     return { correoRutinas: true, ultimasCorridas: {} };
@@ -38,4 +42,9 @@ export async function marcarCorridas(strapi: any, rutinas: string[], ahora: Date
   } catch (error: any) {
     strapi.log.error(`[operacion] no se registró la corrida de ${rutinas.join(", ")}: ${error.message}`);
   }
+}
+
+/** Funciones y horarios guardados (null si no se ha cargado el documento). Nunca lanza. */
+export async function leerFunciones(strapi: any): Promise<Guardadas | null> {
+  return leerGuardadas((await leerAjustes(strapi)).rutinas);
 }

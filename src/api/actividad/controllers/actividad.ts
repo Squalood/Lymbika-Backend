@@ -33,14 +33,16 @@ export default factories.createCoreController(UID, ({ strapi }) => ({
     const doctor = await doctorDelUsuario(strapi, user.id);
     const { page, pageSize, offset } = paginacion(ctx.query);
 
-    const filtros: any[] = [];
+    // Lo que no es de un caso (registros diarios, configuración) solo lo ve su autor
+    // aquí; los registros del equipo se consultan en GET /registros, con su alcance.
+    const filtros: any[] = [{ $or: [{ caso: { id: { $notNull: true } } }, { autor: { id: { $eq: user.id } } }] }];
     const casoDoctor = filtroCasoDeDoctor(doctor);
     if (doctor) filtros.push({ caso: casoDoctor });
     if (typeof ctx.query.caso === "string") filtros.push({ caso: { documentId: { $eq: ctx.query.caso } } });
     if (typeof ctx.query.tipo === "string") filtros.push({ tipo: { $eq: ctx.query.tipo } });
     // Para que un cliente que reintenta sepa si su operación ya quedó registrada.
     if (typeof ctx.query.opKey === "string") filtros.push({ opKey: { $eq: ctx.query.opKey } });
-    const where = filtros.length ? { $and: filtros } : {};
+    const where = { $and: filtros };
 
     const [filas, total] = await Promise.all([
       strapi.db.query(UID).findMany({

@@ -25,6 +25,7 @@ import { aplicarPropuesta, formaCambios, proponerActualizacion } from "../servic
 import { esquemaResumen, reporteOrigen, resumenOperacion } from "../servicios/reportes.ts";
 import { consultarCatalogo, consultarTarifas, esquemaCatalogo, esquemaTarifas } from "../servicios/catalogo.ts";
 import { esquemaAlta, proponerAltaCaso } from "../servicios/alta.ts";
+import { consultarRegistros, esquemaConsultarRegistros, esquemaRegistrar, miRutina, registrarTrabajo, TIPOS_REGISTRO } from "../servicios/registros.ts";
 import {
   actualizarTarea,
   contarCirugias,
@@ -86,6 +87,9 @@ export const HERRAMIENTAS = [
   "pedir_agenda_medico",
   "proponer_cita",
   "marcar_contacto",
+  "mi_rutina",
+  "registrar_trabajo",
+  "consultar_registros",
   "escalar_contacto",
 ] as const;
 
@@ -321,6 +325,27 @@ export function crearHerramientas(ctx: Contexto) {
       "Cambia el estado del contacto de un caso: esperando_respuesta (se le ofrecieron horarios y no ha contestado) o declino (ya no quiere). Agendado lo pone la cita aprobada y escalado, escalar_contacto.",
       esquemaMarcarContacto.shape,
       (args) => ejecutar(() => marcarContacto(ctx, args), "executed"),
+    ),
+    // ── Rutina individual (LOS) y registro conversacional ──
+    tool(
+      "mi_rutina",
+      "Rutina de quien escribe (de su sesión): puesto, misión, bloque de ahora y siguiente, todos sus bloques del día, qué registra al terminar (tipos con sus campos y cuántos lleva hoy), qué puede resolver y cuándo escalar, lo semanal, los momentos del equipo (09:15, 13:30, 17:00) y quién cubre el canal ahora. Úsala para «¿qué hago?», «¿qué me toca?», «¿qué tengo que registrar?» y para saber qué preguntar al registrar.",
+      {},
+      () => ejecutar(() => miRutina(ctx), "found"),
+      { annotations: { readOnlyHint: true } },
+    ),
+    tool(
+      "registrar_trabajo",
+      `Guarda una actividad del día de quien escribe, contada en lenguaje natural (no es una nota de caso). tipo: ${TIPOS_REGISTRO.join(", ")}. campos: lo que ya dijo (p. ej. mensajes → campana, especialidad, resultado; consulta → medico, especialidad, origen, estado; estudio → estudio, especialidad, proveedor, estado; cotizacion → procedimiento, especialidad, proveedor, estado; prospecto → medico, especialidad, brochure si/no, siguienteAccion; solicitud_medico → medico, asunto, resultado; administrativa/farmacia/decision/otro → asunto, resultado; entregable → medico, que, estado, enlace; compromiso → responsable, asunto, estado; negociacion → contraparte, asunto, siguienteAccion; incidencia → asunto, estado). Comunes: siguienteAccion, fechaSiguiente, nota. cantidad = total (p. ej. 12 mensajes). caso = folio si es de un caso. fecha YYYY-MM-DD si fue otro día (hasta 7 días atrás). Si falta algo devuelve faltan: pregunta solo eso. El mismo registro el mismo día no se duplica. Sin datos clínicos ni nombres completos de pacientes.`,
+      esquemaRegistrar.shape,
+      (args) => ejecutar(() => registrarTrabajo(ctx, args), "executed"),
+    ),
+    tool(
+      "consultar_registros",
+      "Registros de actividad del equipo por fecha (desde/hasta YYYY-MM-DD; por defecto últimos 7 días), integrante (persona: nombre, \"yo\" o documentId), tipo y caso; con totales por tipo y por persona. Cada quien ve los suyos; control y dirección ven los de todos. Úsala para «¿qué registré ayer?», «¿cuántas consultas agendó X esta semana?», «¿quién no ha registrado hoy?».",
+      esquemaConsultarRegistros.shape,
+      (args) => ejecutar(() => consultarRegistros(ctx, args), "found"),
+      { annotations: { readOnlyHint: true } },
     ),
     tool(
       "escalar_contacto",

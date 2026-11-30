@@ -1,6 +1,6 @@
 # Estado de desarrollo
 
-Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde el 29–30 de noviembre; panel Hoy como centro de trabajo, ritmo, captura y configuración en PR (`agente/panel-hoy`).** Revisión de Adrián: sin revisión de Adrián escrita en GitHub ni aquí (el 29-nov el Dr. Parra indicó que la había aprobado). Su revisión no es requisito para avanzar ni para hacer merge (CLAUDE.md, "Agentes de IA", 30-nov). No se tocó Neon ni ninguna base real.
+Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde el 29–30 de noviembre; panel Hoy, ritmo, captura y configuración en producción (30-nov); rutinas individuales (LOS-002) y registros por tipo en PR (`agente/rutinas-los002`).** Revisión de Adrián: sin revisión de Adrián escrita en GitHub ni aquí (el 29-nov el Dr. Parra indicó que la había aprobado). Su revisión no es requisito para avanzar ni para hacer merge (CLAUDE.md, "Agentes de IA", 30-nov). No se tocó Neon ni ninguna base real.
 
 - Repositorios / rama: `Squalood/Lymbika-Backend` y `Squalood/Lymbika-Frontend` · `agente/fase-0`.
 - Entorno de pruebas: Strapi 5.36.1 local con SQLite (`.tmp/agente-local.db`) y datos sintéticos `isTest = true`, creados por `agente/servicio/scripts/sembrar.mjs`. Node 22.23.5.
@@ -8,6 +8,37 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 - Próxima acción: revisión y merge de `agente/panel-hoy` (backend primero, luego frontend); capturar en /dashboard/configuracion la jornada del equipo, agendas y triage.
 
 ## Registro de entregas
+
+### Rutinas individuales (LOS-002) como base del asistente y registros diarios por tipo — 30 de noviembre de 2026
+
+**Pedido del Dr. Parra:** incorporar el documento de rutinas individuales al asistente existente, sin otro asistente ni sistemas paralelos. Rama `agente/rutinas-los002`, sin merge.
+
+- **El documento no está en el repositorio** (es público, y tiene nombres y horarios reales). Dirección lo sube en /dashboard/configuracion como .docx o .json y queda en Ajustes de operación, campo `rutinas`. El lector del .docx es propio y no agrega dependencias: un zip leído con `zlib` nativo (`utils/rutinas-docx.ts`).
+- **Configuración:**
+  - `POST /operacion/configuracion/rutinas/vista-previa` lee el documento sin guardar. Sugiere la cuenta de cada persona por nombre (o ninguna si hay duda) y su horario. Los registros que se le pedirán salen de "Qué registrar".
+  - `PUT /operacion/configuracion/rutinas` con `personas` guarda el documento. Con `aplicarPerfil`, aplica horario, áreas y nivel al perfil con las mismas reglas de Configuración › Equipo, y lo anota en la bitácora.
+  - `{ correoRutinas }` en esa misma ruta sigue siendo el interruptor del correo.
+  - El GET devuelve el documento cargado en `rutinasIndividuales`.
+- **Contexto individual:** `GET /operacion/mi-rutina` da la función de quien escribe, el bloque de ahora y el siguiente, qué registrar con sus campos, los lineamientos (momentos, regla de registro), quién cubre el canal ahora y lo registrado hoy. `/operacion/hoy` trae `rutina`.
+- **Registros:**
+  - No hay colección nueva: cada registro es una `actividad` tipo captura con `tipoRegistro`, `datos`, `cantidad` y `dia`.
+  - `GET /registros/tipos` da el catálogo de 14 tipos con sus campos requeridos: campaña, especialidad, médico, estudio, procedimiento, proveedor, resultado…
+  - `POST /registros` toma el autor del JWT y no duplica: la clave es por persona, día, tipo y campos normalizados. Con `?dryRun=true` responde `{ ok, faltan }`, y sin `dryRun` responde 400 con `faltan` si falta algo.
+  - `GET /registros` consulta por fecha, integrante (nombre, documentId o "yo"), tipo y caso. Cada quien ve lo suyo; control y dirección ven al equipo; lo confidencial de otros, solo quien ve lo confidencial.
+- **Seguimiento (control):** la lista de control y la supervisión suman los compromisos vencidos por persona y, al terminar su jornada, lo que su rutina pide registrar y no registró.
+- **Arreglos de paso:**
+  - Los registros sin caso cuentan en el ritmo de quien los hizo.
+  - `GET /actividades` ya no muestra a otros lo que no es de un caso.
+  - La bitácora acepta entradas sin caso sin marcar conflicto al reintentar.
+- **Pruebas** (Strapi local SQLite, datos sintéticos; .docx sintético armado en la prueba):
+  - `probar.sh`: pase A 8/8; pase B 29 archivos, 216 aprobadas y 1 omitida, incluidas la nueva 20 (vista previa, guardar, mi rutina, registrar, consultar, alcance, panel) y las unitarias de `registros-rutinas`;
+  - `tsc` de Strapi y del servicio limpios; `strapi build` (con `strapi-local.sh build`) OK;
+  - el lector se probó en local con el documento real: 8 personas, bloques, registros y horarios correctos. El documento no se guardó.
+- **Archivos fuera de la zona del asistente:** ninguno de dinero, stock, `case` ni users-permissions.
+  - `types/generated/contentTypes.d.ts` (regenerado).
+  - `agente/servicio/src/mcp/herramientas.ts` (fuera de esta parte): se reordenó la lista `HERRAMIENTAS` para que coincida con el orden en que se crean (prueba 6).
+
+**Revisión de Adrián:** sin revisión de Adrián.
 
 ### Panel Hoy como centro de trabajo, ritmo de la jornada, captura diaria y configuración para dirección — 30 de noviembre de 2026
 

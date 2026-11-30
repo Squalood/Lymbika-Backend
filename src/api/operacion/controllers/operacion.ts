@@ -40,6 +40,8 @@ import { AREAS } from "../utils/tipos";
 import { RUTINAS, type Rutina, ejecutarRutina } from "../utils/reloj";
 import { capacidadEquipo } from "../utils/rutinas";
 import { cargarSnapshot } from "../utils/snapshot";
+import { leerFunciones } from "../utils/ajustes";
+import { rutinaParaPanel } from "../utils/mi-rutina";
 
 const PESO_PRIORIDAD: Record<string, number> = { urgente: 0, alta: 1, normal: 2 };
 const ESCALAMIENTOS: TipoEscalamiento[] = ["operativo", "clinico", "direccion", "urgencia", "contacto"];
@@ -182,13 +184,21 @@ export default {
     const sig = m ? siguienteTarea(m, s, hoy) : null;
     const esControl = Boolean(m?.areas.includes("control"));
     const esDireccion = Boolean(m && ["direccion", "direccion_medica"].includes(m.nivel));
-    const equipo = esControl || esDireccion ? await cargarEquipo(strapi) : [];
+    const [equipo, funciones, rutina] = await Promise.all([
+      esControl || esDireccion ? cargarEquipo(strapi) : [],
+      esControl || esDireccion ? leerFunciones(strapi) : null,
+      rutinaParaPanel(strapi, user.id, ahora),
+    ]);
+    const esperadas = funciones?.personas ?? [];
+    const rosa = esControl || esDireccion ? listaRosa(equipo, s, hoy, ahora, esperadas) : [];
     const sinMov = esDireccion ? casosSinMovimiento(s, hoy) : [];
 
     ctx.body = {
       data: {
         fecha: hoy,
         persona: m ? { nombre: m.nombre, horario: `${m.inicio}–${m.fin}`, areas: m.areas, nivel: m.nivel, veConfidencial: ve, enJornada } : null,
+        // Función y rutina del documento de rutinas individuales: qué toca ahora y qué registrar.
+        rutina,
         escalados: escalados.map(dto),
         vencidas: comunes.filter((t: any) => t.vencimiento && t.vencimiento < hoy).map(dto),
         hoy: comunes.filter((t: any) => !t.vencimiento || t.vencimiento >= hoy).map(dto),
@@ -207,13 +217,13 @@ export default {
             : null,
         // "Nunca sin pendientes": lo que falta capturar, con su botón (también fuera de jornada, sin crear tareas).
         captura: m ? planCaptura(m, s).map((i) => ({ clave: i.clave, titulo: i.titulo, accion: i.accion })) : [],
-        rosa: esControl ? listaRosa(equipo, s, hoy, ahora) : null,
+        rosa: esControl ? rosa : null,
         direccion: esDireccion
           ? {
               cumplimiento: cumplimientoPorPersona(equipo, s, hoy, ahora).map(({ evidencia, ...c }) => ({ ...c, evidencia: evidencia.slice(0, 10) })),
               contactos: contactosDelDia(equipo, s, hoy),
               sinMovimiento: { total: sinMov.length, casos: sinMov.slice(0, 50) },
-              faltaCaptura: listaRosa(equipo, s, hoy, ahora).filter((r) => /falta de captura/.test(r.motivo)).map((r) => r.persona),
+              faltaCaptura: rosa.filter((r) => r.clase === "falta_captura").map((r) => r.persona),
             }
           : null,
       },

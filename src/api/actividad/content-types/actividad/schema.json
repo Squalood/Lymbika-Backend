@@ -5,7 +5,7 @@
     "singularName": "actividad",
     "pluralName": "actividades",
     "displayName": "Actividad",
-    "description": "Bitácora de un caso: notas, cambios de etapa, capturas aprobadas, resúmenes y eventos del sistema. Inmutable; opKey es único y hace idempotentes los reintentos."
+    "description": "Bitácora de un caso y registros diarios del equipo: notas, cambios de etapa, capturas aprobadas, registros de actividad (tipoRegistro, datos, cantidad, dia), resúmenes y eventos del sistema. Inmutable; opKey es único y hace idempotentes los reintentos."
   },
   "options": {
     "draftAndPublish": false
@@ -42,6 +42,21 @@
     "fecha": {
       "type": "datetime",
       "required": true
+    },
+    "tipoRegistro": {
+      "type": "enumeration",
+      "enum": ["mensajes", "consulta", "estudio", "cotizacion", "prospecto", "solicitud_medico", "farmacia", "administrativa", "entregable", "compromiso", "decision", "negociacion", "incidencia", "otro"]
+    },
+    "datos": {
+      "type": "json"
+    },
+    "cantidad": {
+      "type": "integer",
+      "min": 1,
+      "max": 999
+    },
+    "dia": {
+      "type": "date"
     }
   }
 }

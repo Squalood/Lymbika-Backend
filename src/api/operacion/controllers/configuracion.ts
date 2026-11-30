@@ -11,7 +11,9 @@
  * - POST /operacion/configuracion/agendas            agenda de un médico
  * - PUT  /operacion/configuracion/agendas/:documentId
  * - PUT  /operacion/configuracion/triage             responsable, respaldo y sus bloques
- * - PUT  /operacion/configuracion/rutinas            correo encendido/apagado
+ * - PUT  /operacion/configuracion/rutinas            correo encendido/apagado ({ correoRutinas }),
+ *                                                    o funciones y horarios del equipo ({ personas: [...] })
+ * - POST /operacion/configuracion/rutinas/vista-previa lee el documento de rutinas (.docx o .json) sin guardar
  *
  * Cada cambio queda en la bitácora (actividad `sistema`, sin caso) con quién lo
  * hizo, lo de antes y lo de después. Nunca se registra una contraseña.
@@ -20,7 +22,10 @@
 import crypto from "node:crypto";
 import { CAMPOS_USUARIO, nombreDeUsuario } from "../../case/utils/alcance";
 import { CLAVE_TRIAGE } from "../utils/alertas";
-import { correoApagadoEnServidor, guardarAjustes, leerAjustes } from "../utils/ajustes";
+import { correoApagadoEnServidor, guardarAjustes, leerAjustes, leerFunciones } from "../utils/ajustes";
+import { EstructuraInvalida, coincidir, normalizarEstructura, type PerfilSugerido } from "../utils/funciones";
+import { CATALOGO_REGISTROS } from "../utils/registros";
+import { DocxInvalido, leerDocx, parsearRutinas } from "../utils/rutinas-docx";
 import { RUTINAS } from "../utils/reloj";
 import { AREAS } from "../utils/tipos";
 
@@ -198,7 +203,7 @@ export default ({ strapi }) => {
     try {
       ctx.body = { data: await fn() };
     } catch (e: any) {
-      if (e instanceof Invalido) return ctx.badRequest(e.message);
+      if (e instanceof Invalido || e instanceof EstructuraInvalida || e instanceof DocxInvalido) return ctx.badRequest(e.message);
       throw e;
     }
   }
@@ -212,16 +217,96 @@ export default ({ strapi }) => {
     });
   }
 
+  /** Integrantes activos del equipo (para asignar cada persona del documento a su cuenta). */
+  async function equipoActivo() {
+    const roles = (await rolesDelEquipo(strapi)).map((r) => r.id);
+    return strapi.db.query(USER).findMany({
+      where: { role: { id: { $in: roles.length ? roles : [-1] } }, blocked: { $ne: true } },
+      select: CAMPOS_USUARIO,
+      limit: 500,
+    });
+  }
+
+  /** Perfil sugerido validado con las mismas reglas de Configuración › Equipo (lanza Invalido). */
+  function perfilAplicable(nombre: string, p: PerfilSugerido | null) {
+    if (!p) return null;
+    try {
+      const datos = perfilValido({
+        ...(p.bloqueInicio !== undefined || p.bloqueFin !== undefined ? { bloqueInicio: p.bloqueInicio ?? null, bloqueFin: p.bloqueFin ?? null } : {}),
+        ...(p.horasJornada !== undefined ? { horasJornada: p.horasJornada } : {}),
+        ...(p.areas !== undefined ? { areas: p.areas } : {}),
+        ...(p.nivel !== undefined ? { nivel: p.nivel } : {}),
+        ...(p.veConfidencial !== undefined ? { veConfidencial: p.veConfidencial === true } : {}),
+      });
+      return Object.keys(datos).length ? datos : null;
+    } catch (e: any) {
+      throw new Invalido(`${nombre}: ${e.message}`);
+    }
+  }
+
   async function correoLibre(email: string, salvoId?: number) {
     const otro = await strapi.db.query(USER).findOne({ where: { email: { $eqi: email } }, select: ["id"] });
     return !otro || otro.id === salvoId;
+  }
+
+  /**
+   * Guarda el documento de rutinas individuales (reemplaza el anterior) y, por
+   * persona con `aplicarPerfil`, aplica su horario/áreas/nivel al perfil con las
+   * reglas de Configuración › Equipo. La bitácora dice quién lo cargó y qué
+   * perfiles cambió, sin copiar el contenido.
+   */
+  async function guardarFunciones(ctx) {
+    return conDireccion(ctx, async () => {
+      const n = normalizarEstructura(ctx.request.body?.data ?? {});
+      const autorId = ctx.state.user.id;
+      const filas = new Map<string, any>();
+      for (const p of n.personas) {
+        if (!p.persona) continue;
+        const fila = await personaDelEquipo(p.persona);
+        if (!fila) throw new Invalido(`${p.nombre}: esa cuenta no es del equipo.`);
+        filas.set(p.persona, fila);
+      }
+      // Validar todos los perfiles antes de escribir nada.
+      const aplicar = n.personas.map((p, i) => {
+        if (!n.aplicar[i] || !p.persona) return null;
+        const datos = perfilAplicable(p.nombre, n.perfiles[i]);
+        const fila = filas.get(p.persona);
+        if (datos && fila.id === autorId && datos.nivelEquipo && !["direccion", "direccion_medica"].includes(String(datos.nivelEquipo))) {
+          throw new Invalido("No puedes quitarte el nivel de dirección a ti mismo.");
+        }
+        return datos ? { fila, datos, nombre: p.nombre } : null;
+      });
+      let perfiles = 0;
+      for (const a of aplicar) {
+        if (!a) continue;
+        const antes = Object.fromEntries(Object.keys(a.datos).map((k) => [k, a.fila[k]]));
+        await strapi.db.query(USER).update({ where: { id: a.fila.id }, data: { ...a.datos } });
+        const cambios = soloCambios(antes, a.datos);
+        if (Object.keys(cambios).length) {
+          perfiles++;
+          await registrar(autorId, "Funciones y horarios", a.fila.documentId, `${nombreDeUsuario(a.fila)}: ${Object.keys(cambios).join(", ")}`, cambios);
+        }
+      }
+      await guardarAjustes(strapi, {
+        rutinas: { documento: n.documento, titulo: n.titulo, cargado: new Date().toISOString(), lineamientos: n.lineamientos, personas: n.personas },
+      });
+      const asignadas = n.personas.filter((p) => p.persona).length;
+      await registrar(
+        autorId,
+        "Funciones y horarios",
+        n.documento || "documento",
+        `${n.documento || "documento"} cargado: ${n.personas.length} personas (${asignadas} con cuenta), ${perfiles} perfiles actualizados`,
+        { personas: n.personas.map((p) => ({ nombre: p.nombre, persona: p.persona, registros: p.registros })) },
+      );
+      return { personas: n.personas.length, perfiles };
+    });
   }
 
   return {
     async leer(ctx) {
       return conDireccion(ctx, async () => {
         const roles = await rolesDelEquipo(strapi);
-        const [equipo, agendas, doctores, proc, ajustes, entregas, cambios] = await Promise.all([
+        const [equipo, agendas, doctores, proc, ajustes, entregas, cambios, funciones] = await Promise.all([
           strapi.db.query(USER).findMany({
             where: { role: { id: { $in: roles.length ? roles.map((r) => r.id) : [-1] } } },
             select: CAMPOS_PERFIL,
@@ -244,6 +329,7 @@ export default ({ strapi }) => {
             select: ["texto", "fecha", "cambios"],
             populate: { autor: { select: CAMPOS_USUARIO } },
           }),
+          leerFunciones(strapi),
         ]);
         const ultimaEntrega: Record<string, string> = {};
         for (const e of entregas) {
@@ -278,6 +364,25 @@ export default ({ strapi }) => {
             lista: RUTINAS,
           },
           bitacora: cambios.map((c: any) => ({ texto: c.texto, fecha: c.fecha, autor: c.autor ? nombreDeUsuario(c.autor) : null })),
+          // Documento de rutinas individuales cargado (funciones y horarios); `rutinas` es el correo de las automáticas.
+          rutinasIndividuales: funciones
+            ? {
+                documento: funciones.documento,
+                titulo: funciones.titulo,
+                cargado: funciones.cargado || null,
+                personas: funciones.personas.map((p) => {
+                  const u = p.persona ? equipo.find((x: any) => x.documentId === p.persona) : null;
+                  return {
+                    nombre: p.nombre,
+                    puesto: p.puesto,
+                    horarioTexto: p.horarioTexto,
+                    persona: u ? { documentId: u.documentId, nombreCompleto: nombreDeUsuario(u) } : null,
+                    registros: p.registros,
+                  };
+                }),
+              }
+            : null,
+          tiposRegistro: CATALOGO_REGISTROS.map(({ tipo, etiqueta }) => ({ tipo, etiqueta })),
         };
       });
     },
@@ -418,7 +523,46 @@ export default ({ strapi }) => {
       });
     },
 
+    /**
+     * Lee el documento de rutinas individuales (.docx o .json en base64) y
+     * devuelve lo que se guardaría, con la cuenta sugerida de cada persona y su
+     * perfil (bloque y horas del horario; en .json también áreas y nivel). No escribe.
+     */
+    async vistaPreviaRutinas(ctx) {
+      return conDireccion(ctx, async () => {
+        const d = ctx.request.body?.data ?? {};
+        const nombre = texto(d.nombre, 200).toLowerCase();
+        if (typeof d.contenido !== "string" || !d.contenido) throw new Invalido("Falta el archivo.");
+        if (d.contenido.length > Math.ceil((2 * 1024 * 1024 * 4) / 3) + 4) throw new Invalido("El archivo pasa de 2 MB.");
+        const buf = Buffer.from(d.contenido, "base64");
+        let crudo: unknown;
+        if (nombre.endsWith(".docx")) crudo = parsearRutinas(leerDocx(buf));
+        else if (nombre.endsWith(".json")) {
+          try {
+            crudo = JSON.parse(buf.toString("utf8"));
+          } catch {
+            throw new Invalido("El .json no se pudo leer.");
+          }
+        } else throw new Invalido("Sube el documento en .docx o .json.");
+        const n = normalizarEstructura(crudo);
+        const equipo = await equipoActivo();
+        return {
+          documento: n.documento,
+          titulo: n.titulo,
+          lineamientos: n.lineamientos,
+          personas: n.personas.map((p, i) => {
+            const perfil = n.perfiles[i];
+            perfilAplicable(p.nombre, perfil);
+            const sugerido = p.persona && equipo.some((u: any) => u.documentId === p.persona) ? p.persona : coincidir(p.nombre, equipo);
+            return { ...p, perfil, sugerido };
+          }),
+        };
+      });
+    },
+
     async guardarRutinas(ctx) {
+      // Con personas: funciones y horarios del equipo (documento de rutinas individuales).
+      if (Array.isArray(ctx.request.body?.data?.personas)) return guardarFunciones(ctx);
       return conDireccion(ctx, async () => {
         const d = ctx.request.body?.data ?? {};
         if (typeof d.correoRutinas !== "boolean") throw new Invalido("correoRutinas debe ser verdadero o falso.");

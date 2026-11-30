@@ -19,6 +19,7 @@
 
 import { diaLocal } from "../../case/utils/fechas";
 import { aMinutos, dentroDeHorario, horaLocal, type Miembro } from "./equipo";
+import { etiquetaRegistro } from "./registros";
 import type { Snapshot, TareaOp } from "./snapshot";
 import { AREA_POR_TIPO, ESTADOS_ABIERTOS, type Area, type TipoTrabajo } from "./tipos";
 
@@ -208,22 +209,46 @@ export function capturasPorCrear(m: Miembro, s: Snapshot, hoy: string, ahora: Da
 
 // ── Supervisión (Rosa) y dirección ──────────────────────────────────────────
 
-export type PendienteRosa = { persona: string; motivo: string; minutos?: number; siguiente?: string | null };
+export type PendienteRosa = {
+  persona: string;
+  motivo: string;
+  minutos?: number;
+  siguiente?: string | null;
+  clase?: "sin_avance" | "falta_captura" | "vencidos" | "sin_registro";
+};
 
-/** En vivo: 3 h sin avance en jornada y jornadas terminadas sin ningún registro. */
-export function listaRosa(equipo: Miembro[], s: Snapshot, hoy: string, ahora: Date): PendienteRosa[] {
+/** Registros que la rutina de cada integrante espera (documento de rutinas individuales). */
+export type RutinaEsperada = { persona: string | null; registros: string[] };
+
+const ORDEN_CLASE: Record<string, number> = { sin_avance: 0, vencidos: 1, sin_registro: 2, falta_captura: 3 };
+
+/**
+ * En vivo, para control (seguimiento diario del equipo): 3 h sin avance en
+ * jornada, compromisos vencidos, y al terminar la jornada lo que su rutina
+ * pide registrar y no registró (o nada en absoluto: falta de captura).
+ */
+export function listaRosa(equipo: Miembro[], s: Snapshot, hoy: string, ahora: Date, rutinas: RutinaEsperada[] = []): PendienteRosa[] {
   const r: PendienteRosa[] = [];
   for (const m of equipo.filter(aplicaCaptura)) {
     const min = minutosSinAvance(m, s, hoy, ahora);
+    const falta = faltaDeCaptura(m, s, hoy, ahora);
     if (min != null && min >= ROSA_SIN_AVANCE_MIN) {
       const sig = siguienteTarea(m, s, hoy);
-      r.push({ persona: m.nombre, motivo: `${Math.floor(min / 60)} h ${min % 60} min sin avance`, minutos: min, siguiente: sig ? textoCorto(sig) : null });
-    } else if (faltaDeCaptura(m, s, hoy, ahora)) {
-      r.push({ persona: m.nombre, motivo: "Terminó su jornada sin registrar nada (falta de captura)" });
+      r.push({ persona: m.nombre, motivo: `${Math.floor(min / 60)} h ${min % 60} min sin avance`, minutos: min, siguiente: sig ? textoCorto(sig) : null, clase: "sin_avance" });
+    } else if (falta) {
+      r.push({ persona: m.nombre, motivo: "Terminó su jornada sin registrar nada (falta de captura)", clase: "falta_captura" });
+    }
+    const vencidas = s.tareas.filter((t) => t.responsableId === m.id && abierta(t) && t.vencimiento && t.vencimiento < hoy).length;
+    if (vencidas) r.push({ persona: m.nombre, motivo: `${vencidas} compromiso${vencidas === 1 ? "" : "s"} vencido${vencidas === 1 ? "" : "s"}`, clase: "vencidos" });
+    const esperados = rutinas.find((x) => x.persona === m.documentId)?.registros ?? [];
+    if (!falta && esperados.length && aMinutos(horaLocal(ahora)) > aMinutos(m.fin)) {
+      const hechos = new Set(s.actividades.filter((a) => a.autorId === m.id && a.tipoRegistro && (a.dia ?? diaLocal(a.fecha)) === hoy).map((a) => a.tipoRegistro));
+      const faltan = esperados.filter((t) => !hechos.has(t));
+      if (faltan.length) r.push({ persona: m.nombre, motivo: `Sin registro de: ${faltan.map(etiquetaRegistro).join(", ")}`, clase: "sin_registro" });
     }
   }
-  // Primero quien lleva más tiempo sin avance; al final, las jornadas sin registro.
-  return r.sort((a, b) => (b.minutos ?? -1) - (a.minutos ?? -1));
+  // Primero quien lleva más tiempo sin avance; luego vencidos, registros que faltan y jornadas sin registro.
+  return r.sort((a, b) => (b.minutos ?? -1) - (a.minutos ?? -1) || (ORDEN_CLASE[a.clase ?? ""] ?? 9) - (ORDEN_CLASE[b.clase ?? ""] ?? 9));
 }
 
 export const textoCorto = (t: TareaOp) => (t.confidencial ? "Tarea confidencial" : t.folio && !t.titulo.includes(t.folio) ? `${t.folio}: ${t.titulo}` : t.titulo);
