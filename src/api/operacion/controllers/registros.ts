@@ -89,6 +89,12 @@ export default ({ strapi }) => ({
     if (validacion.faltan.length) {
       return ctx.badRequest(`Faltan datos: ${validacion.faltan.map((f) => f.etiqueta).join(", ")}.`, { faltan: validacion.faltan });
     }
+    // Ya registrado (aunque lo haya escrito con otras mayúsculas o acentos): se devuelve el mismo.
+    if (previa) {
+      const fila = await strapi.db.query(ACT).findOne({ where: { opKey }, populate: POPULATE });
+      ctx.body = { data: dtoRegistro(fila, nombreDeUsuario), meta: { duplicado: true } };
+      return;
+    }
 
     const { duplicado } = await strapi.service("api::actividad.actividad").registrar({
       casoDocumentId: caso?.documentId ?? null,
