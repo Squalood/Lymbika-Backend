@@ -13,7 +13,13 @@
  *   POST /propuestas/aplicar    → { token }   (botón Aprobar; funciona sin IA)
  *   POST /importar-whatsapp     → { texto, caso?, peticionId? }  (sin IA; el chat no se guarda)
  *                                 ← { analisis, caso, candidatos, alerta, propuestas[] }
- *   GET  /progreso/:peticionId  → { etapa }  (qué está haciendo; solo para quien la pidió)
+ *   GET  /progreso/:peticionId  → { etapa, enCurso, listo?, estado?, cuerpo? }  (solo para quien la pidió)
+ *
+ * Chat asíncrono (`asincrono: true` con `peticionId`): /chat responde 202 en
+ * cuanto valida y el trabajo sigue aquí; el resultado (estado HTTP y cuerpo,
+ * los mismos que daría /chat) se recoge con /progreso. Así una respuesta
+ * larga del modelo no depende del tiempo máximo de espera del sitio (Amplify
+ * corta las peticiones largas). Los resultados se guardan en memoria 10 min.
  *
  * Con AGENTE_CLAVE_SERVIDOR, todo salvo /salud exige X-Agente-Clave (solo el
  * servidor del sitio lo conoce). En producción la clave es obligatoria: si
@@ -63,6 +69,8 @@ const esquemaChat = z
     aprobar: z.array(z.string().regex(/^P-[a-f0-9]{12}$/)).max(10).optional(),
     peticionId: z.string().uuid().optional(),
     entrante: esquemaEntrante.optional(),
+    /** Con peticionId: responde 202 al instante y el resultado se recoge en GET /progreso/:peticionId. */
+    asincrono: z.boolean().optional(),
   })
   .strict();
 const esquemaImportarHttp = esquemaImportar.extend({ peticionId: z.string().uuid().optional() });
@@ -81,6 +89,17 @@ const ESTADO_HTTP: Record<string, number> = {
   UNAVAILABLE: 503,
   UNKNOWN_EFFECT: 502,
 };
+
+/** Estado HTTP y cuerpo de un error (el mismo para /chat directo y el asíncrono). */
+function respuestaDeError(error: unknown) {
+  const err =
+    error instanceof z.ZodError
+      ? new ErrorDeNegocio("VALIDATION", "Petición inválida.", { problemas: error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) })
+      : error;
+  const cuerpo = fallo(err);
+  if (!(err instanceof ErrorDeNegocio)) console.error("[agente] error no controlado", err);
+  return { estado: ESTADO_HTTP[cuerpo.error!.code] ?? 500, cuerpo };
+}
 
 function responder(res: http.ServerResponse, estado: number, cuerpo: unknown) {
   res.writeHead(estado, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
@@ -120,6 +139,13 @@ export function crearServidor(config: Config = leerConfig()) {
   const esDelEquipo = new Map<number, { ok: boolean; hasta: number }>();
   // Progreso por petición: solo una etiqueta ("Buscando casos…"), nunca datos.
   const progreso = new Map<string, { u: number; etapa: string; t: number }>();
+  // Chat asíncrono: peticiones en curso y resultados listos para recoger (10 min).
+  const enCurso = new Map<string, number>(); // peticionId → usuario
+  const resultados = new Map<string, { u: number; t: number; estado: number; cuerpo: unknown }>();
+  const guardarResultado = (id: string, u: number, estado: number, cuerpo: unknown) => {
+    for (const [k, v] of resultados) if (Date.now() - v.t > 10 * 60_000) resultados.delete(k);
+    resultados.set(id, { u, t: Date.now(), estado, cuerpo });
+  };
   const avisador = (peticionId: string | undefined, usuarioId: number) => {
     if (!peticionId) return undefined;
     for (const [k, v] of progreso) if (Date.now() - v.t > 10 * 60_000) progreso.delete(k);
@@ -174,6 +200,49 @@ export function crearServidor(config: Config = leerConfig()) {
     };
   }
 
+  /** Lo que hace /chat después de validar: devuelve el cuerpo de la respuesta 200 o lanza. */
+  async function atenderChat(ctx: Contexto, e: z.infer<typeof esquemaChat>) {
+    const avisar = avisador(e.peticionId, ctx.usuario.id);
+    let mensaje = e.mensaje;
+    if (e.entrante) {
+      ctx.entrante = { ...e.entrante, revision: revisarMensaje(e.entrante.mensaje) };
+      // Síntomas, queja, precio o tema clínico: lo atiende una persona. Se
+      // escala aquí, sin modelo, con un resumen determinista y sin texto clínico.
+      if (ctx.entrante.revision.alarmas.length) {
+        try {
+          avisar?.("Avisando a una persona…");
+          const respuesta = await escalarEntranteConAlarma(ctx, ctx.entrante);
+          return {
+            respuesta,
+            sesionId: e.sesionId ?? null,
+            propuestas: ctx.emitidas,
+            tarjetas: ctx.tarjetas ?? [],
+            costoUsd: 0,
+            triage: { escalado: true, alarmas: ctx.entrante.revision.alarmas.map((a) => a.tipo) },
+          };
+        } finally {
+          if (e.peticionId) progreso.delete(e.peticionId);
+        }
+      }
+      mensaje = await mensajeDeTriage(ctx, ctx.entrante, e.mensaje);
+    }
+    let r;
+    try {
+      r = await conversar(ctx, config, mensaje, e.sesionId, avisar);
+    } finally {
+      if (e.peticionId) progreso.delete(e.peticionId);
+    }
+    if (r.sesionId) duenoDeSesion.set(r.sesionId, ctx.usuario.id);
+    return {
+      respuesta: r.texto,
+      sesionId: r.sesionId,
+      propuestas: ctx.emitidas,
+      tarjetas: ctx.tarjetas ?? [],
+      costoUsd: r.costoUsd,
+      ...(ctx.entrante ? { triage: { escalado: (ctx.tarjetas ?? []).some((t) => t.tipo === "escalado"), alarmas: [] } } : {}),
+    };
+  }
+
   return http.createServer(async (req, res) => {
     try {
       // `ok` es el proceso (Render lo usa como health check); el modelo va aparte
@@ -205,45 +274,20 @@ export function crearServidor(config: Config = leerConfig()) {
         if (e.sesionId && duenoDeSesion.get(e.sesionId) !== ctx.usuario.id) {
           throw new ErrorDeNegocio("NOT_FOUND", "Sesión no encontrada; empieza una conversación nueva.");
         }
-        const avisar = avisador(e.peticionId, ctx.usuario.id);
-        let mensaje = e.mensaje;
-        if (e.entrante) {
-          ctx.entrante = { ...e.entrante, revision: revisarMensaje(e.entrante.mensaje) };
-          // Síntomas, queja, precio o tema clínico: lo atiende una persona. Se
-          // escala aquí, sin modelo, con un resumen determinista y sin texto clínico.
-          if (ctx.entrante.revision.alarmas.length) {
-            try {
-              avisar?.("Avisando a una persona…");
-              const respuesta = await escalarEntranteConAlarma(ctx, ctx.entrante);
-              return responder(res, 200, {
-                respuesta,
-                sesionId: e.sesionId ?? null,
-                propuestas: ctx.emitidas,
-                tarjetas: ctx.tarjetas ?? [],
-                costoUsd: 0,
-                triage: { escalado: true, alarmas: ctx.entrante.revision.alarmas.map((a) => a.tipo) },
-              });
-            } finally {
-              if (e.peticionId) progreso.delete(e.peticionId);
-            }
-          }
-          mensaje = await mensajeDeTriage(ctx, ctx.entrante, e.mensaje);
+        if (e.asincrono && e.peticionId) {
+          const id = e.peticionId;
+          if (enCurso.has(id) || resultados.has(id)) throw new ErrorDeNegocio("CONFLICT", "Esa petición ya se recibió.");
+          enCurso.set(id, ctx.usuario.id);
+          void atenderChat(ctx, e)
+            .then((cuerpo) => guardarResultado(id, ctx.usuario.id, 200, cuerpo))
+            .catch((error) => {
+              const r = respuestaDeError(error);
+              guardarResultado(id, ctx.usuario.id, r.estado, r.cuerpo);
+            })
+            .finally(() => enCurso.delete(id));
+          return responder(res, 202, { pendiente: true, peticionId: id });
         }
-        let r;
-        try {
-          r = await conversar(ctx, config, mensaje, e.sesionId, avisar);
-        } finally {
-          if (e.peticionId) progreso.delete(e.peticionId);
-        }
-        if (r.sesionId) duenoDeSesion.set(r.sesionId, ctx.usuario.id);
-        return responder(res, 200, {
-          respuesta: r.texto,
-          sesionId: r.sesionId,
-          propuestas: ctx.emitidas,
-          tarjetas: ctx.tarjetas ?? [],
-          costoUsd: r.costoUsd,
-          ...(ctx.entrante ? { triage: { escalado: (ctx.tarjetas ?? []).some((t) => t.tipo === "escalado"), alarmas: [] } } : {}),
-        });
+        return responder(res, 200, await atenderChat(ctx, e));
       }
 
       if (req.method === "GET" && req.url?.startsWith("/progreso/")) {
@@ -251,7 +295,9 @@ export function crearServidor(config: Config = leerConfig()) {
         if (!UUID.test(id)) throw new ErrorDeNegocio("VALIDATION", "Petición inválida.");
         const ctx = await contexto(req, true);
         const p = progreso.get(id);
-        return responder(res, 200, { etapa: p && p.u === ctx.usuario.id ? p.etapa : null });
+        const r = resultados.get(id);
+        if (r && r.u === ctx.usuario.id) return responder(res, 200, { etapa: null, enCurso: false, listo: true, estado: r.estado, cuerpo: r.cuerpo });
+        return responder(res, 200, { etapa: p && p.u === ctx.usuario.id ? p.etapa : null, enCurso: enCurso.get(id) === ctx.usuario.id });
       }
 
       if (req.method === "POST" && req.url === "/importar-whatsapp") {
@@ -275,13 +321,8 @@ export function crearServidor(config: Config = leerConfig()) {
 
       return responder(res, 404, fallo(new ErrorDeNegocio("NOT_FOUND", "Ruta no encontrada.")));
     } catch (error) {
-      const err =
-        error instanceof z.ZodError
-          ? new ErrorDeNegocio("VALIDATION", "Petición inválida.", { problemas: error.issues.map((i) => `${i.path.join(".")}: ${i.message}`) })
-          : error;
-      const cuerpo = fallo(err);
-      if (!(err instanceof ErrorDeNegocio)) console.error("[agente] error no controlado", err);
-      return responder(res, ESTADO_HTTP[cuerpo.error!.code] ?? 500, cuerpo);
+      const r = respuestaDeError(error);
+      return responder(res, r.estado, r.cuerpo);
     }
   });
 }
