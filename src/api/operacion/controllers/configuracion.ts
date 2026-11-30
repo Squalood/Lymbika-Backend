@@ -1,0 +1,434 @@
+/**
+ * Configuración de la operación para dirección (/dashboard/configuracion),
+ * para no usar el admin de Strapi. Solo `nivelEquipo` direccion o
+ * direccion_medica (Dr. Parra y Dra. Calleros). Escribe en los mismos datos que
+ * ya existen, sin duplicar: perfil del usuario (users-permissions), Agenda de
+ * médico, el procedimiento `triage-whatsapp` y los Ajustes de operación.
+ *
+ * - GET  /operacion/configuracion                    todo lo de la pantalla
+ * - POST /operacion/configuracion/equipo             alta (usuario existente por correo o nuevo)
+ * - PUT  /operacion/configuracion/equipo/:documentId edición y activar/desactivar
+ * - POST /operacion/configuracion/agendas            agenda de un médico
+ * - PUT  /operacion/configuracion/agendas/:documentId
+ * - PUT  /operacion/configuracion/triage             responsable, respaldo y sus bloques
+ * - PUT  /operacion/configuracion/rutinas            correo encendido/apagado
+ *
+ * Cada cambio queda en la bitácora (actividad `sistema`, sin caso) con quién lo
+ * hizo, lo de antes y lo de después. Nunca se registra una contraseña.
+ */
+
+import crypto from "node:crypto";
+import { CAMPOS_USUARIO, nombreDeUsuario } from "../../case/utils/alcance";
+import { CLAVE_TRIAGE } from "../utils/alertas";
+import { correoApagadoEnServidor, guardarAjustes, leerAjustes } from "../utils/ajustes";
+import { RUTINAS } from "../utils/reloj";
+import { AREAS } from "../utils/tipos";
+
+const USER = "plugin::users-permissions.user";
+const AGENDA = "api::agenda-medico.agenda-medico";
+const PROC = "api::procedimiento.procedimiento";
+const NIVELES = ["operativo", "control", "tecnico", "direccion_medica", "direccion"] as const;
+const TIPOS_AGENDA = ["google", "doctoralia", "whatsapp"] as const;
+const DIAS = ["dom", "lun", "mar", "mie", "jue", "vie", "sab"];
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CAMPOS_PERFIL = [...CAMPOS_USUARIO, "email", "whatsapp", "horasJornada", "bloqueInicio", "bloqueFin", "areasTrabajo", "nivelEquipo", "veConfidencial", "blocked"];
+
+class Invalido extends Error {}
+
+const texto = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+const minutos = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+
+/** Roles del equipo: los que pueden leer casos (igual que verificarAcceso del dashboard). */
+async function rolesDelEquipo(strapi: any) {
+  const permisos = await strapi.db.query("plugin::users-permissions.permission").findMany({
+    where: { action: "api::case.case.find" },
+    populate: { role: { select: ["id", "name", "type"] } },
+  });
+  const vistos = new Map<number, { id: number; nombre: string }>();
+  for (const p of permisos) if (p.role?.id && !vistos.has(p.role.id)) vistos.set(p.role.id, { id: p.role.id, nombre: p.role.name });
+  return [...vistos.values()];
+}
+
+async function puedeConfigurar(strapi: any, userId: number) {
+  const u = await strapi.db.query(USER).findOne({ where: { id: userId }, select: ["nivelEquipo", "blocked"] });
+  return Boolean(u && !u.blocked && ["direccion", "direccion_medica"].includes(u.nivelEquipo));
+}
+
+const dtoPersona = (u: any) => ({
+  documentId: u.documentId,
+  nombre: u.firstName ?? "",
+  apellido: u.lastName ?? "",
+  nombreCompleto: nombreDeUsuario(u),
+  email: u.email ?? null,
+  whatsapp: u.whatsapp ?? null,
+  horasJornada: u.horasJornada == null ? null : Number(u.horasJornada),
+  bloqueInicio: u.bloqueInicio ?? null,
+  bloqueFin: u.bloqueFin ?? null,
+  areas: Array.isArray(u.areasTrabajo) ? u.areasTrabajo : [],
+  nivel: u.nivelEquipo ?? null,
+  veConfidencial: Boolean(u.veConfidencial),
+  activo: !u.blocked,
+  rol: u.role ? { id: u.role.id, nombre: u.role.name } : null,
+});
+
+/**
+ * Valida los campos de perfil que llegan del formulario. Solo los presentes;
+ * nada más del cuerpo pasa (ni rol, ni contraseña, ni membresía).
+ */
+function perfilValido(d: any, parcial = true): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (d.nombre !== undefined) {
+    const n = texto(d.nombre, 60);
+    if (!n) throw new Invalido("El nombre es obligatorio.");
+    out.firstName = n;
+  }
+  if (d.apellido !== undefined) out.lastName = texto(d.apellido, 60) || null;
+  if (d.email !== undefined) {
+    const e = texto(d.email, 120).toLowerCase();
+    if (!CORREO.test(e)) throw new Invalido("Correo inválido.");
+    out.email = e;
+  }
+  if (d.whatsapp !== undefined) {
+    const w = String(d.whatsapp ?? "").replace(/\D/g, "");
+    if (w && w.length !== 10) throw new Invalido("El WhatsApp debe tener 10 dígitos.");
+    out.whatsapp = w || null;
+  }
+  if (d.horasJornada !== undefined) {
+    const h = d.horasJornada === null || d.horasJornada === "" ? null : Number(d.horasJornada);
+    if (h !== null && (!Number.isFinite(h) || h < 0 || h > 12)) throw new Invalido("La jornada debe ser de 0 a 12 horas.");
+    out.horasJornada = h;
+  }
+  if (d.bloqueInicio !== undefined || d.bloqueFin !== undefined) {
+    const ini = d.bloqueInicio ? String(d.bloqueInicio) : null;
+    const fin = d.bloqueFin ? String(d.bloqueFin) : null;
+    if (Boolean(ini) !== Boolean(fin)) throw new Invalido("El bloque de horario lleva inicio y fin (o ninguno).");
+    if (ini && fin && (!HHMM.test(ini) || !HHMM.test(fin) || minutos(ini) >= minutos(fin))) throw new Invalido("Bloque inválido: usa HH:MM y que el inicio sea antes del fin.");
+    out.bloqueInicio = ini;
+    out.bloqueFin = fin;
+  }
+  if (d.areas !== undefined) {
+    if (!Array.isArray(d.areas) || d.areas.some((a: unknown) => !(AREAS as readonly string[]).includes(String(a)))) throw new Invalido("Áreas inválidas.");
+    out.areasTrabajo = [...new Set(d.areas.map(String))];
+  }
+  if (d.nivel !== undefined) {
+    if (!(NIVELES as readonly string[]).includes(d.nivel)) throw new Invalido("Nivel inválido.");
+    out.nivelEquipo = d.nivel;
+  }
+  if (d.veConfidencial !== undefined) out.veConfidencial = d.veConfidencial === true;
+  if (d.activo !== undefined) out.blocked = d.activo !== true;
+  if (!parcial && !out.firstName) throw new Invalido("El nombre es obligatorio.");
+  return out;
+}
+
+function horarioValido(h: unknown) {
+  if (h == null) return null;
+  if (typeof h !== "object" || Array.isArray(h)) throw new Invalido("Horario inválido.");
+  const out: Record<string, Array<[string, string]>> = {};
+  for (const [dia, tramos] of Object.entries(h as Record<string, unknown>)) {
+    if (!DIAS.includes(dia)) throw new Invalido(`Día inválido: ${dia}.`);
+    if (!Array.isArray(tramos)) throw new Invalido("Horario inválido.");
+    const ok = tramos.map((t) => {
+      if (!Array.isArray(t) || t.length !== 2 || !HHMM.test(String(t[0])) || !HHMM.test(String(t[1])) || minutos(String(t[0])) >= minutos(String(t[1]))) {
+        throw new Invalido(`Tramo inválido el ${dia}: usa HH:MM y que el inicio sea antes del fin.`);
+      }
+      return [String(t[0]), String(t[1])] as [string, string];
+    });
+    if (ok.length) out[dia] = ok;
+  }
+  return out;
+}
+
+function agendaValida(d: any, parcial: boolean): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  if (d.tipo !== undefined || !parcial) {
+    if (!(TIPOS_AGENDA as readonly string[]).includes(d.tipo)) throw new Invalido("Tipo de agenda inválido (google, doctoralia o whatsapp).");
+    out.tipo = d.tipo;
+  }
+  if (d.calendarioId !== undefined) out.calendarioId = texto(d.calendarioId, 200) || null;
+  if (d.enlaceDoctoralia !== undefined) {
+    const e = texto(d.enlaceDoctoralia, 500);
+    if (e && !/^https:\/\/(www\.)?doctoralia\.com\.mx\//.test(e)) throw new Invalido("El enlace de Doctoralia debe empezar con https://www.doctoralia.com.mx/");
+    out.enlaceDoctoralia = e || null;
+  }
+  if (d.whatsapp !== undefined) {
+    const w = String(d.whatsapp ?? "").replace(/\D/g, "");
+    if (w && w.length !== 10) throw new Invalido("El WhatsApp del médico debe tener 10 dígitos.");
+    out.whatsapp = w || null;
+  }
+  if (d.duracionMin !== undefined) {
+    const n = Number(d.duracionMin);
+    if (!Number.isInteger(n) || n < 10 || n > 240) throw new Invalido("La duración de la consulta va de 10 a 240 minutos.");
+    out.duracionMin = n;
+  }
+  if (d.horario !== undefined) out.horario = horarioValido(d.horario);
+  if (d.activo !== undefined) out.activo = d.activo === true;
+  if (d.notas !== undefined) out.notas = texto(d.notas, 1000) || null;
+  const tipo = (out.tipo ?? d.tipoActual) as string | undefined;
+  if (tipo === "google" && out.calendarioId === null) throw new Invalido("Con Google Calendar, el calendario es obligatorio.");
+  if (tipo === "doctoralia" && out.enlaceDoctoralia === null) throw new Invalido("Con Doctoralia, el enlace es obligatorio.");
+  if (tipo === "whatsapp" && out.whatsapp === null) throw new Invalido("Con agenda por WhatsApp, el número del médico es obligatorio.");
+  return out;
+}
+
+const soloCambios = (antes: Record<string, unknown>, despues: Record<string, unknown>) =>
+  Object.fromEntries(Object.keys(despues).filter((k) => JSON.stringify(antes[k] ?? null) !== JSON.stringify(despues[k] ?? null)).map((k) => [k, { de: antes[k] ?? null, a: despues[k] ?? null }]));
+
+export default ({ strapi }) => {
+  async function registrar(autorId: number, seccion: string, objetivo: string, descripcion: string, cambios: Record<string, unknown>) {
+    try {
+      await strapi.service("api::actividad.actividad").registrar({
+        casoDocumentId: null,
+        autorId,
+        tipo: "sistema",
+        texto: `Configuración · ${seccion}: ${descripcion}`.slice(0, 2000),
+        cambios: { configuracion: seccion, objetivo, cambios },
+        opKey: `config:${seccion}:${objetivo}:${Date.now()}:${crypto.randomBytes(3).toString("hex")}`,
+      });
+    } catch (error: any) {
+      strapi.log.error(`[configuracion] no se registró en la bitácora: ${error.message}`);
+    }
+  }
+
+  /** Corre `fn` con la verificación de dirección y traduce errores de validación a 400. */
+  async function conDireccion(ctx, fn: () => Promise<unknown>) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    if (!(await puedeConfigurar(strapi, user.id))) return ctx.forbidden("Solo dirección puede cambiar la configuración.");
+    try {
+      ctx.body = { data: await fn() };
+    } catch (e: any) {
+      if (e instanceof Invalido) return ctx.badRequest(e.message);
+      throw e;
+    }
+  }
+
+  async function personaDelEquipo(documentId: string) {
+    const roles = (await rolesDelEquipo(strapi)).map((r) => r.id);
+    return strapi.db.query(USER).findOne({
+      where: { documentId, role: { id: { $in: roles.length ? roles : [-1] } } },
+      select: CAMPOS_PERFIL,
+      populate: { role: { select: ["id", "name"] } },
+    });
+  }
+
+  async function correoLibre(email: string, salvoId?: number) {
+    const otro = await strapi.db.query(USER).findOne({ where: { email: { $eqi: email } }, select: ["id"] });
+    return !otro || otro.id === salvoId;
+  }
+
+  return {
+    async leer(ctx) {
+      return conDireccion(ctx, async () => {
+        const roles = await rolesDelEquipo(strapi);
+        const [equipo, agendas, doctores, proc, ajustes, entregas, cambios] = await Promise.all([
+          strapi.db.query(USER).findMany({
+            where: { role: { id: { $in: roles.length ? roles.map((r) => r.id) : [-1] } } },
+            select: CAMPOS_PERFIL,
+            populate: { role: { select: ["id", "name"] } },
+            orderBy: [{ firstName: "asc" }],
+            limit: 500,
+          }),
+          strapi.db.query(AGENDA).findMany({ populate: { doctor: { select: ["documentId", "doctorName"] } }, limit: 1000 }),
+          strapi.db.query("api::doctor.doctor").findMany({ where: { publishedAt: { $notNull: true } }, select: ["documentId", "doctorName"], orderBy: [{ doctorName: "asc" }], limit: 1000 }),
+          strapi.db.query(PROC).findOne({
+            where: { clave: CLAVE_TRIAGE },
+            populate: { responsable: { select: ["documentId"] }, respaldo: { select: ["documentId"] } },
+          }),
+          leerAjustes(strapi),
+          strapi.db.query("api::entrega.entrega").findMany({ select: ["opKey", "createdAt"], orderBy: [{ createdAt: "desc" }], limit: 1000 }),
+          strapi.db.query("api::actividad.actividad").findMany({
+            where: { tipo: "sistema", caso: { id: { $null: true } }, opKey: { $startsWith: "config:" } },
+            orderBy: [{ fecha: "desc" }],
+            limit: 30,
+            select: ["texto", "fecha", "cambios"],
+            populate: { autor: { select: CAMPOS_USUARIO } },
+          }),
+        ]);
+        const ultimaEntrega: Record<string, string> = {};
+        for (const e of entregas) {
+          const r = String(e.opKey ?? "").split(":")[0];
+          if ((RUTINAS as readonly string[]).includes(r) && !ultimaEntrega[r]) ultimaEntrega[r] = new Date(e.createdAt).toISOString();
+        }
+        return {
+          equipo: equipo.map(dtoPersona),
+          roles,
+          areas: AREAS,
+          niveles: NIVELES,
+          agendas: agendas.map((a: any) => ({
+            documentId: a.documentId,
+            doctor: a.doctor ? { documentId: a.doctor.documentId, nombre: a.doctor.doctorName } : null,
+            tipo: a.tipo,
+            calendarioId: a.calendarioId ?? null,
+            enlaceDoctoralia: a.enlaceDoctoralia ?? null,
+            whatsapp: a.whatsapp ?? null,
+            duracionMin: a.duracionMin ?? 30,
+            horario: a.horario ?? null,
+            activo: a.activo !== false,
+            notas: a.notas ?? null,
+          })),
+          doctores: doctores.map((d: any) => ({ documentId: d.documentId, nombre: d.doctorName })),
+          triage: { responsable: proc?.responsable?.documentId ?? null, respaldo: proc?.respaldo?.documentId ?? null, configurado: Boolean(proc) },
+          rutinas: {
+            correoRutinas: ajustes.correoRutinas,
+            correoApagadoEnServidor: correoApagadoEnServidor(),
+            automaticas: process.env.OPERACION_CRON === "true",
+            ultimaRevision: ajustes.ultimasCorridas,
+            ultimaEntrega,
+            lista: RUTINAS,
+          },
+          bitacora: cambios.map((c: any) => ({ texto: c.texto, fecha: c.fecha, autor: c.autor ? nombreDeUsuario(c.autor) : null })),
+        };
+      });
+    },
+
+    async altaPersona(ctx) {
+      return conDireccion(ctx, async () => {
+        const d = ctx.request.body?.data ?? {};
+        const email = texto(d.email, 120).toLowerCase();
+        if (!CORREO.test(email)) throw new Invalido("Correo inválido.");
+        const roles = await rolesDelEquipo(strapi);
+        const rol = roles.find((r) => r.id === Number(d.rol)) ?? (roles.length === 1 ? roles[0] : null);
+        if (!rol) throw new Invalido("Elige el rol del equipo.");
+        const perfil = perfilValido({ ...d, email: undefined, activo: true }, false);
+        const existente = await strapi.db.query(USER).findOne({ where: { email: { $eqi: email } }, select: CAMPOS_PERFIL, populate: { role: { select: ["id", "name"] } } });
+        let contrasenaTemporal: string | null = null;
+        let documentId: string;
+        if (existente) {
+          await strapi.db.query(USER).update({ where: { id: existente.id }, data: { ...perfil, role: rol.id } });
+          documentId = existente.documentId;
+        } else {
+          contrasenaTemporal = crypto.randomBytes(9).toString("base64url");
+          const base = email.split("@")[0].replace(/[^a-z0-9._-]/gi, "").slice(0, 30) || "equipo";
+          let username = base;
+          for (let i = 2; await strapi.db.query(USER).findOne({ where: { username }, select: ["id"] }); i++) username = `${base}${i}`;
+          const creado = await strapi.plugin("users-permissions").service("user").add({
+            username,
+            email,
+            password: contrasenaTemporal,
+            provider: "local",
+            confirmed: true,
+            blocked: false,
+            role: rol.id,
+          });
+          await strapi.db.query(USER).update({ where: { id: creado.id }, data: perfil });
+          documentId = creado.documentId;
+        }
+        const fila = await personaDelEquipo(documentId);
+        await registrar(ctx.state.user.id, "Equipo", documentId, `alta de ${dtoPersona(fila).nombreCompleto} (${email})${existente ? ", usuario existente" : ", usuario nuevo"}`, {
+          rol: rol.nombre,
+          ...soloCambios({}, perfil),
+        });
+        return { persona: dtoPersona(fila), creado: !existente, contrasenaTemporal };
+      });
+    },
+
+    async guardarPersona(ctx) {
+      return conDireccion(ctx, async () => {
+        const fila = await personaDelEquipo(String(ctx.params.documentId ?? ""));
+        if (!fila) throw new Invalido("Esa persona no es del equipo.");
+        const d = ctx.request.body?.data ?? {};
+        const perfil = perfilValido(d);
+        if (fila.id === ctx.state.user.id && (perfil.blocked === true || (perfil.nivelEquipo && !["direccion", "direccion_medica"].includes(String(perfil.nivelEquipo))))) {
+          throw new Invalido("No puedes desactivarte ni quitarte el nivel de dirección a ti mismo.");
+        }
+        if (perfil.email && !(await correoLibre(String(perfil.email), fila.id))) throw new Invalido("Ese correo ya lo usa otro usuario.");
+        const antes = Object.fromEntries(Object.keys(perfil).map((k) => [k, fila[k]]));
+        await strapi.db.query(USER).update({ where: { id: fila.id }, data: perfil });
+        const cambios = soloCambios(antes, perfil);
+        if (Object.keys(cambios).length) await registrar(ctx.state.user.id, "Equipo", fila.documentId, `${nombreDeUsuario(fila)}: ${Object.keys(cambios).join(", ")}`, cambios);
+        return { persona: dtoPersona(await personaDelEquipo(fila.documentId)) };
+      });
+    },
+
+    async crearAgenda(ctx) {
+      return conDireccion(ctx, async () => {
+        const d = ctx.request.body?.data ?? {};
+        const doctor = await strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: String(d.doctor ?? ""), publishedAt: { $notNull: true } }, select: ["documentId", "doctorName"] });
+        if (!doctor) throw new Invalido("Elige un médico publicado.");
+        const ya = await strapi.db.query(AGENDA).findOne({ where: { doctor: { documentId: doctor.documentId } }, select: ["documentId"] });
+        if (ya) throw new Invalido("Ese médico ya tiene agenda: edítala.");
+        const datos = agendaValida({ duracionMin: 30, activo: true, ...d }, false);
+        const creada = await strapi.documents(AGENDA).create({ data: { ...datos, doctor: doctor.documentId } as any });
+        await registrar(ctx.state.user.id, "Agenda", creada.documentId, `agenda de ${doctor.doctorName} (${datos.tipo})`, soloCambios({}, datos));
+        return { documentId: creada.documentId };
+      });
+    },
+
+    async guardarAgenda(ctx) {
+      return conDireccion(ctx, async () => {
+        const fila = await strapi.db.query(AGENDA).findOne({ where: { documentId: String(ctx.params.documentId ?? "") }, populate: { doctor: { select: ["doctorName"] } } });
+        if (!fila) throw new Invalido("Esa agenda no existe.");
+        const datos = agendaValida({ ...(ctx.request.body?.data ?? {}), tipoActual: fila.tipo }, true);
+        const final = { ...fila, ...datos };
+        if (final.tipo === "google" && !final.calendarioId) throw new Invalido("Con Google Calendar, el calendario es obligatorio.");
+        if (final.tipo === "doctoralia" && !final.enlaceDoctoralia) throw new Invalido("Con Doctoralia, el enlace es obligatorio.");
+        if (final.tipo === "whatsapp" && !final.whatsapp) throw new Invalido("Con agenda por WhatsApp, el número del médico es obligatorio.");
+        const antes = Object.fromEntries(Object.keys(datos).map((k) => [k, fila[k]]));
+        await strapi.documents(AGENDA).update({ documentId: fila.documentId, data: datos as any });
+        const cambios = soloCambios(antes, datos);
+        if (Object.keys(cambios).length) await registrar(ctx.state.user.id, "Agenda", fila.documentId, `${fila.doctor?.doctorName ?? "médico"}: ${Object.keys(cambios).join(", ")}`, cambios);
+        return { documentId: fila.documentId };
+      });
+    },
+
+    async guardarTriage(ctx) {
+      return conDireccion(ctx, async () => {
+        const d = ctx.request.body?.data ?? {};
+        const resp = await personaDelEquipo(String(d.responsable ?? ""));
+        if (!resp || resp.blocked) throw new Invalido("El responsable debe ser alguien activo del equipo.");
+        const resp2 = d.respaldo ? await personaDelEquipo(String(d.respaldo)) : null;
+        if (d.respaldo && (!resp2 || resp2.blocked)) throw new Invalido("El respaldo debe ser alguien activo del equipo.");
+        if (resp2 && resp2.id === resp.id) throw new Invalido("El respaldo debe ser otra persona.");
+        // Bloques de horario de cada uno (opcional), con la misma validación del perfil.
+        for (const [quien, fila] of [["bloqueResponsable", resp], ["bloqueRespaldo", resp2]] as const) {
+          const b = d[quien];
+          if (!b || !fila) continue;
+          const perfil = perfilValido({ bloqueInicio: b.inicio ?? null, bloqueFin: b.fin ?? null });
+          const antes = { bloqueInicio: fila.bloqueInicio, bloqueFin: fila.bloqueFin };
+          await strapi.db.query(USER).update({ where: { id: fila.id }, data: perfil });
+          const cambios = soloCambios(antes, perfil);
+          if (Object.keys(cambios).length) await registrar(ctx.state.user.id, "Triage", fila.documentId, `bloque de ${nombreDeUsuario(fila)}`, cambios);
+        }
+        const proc = await strapi.db.query(PROC).findOne({ where: { clave: CLAVE_TRIAGE }, populate: { responsable: { select: ["documentId"] }, respaldo: { select: ["documentId"] } } });
+        const datos = { responsable: resp.id, respaldo: resp2?.id ?? null };
+        if (proc) {
+          await strapi.documents(PROC).update({ documentId: proc.documentId, data: datos as any });
+        } else {
+          await strapi.documents(PROC).create({
+            data: {
+              clave: CLAVE_TRIAGE,
+              titulo: "Atender un mensaje de WhatsApp que el asistente escaló",
+              area: "agenda",
+              cuando: "El asistente detectó síntomas, una queja, un precio o convenio no autorizado, o no tuvo certeza de qué pide el contacto.",
+              pasos: "1) Lee el resumen de la tarea. 2) Revisa el chat en WhatsApp. 3) Si son síntomas, sigue el protocolo de alarma. 4) Responde tú al contacto y deja su estado en el caso.",
+              fuente: "Tareas del dashboard (origen WhatsApp).",
+              escalamiento: "operativo",
+              activo: true,
+              confidencial: false,
+              ...datos,
+            } as any,
+          });
+        }
+        await registrar(ctx.state.user.id, "Triage", CLAVE_TRIAGE, `responsable ${nombreDeUsuario(resp)}${resp2 ? `, respaldo ${nombreDeUsuario(resp2)}` : ", sin respaldo"}`, {
+          responsable: { de: proc?.responsable?.documentId ?? null, a: resp.documentId },
+          respaldo: { de: proc?.respaldo?.documentId ?? null, a: resp2?.documentId ?? null },
+        });
+        return { responsable: resp.documentId, respaldo: resp2?.documentId ?? null };
+      });
+    },
+
+    async guardarRutinas(ctx) {
+      return conDireccion(ctx, async () => {
+        const d = ctx.request.body?.data ?? {};
+        if (typeof d.correoRutinas !== "boolean") throw new Invalido("correoRutinas debe ser verdadero o falso.");
+        const antes = await leerAjustes(strapi);
+        await guardarAjustes(strapi, { correoRutinas: d.correoRutinas });
+        if (antes.correoRutinas !== d.correoRutinas) {
+          await registrar(ctx.state.user.id, "Rutinas", "correo", `correo de las rutinas ${d.correoRutinas ? "encendido" : "apagado"}`, { correoRutinas: { de: antes.correoRutinas, a: d.correoRutinas } });
+        }
+        return { correoRutinas: d.correoRutinas, correoApagadoEnServidor: correoApagadoEnServidor() };
+      });
+    },
+  };
+};

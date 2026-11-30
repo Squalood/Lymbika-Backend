@@ -10,6 +10,7 @@
 
 import { diaLocal, sumarDias } from "../../case/utils/fechas";
 import { cargaMinutos, capacidadMinutos, esOperativo, type Miembro } from "./equipo";
+import { casosSinMovimiento, contactosDelDia, cumplimientoPorPersona, listaRosa } from "./jornada";
 import type { CasoOp, EstudioOp, Snapshot, TareaOp } from "./snapshot";
 import { ESTADOS_ABIERTOS } from "./tipos";
 
@@ -384,7 +385,55 @@ export function supervision(lector: Miembro, s: Snapshot, equipo: Miembro[], hoy
       });
     }
   }
-  return { titulo: `Supervisión · ${hoy}`, items: ordenar(items).slice(0, 10) };
+  // Ritmo (pedido del Dr. Parra): 3 h sin avance en jornada y jornadas sin ningún registro.
+  for (const r of listaRosa(equipo, s, hoy, ahora)) {
+    items.push({
+      texto: `${r.persona}: ${r.motivo}${r.siguiente ? ` — su siguiente tarea: ${r.siguiente}` : ""}`,
+      impacto: r.minutos != null ? 85 : 78,
+      pregunta: r.minutos != null ? `¿Qué está atendiendo ${r.persona} y qué le falta para avanzar?` : `¿Qué atendió ${r.persona} hoy que no quedó registrado?`,
+    });
+  }
+  const cumplimiento = cumplimientoPorPersona(equipo, s, hoy, ahora);
+  return {
+    titulo: `Supervisión · ${hoy}`,
+    items: ordenar(items).slice(0, 10),
+    notas: cumplimiento.length ? [`Cumplimiento: ${cumplimiento.map((c) => `${c.persona} ${c.porcentaje}% (${c.completadas}/${c.meta})`).join(" · ")}`] : [],
+    datos: { cumplimiento: cumplimiento.map((c) => ({ persona: c.persona, completadas: c.completadas, meta: c.meta, porcentaje: c.porcentaje, faltaCaptura: c.faltaCaptura })) },
+  };
+}
+
+// ── Cierre del día para dirección ───────────────────────────────────────────
+
+/**
+ * Cumplimiento por persona con evidencia, falta de captura, contactos
+ * registrados por persona y canal, y casos sin ningún movimiento. Solo folios.
+ */
+export function cierre(equipo: Miembro[], s: Snapshot, fecha: string, ahora: Date): Reporte {
+  const cumplimiento = cumplimientoPorPersona(equipo, s, fecha, ahora);
+  const contactos = contactosDelDia(equipo, s, fecha);
+  const sinMov = casosSinMovimiento(s, fecha);
+  const items: Item[] = [
+    ...cumplimiento.map((c) => ({
+      texto: `${c.persona}: ${c.porcentaje}% (${c.completadas} de ${c.meta})${c.faltaCaptura ? " — falta de captura: terminó sin registrar nada" : ""}${
+        c.evidencia.length ? `. Evidencia: ${c.evidencia.slice(0, 3).map((e) => `${e.folio ? `${e.folio} ` : ""}${e.titulo}${e.evidencia ? ` (${e.evidencia})` : " (sin evidencia)"}`).join("; ")}` : ""
+      }`,
+      impacto: c.faltaCaptura ? 90 : 100 - c.porcentaje,
+    })),
+    {
+      texto: `Contactos registrados: ${contactos.total}${contactos.total ? ` — ${contactos.porPersona.map((p) => `${p.persona}: ${p.total} (${Object.entries(p.canales).map(([k, v]) => `${k} ${v}`).join(", ")})`).join("; ")}` : ""}`,
+      impacto: 60,
+    },
+    ...(sinMov.length ? [{ texto: `${sinMov.length} casos abiertos sin ningún movimiento hoy: ${sinMov.slice(0, 10).map((c) => c.folio).join(", ")}${sinMov.length > 10 ? "…" : ""}`, impacto: 55 }] : []),
+  ];
+  return {
+    titulo: `Cierre del día · ${fecha}`,
+    items: ordenar(items),
+    datos: {
+      cumplimiento: cumplimiento.map((c) => ({ persona: c.persona, completadas: c.completadas, meta: c.meta, porcentaje: c.porcentaje, faltaCaptura: c.faltaCaptura, evidencia: c.evidencia.slice(0, 10) })),
+      contactos,
+      sinMovimiento: { total: sinMov.length, folios: sinMov.slice(0, 50).map((c) => c.folio) },
+    },
+  };
 }
 
 // ── Planeación (lunes) y WBR (viernes) ──────────────────────────────────────

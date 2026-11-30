@@ -18,11 +18,30 @@ import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { alertarUrgencia, escalar, type TipoEscalamiento } from "../utils/alertas";
 import { contarCirugias } from "../utils/cirugias";
 import { cargarEquipo, dentroDeHorario, miembroPorId } from "../utils/equipo";
+import { completarConCaptura } from "../utils/captura";
+import {
+  ACCION_DE_CAPTURA,
+  AVISO_SIN_AVANCE_MIN,
+  aplicaCaptura,
+  avanceDelDia,
+  casosSinMovimiento,
+  claveCaptura,
+  contactosDelDia,
+  cumplimientoPorPersona,
+  esEscalamiento,
+  esUrgente,
+  listaRosa,
+  minutosSinAvance,
+  planCaptura,
+  siguienteTarea,
+  textoCorto,
+} from "../utils/jornada";
 import { AREAS } from "../utils/tipos";
 import { RUTINAS, type Rutina, ejecutarRutina } from "../utils/reloj";
 import { capacidadEquipo } from "../utils/rutinas";
 import { cargarSnapshot } from "../utils/snapshot";
 
+const PESO_PRIORIDAD: Record<string, number> = { urgente: 0, alta: 1, normal: 2 };
 const ESCALAMIENTOS: TipoEscalamiento[] = ["operativo", "clinico", "direccion", "urgencia", "contacto"];
 const MAX_DIAS = 400;
 
@@ -94,10 +113,19 @@ export default {
   async hoy(ctx) {
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();
-    const hoy = hoyLocal();
+    const ahora = new Date();
+    const hoy = hoyLocal(ahora);
     const m = await miembroPorId(strapi, user.id);
     const ve = Boolean(m?.veConfidencial);
     const doctor = await doctorDelUsuario(strapi, user.id);
+
+    // Ritmo y captura: con menos de 5 pendientes en su jornada, se completa su
+    // día con tareas de captura (idempotente: una por tipo y día) antes de leer.
+    const s = await cargarSnapshot(strapi, hoy);
+    if (m && !doctor && (await completarConCaptura(strapi, m, s, hoy, ahora))) {
+      s.tareas = (await cargarSnapshot(strapi, hoy)).tareas;
+    }
+
     const filtros: any[] = [
       { responsable: { id: { $eq: user.id } } },
       { estado: { $in: ["pendiente", "en_curso", "bloqueada"] } },
@@ -109,41 +137,144 @@ export default {
       strapi.db.query("api::tarea.tarea").findMany({
         where: { $and: filtros },
         orderBy: [{ vencimiento: "asc" }, { id: "asc" }],
-        limit: 50,
-        select: ["documentId", "titulo", "estado", "prioridad", "vencimiento", "aceptacion", "tipoTrabajo", "confidencial"],
+        limit: 100,
+        select: ["documentId", "titulo", "estado", "prioridad", "vencimiento", "aceptacion", "tipoTrabajo", "confidencial", "origen", "opKey", "createdAt"],
         populate: { caso: { select: ["documentId", "caseNumber"] } },
       }),
       strapi.db.query("api::entrega.entrega").findMany({
         where: { destinatario: { id: user.id }, fecha: { $gte: sumarDias(hoy, -6) } },
         orderBy: [{ createdAt: "desc" }],
-        limit: 20,
+        limit: 30,
         select: ["documentId", "tipo", "fecha", "titulo", "contenido", "respondidaEn", "createdAt"],
       }),
     ]);
-    const dto = (t: any) => ({
-      documentId: t.documentId,
-      titulo: t.titulo,
-      estado: t.estado,
-      prioridad: t.prioridad,
-      vencimiento: t.vencimiento,
-      aceptacion: t.aceptacion,
-      tipoTrabajo: t.tipoTrabajo,
-      confidencial: Boolean(t.confidencial),
-      caso: t.caso ? { documentId: t.caso.documentId, caseNumber: t.caso.caseNumber } : null,
-    });
+    const dto = (t: any) => {
+      const clave = claveCaptura(t.opKey);
+      return {
+        documentId: t.documentId,
+        titulo: t.titulo,
+        estado: t.estado,
+        prioridad: t.prioridad,
+        vencimiento: t.vencimiento,
+        aceptacion: t.aceptacion,
+        tipoTrabajo: t.tipoTrabajo,
+        confidencial: Boolean(t.confidencial),
+        origen: t.origen ?? null,
+        ...(clave ? { captura: clave, accion: ACCION_DE_CAPTURA[clave] ?? null } : {}),
+        caso: t.caso ? { documentId: t.caso.documentId, caseNumber: t.caso.caseNumber } : null,
+      };
+    };
+    const comoOp = (t: any) => ({ origen: t.origen ?? null, tipo: t.tipoTrabajo ?? "", prioridad: t.prioridad ?? "normal", titulo: t.titulo ?? "" });
+    const ordenadas = [...tareas].sort((a: any, b: any) => (PESO_PRIORIDAD[a.prioridad] ?? 2) - (PESO_PRIORIDAD[b.prioridad] ?? 2));
+    const porAceptar = ordenadas.filter((t: any) => t.aceptacion === "pendiente_aceptacion");
+    const resto = ordenadas.filter((t: any) => t.aceptacion !== "pendiente_aceptacion");
+    const escalados = resto.filter((t: any) => esEscalamiento(comoOp(t)));
+    const confidenciales = resto.filter((t: any) => !escalados.includes(t) && t.confidencial);
+    const bloqueadas = resto.filter((t: any) => !escalados.includes(t) && !confidenciales.includes(t) && t.estado === "bloqueada");
+    const comunes = resto.filter((t: any) => !escalados.includes(t) && !confidenciales.includes(t) && !bloqueadas.includes(t));
     const ultimoBrief = entregas.find((e: any) => e.tipo === "brief") ?? null;
+    const supervision = entregas.find((e: any) => e.tipo === "supervision" && e.fecha === hoy) ?? null;
+    const cierre = entregas.find((e: any) => e.tipo === "cierre") ?? null;
+
+    // Ritmo del día: en jornada, avance, 90 min sin avance y siguiente tarea.
+    const enJornada = Boolean(m && m.horasJornada > 0 && dentroDeHorario(m, ahora));
+    const sinAvanceMin = m ? minutosSinAvance(m, s, hoy, ahora) : null;
+    const sig = m ? siguienteTarea(m, s, hoy) : null;
+    const esControl = Boolean(m?.areas.includes("control"));
+    const esDireccion = Boolean(m && ["direccion", "direccion_medica"].includes(m.nivel));
+    const equipo = esControl || esDireccion ? await cargarEquipo(strapi) : [];
+    const sinMov = esDireccion ? casosSinMovimiento(s, hoy) : [];
+
     ctx.body = {
       data: {
         fecha: hoy,
-        persona: m ? { nombre: m.nombre, horario: `${m.inicio}–${m.fin}`, areas: m.areas, nivel: m.nivel, veConfidencial: ve } : null,
-        vencidas: tareas.filter((t: any) => t.vencimiento && t.vencimiento < hoy).map(dto),
-        hoy: tareas.filter((t: any) => !t.vencimiento || t.vencimiento >= hoy).map(dto),
-        porAceptar: tareas.filter((t: any) => t.aceptacion === "pendiente_aceptacion").map(dto),
+        persona: m ? { nombre: m.nombre, horario: `${m.inicio}–${m.fin}`, areas: m.areas, nivel: m.nivel, veConfidencial: ve, enJornada } : null,
+        escalados: escalados.map(dto),
+        vencidas: comunes.filter((t: any) => t.vencimiento && t.vencimiento < hoy).map(dto),
+        hoy: comunes.filter((t: any) => !t.vencimiento || t.vencimiento >= hoy).map(dto),
+        bloqueadas: bloqueadas.map(dto),
+        confidenciales: confidenciales.map(dto),
+        porAceptar: porAceptar.map(dto),
         ultimoBrief,
+        supervision: supervision ? { documentId: supervision.documentId, titulo: supervision.titulo, contenido: supervision.contenido } : null,
+        cierre: cierre ? { documentId: cierre.documentId, titulo: cierre.titulo, fecha: cierre.fecha, contenido: cierre.contenido } : null,
         preguntasSinResponder: entregas.filter((e: any) => e.tipo === "pregunta" && !e.respondidaEn && e.fecha === hoy),
         entregas: entregas.map((e: any) => ({ documentId: e.documentId, tipo: e.tipo, fecha: e.fecha, titulo: e.titulo, respondida: Boolean(e.respondidaEn) })),
+        avance: m && aplicaCaptura(m) ? (({ evidencia, ...a }) => a)(avanceDelDia(m, s, hoy)) : null,
+        sinAvance:
+          sinAvanceMin != null && sinAvanceMin >= AVISO_SIN_AVANCE_MIN
+            ? { minutos: sinAvanceMin, siguiente: sig ? { documentId: sig.documentId, titulo: textoCorto(sig) } : null }
+            : null,
+        // "Nunca sin pendientes": lo que falta capturar, con su botón (también fuera de jornada, sin crear tareas).
+        captura: m ? planCaptura(m, s).map((i) => ({ clave: i.clave, titulo: i.titulo, accion: i.accion })) : [],
+        rosa: esControl ? listaRosa(equipo, s, hoy, ahora) : null,
+        direccion: esDireccion
+          ? {
+              cumplimiento: cumplimientoPorPersona(equipo, s, hoy, ahora).map(({ evidencia, ...c }) => ({ ...c, evidencia: evidencia.slice(0, 10) })),
+              contactos: contactosDelDia(equipo, s, hoy),
+              sinMovimiento: { total: sinMov.length, casos: sinMov.slice(0, 50) },
+              faltaCaptura: listaRosa(equipo, s, hoy, ahora).filter((r) => /falta de captura/.test(r.motivo)).map((r) => r.persona),
+            }
+          : null,
       },
     };
+  },
+
+  /**
+   * GET /operacion/avisos?desde=ISO — ligero, para el contador del menú y las
+   * notificaciones del navegador (cada 2 min). Solo conteos y lo nuevo desde
+   * `desde`, con folios. Fuera de jornada no hay "nuevos" (no se avisa).
+   */
+  async avisos(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    const ahora = new Date();
+    const hoy = hoyLocal(ahora);
+    const m = await miembroPorId(strapi, user.id);
+    const ve = Boolean(m?.veConfidencial);
+    const doctor = await doctorDelUsuario(strapi, user.id);
+    const desdeCrudo = typeof ctx.query.desde === "string" ? ctx.query.desde : "";
+    const desde = !Number.isNaN(Date.parse(desdeCrudo)) ? new Date(desdeCrudo) : new Date(ahora.getTime() - 2 * 3600_000);
+    const base: any[] = [{ responsable: { id: { $eq: user.id } } }, { estado: { $in: ["pendiente", "en_curso", "bloqueada"] } }];
+    if (!ve) base.push({ confidencial: { $ne: true } });
+    if (doctor) base.push({ caso: filtroCasoDeDoctor(doctor) });
+    const [pendientes, nuevas, preguntas, alertas] = await Promise.all([
+      strapi.db.query("api::tarea.tarea").count({
+        where: { $and: [...base, { $or: [{ vencimiento: { $lte: hoy } }, { vencimiento: { $null: true } }, { aceptacion: "pendiente_aceptacion" }] }] },
+      }),
+      strapi.db.query("api::tarea.tarea").findMany({
+        where: { $and: [...base, { $or: [{ createdAt: { $gt: desde } }, { $and: [{ aceptacion: "pendiente_aceptacion" }, { updatedAt: { $gt: desde } }] }] }] },
+        orderBy: [{ createdAt: "desc" }],
+        limit: 20,
+        select: ["documentId", "titulo", "prioridad", "tipoTrabajo", "origen", "confidencial", "createdAt"],
+        populate: { caso: { select: ["documentId", "caseNumber"] } },
+      }),
+      strapi.db.query("api::entrega.entrega").count({ where: { destinatario: { id: user.id }, tipo: "pregunta", fecha: hoy, respondidaEn: { $null: true } } }),
+      strapi.db.query("api::entrega.entrega").findMany({
+        where: { destinatario: { id: user.id }, tipo: "alerta", createdAt: { $gt: desde } },
+        select: ["documentId", "titulo", "createdAt"],
+        limit: 10,
+      }),
+    ]);
+    const enJornada = Boolean(m && m.horasJornada > 0 && dentroDeHorario(m, ahora));
+    const nuevos = enJornada
+      ? [
+          ...alertas.map((e: any) => ({ id: e.documentId, tipo: "alerta", titulo: e.titulo, folio: null, caso: null, urgente: true, en: e.createdAt })),
+          ...nuevas.map((t: any) => {
+            const op = { origen: t.origen ?? null, tipo: t.tipoTrabajo ?? "", prioridad: t.prioridad ?? "normal", titulo: t.titulo ?? "" };
+            return {
+              id: t.documentId,
+              tipo: esEscalamiento(op) ? "escalamiento" : "tarea",
+              titulo: t.confidencial ? "Tarea confidencial" : t.titulo,
+              folio: t.caso?.caseNumber ?? null,
+              caso: t.caso?.documentId ?? null,
+              urgente: esUrgente(op),
+              en: t.createdAt,
+            };
+          }),
+        ]
+      : [];
+    ctx.body = { data: { ahora: ahora.toISOString(), enJornada, pendientes: pendientes + preguntas, preguntas, nuevos } };
   },
 
   async carga(ctx) {

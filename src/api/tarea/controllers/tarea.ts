@@ -16,6 +16,7 @@
  *   `responsableSugerido` (sobrecarga para control).
  */
 
+import { asignarSiguiente } from "../../operacion/utils/captura";
 import { factories } from "@strapi/strapi";
 import {
   CAMPOS_USUARIO,
@@ -293,6 +294,8 @@ export default factories.createCoreController(UID, ({ strapi }) => {
         if (motivo) cambios.motivo = motivo;
         cambios.bloqueadaDesde = data.estado === "bloqueada" ? (tarea.bloqueadaDesde ?? new Date().toISOString()) : null;
         cambios.completadaEn = data.estado === "hecha" ? new Date().toISOString() : null;
+        // "Empezar" cuenta como avance de la jornada (ritmo: 90 min / 3 h sin avance).
+        if (data.estado === "en_curso" && !tarea.iniciadaEn) cambios.iniciadaEn = new Date().toISOString();
       }
       if (data.evidencia !== undefined) {
         cambios.evidencia = typeof data.evidencia === "string" ? data.evidencia.trim().slice(0, 2000) || null : null;
@@ -332,7 +335,10 @@ export default factories.createCoreController(UID, ({ strapi }) => {
 
       await strapi.documents(UID).update({ documentId: tarea.documentId, data: cambios as any });
       const fila = await strapi.db.query(UID).findOne({ where: { documentId: tarea.documentId }, populate: POPULATE });
-      ctx.body = { data: dtoTarea(fila) };
+      // Ritmo: al completar una tarea propia, la siguiente de su área (o captura) sin esperar.
+      const siguiente =
+        cambios.estado === "hecha" && tarea.estado !== "hecha" && fila?.responsable?.id === user.id ? await asignarSiguiente(strapi, user.id) : null;
+      ctx.body = { data: dtoTarea(fila), ...(siguiente ? { meta: { siguiente } } : {}) };
     },
 
     // PUT /tareas/:id/aceptar — solo la persona a quien se traspasó.

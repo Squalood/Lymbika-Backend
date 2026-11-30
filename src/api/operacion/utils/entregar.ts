@@ -5,15 +5,22 @@
  * aunque el reloj corra varias veces o el servidor se reinicie.
  *
  * Nunca lanza: un correo fallido queda como `correo: fallido` y el resto sigue.
+ *
+ * Correo de las rutinas: se apaga con OPERACION_CORREO=false (servidor) o desde
+ * /dashboard/configuracion (ajustes). Apagado, las rutinas (brief, seguimiento,
+ * supervisión…) se generan y quedan en el panel "Hoy", pero no salen por correo
+ * (`correo: apagado`). Las alertas de urgencia clínica sí salen: no son rutinas
+ * y no se silencian.
  * Contenido con folios, sin nombres de pacientes ni datos clínicos (regla 12).
  */
 
 import type { Miembro } from "./equipo";
+import { correoApagadoEnServidor, leerAjustes } from "./ajustes";
 import { aTexto, type Reporte } from "./rutinas";
 
 const UID = "api::entrega.entrega";
 
-export type TipoEntrega = "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta";
+export type TipoEntrega = "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre";
 
 function escapar(t: unknown) {
   return String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -37,6 +44,12 @@ export function aHtml(r: Reporte) {
   return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111;max-width:640px"><h2 style="margin:0 0 8px">${escapar(r.titulo)}</h2>${notas}<ol style="padding-left:18px">${items}</ol>${datos}<p style="color:#888;font-size:12px">También está en el asistente del dashboard.</p></div>`;
 }
 
+/** ¿Se manda por correo esta entrega? Pura, para probarla sin SMTP. */
+export function correoActivo(tipo: TipoEntrega, servidor = process.env.OPERACION_CORREO, ajuste = true): boolean {
+  if (tipo === "alerta") return true;
+  return !correoApagadoEnServidor(servidor) && ajuste;
+}
+
 export async function yaEntregada(strapi: any, opKey: string) {
   return (await strapi.db.query(UID).count({ where: { opKey } })) > 0;
 }
@@ -52,7 +65,8 @@ export async function entregar(
   try {
     if (await yaEntregada(strapi, opKey)) return { creada: false, correo: "duplicada" };
     let correo = "sin_smtp";
-    if (process.env.SMTP_HOST) {
+    if (!correoActivo(tipo, process.env.OPERACION_CORREO, tipo === "alerta" || (await leerAjustes(strapi)).correoRutinas)) correo = "apagado";
+    else if (process.env.SMTP_HOST) {
       if (!m?.email) correo = "sin_correo";
       else {
         try {
