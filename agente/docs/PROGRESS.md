@@ -9,6 +9,10 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Respuesta más rápida en "¿Qué hago ahora?" — 30 de noviembre de 2026
+
+En producción, "¿Qué hago ahora? Prepárame lo que necesito" tardaba tanto que el sitio cortaba la conexión ("No se pudo conectar con el servidor"). Cambio en la regla 25: el asistente prepara solo lo más urgente y menciona las otras dos cosas en una línea cada una. Recomendado en Render: `AGENTE_ESFUERZO=medium`. `tsc` y pruebas unitarias limpios. Sin revisión de Adrián.
+
 ### Tareas entre el equipo sin caso desde el chat — 30 de noviembre de 2026
 
 `crear_tarea` acepta tareas sin folio, por ejemplo "Adilene, prepara el brochure para el jueves". El tipo por defecto es `administracion_apoyo`; también acepta administracion, control, datos, incidencia y decision_direccion. Los tipos confidenciales no se crean desde el chat. Prueba 3: sin caso, para otra persona, sin duplicar, y rechaza `nomina`. `probar.sh`: 234 aprobadas y 1 omitida. Sin revisión de Adrián.
