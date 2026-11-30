@@ -75,12 +75,16 @@ describe.skipIf(!conFase2)("prueba 13: guía operativa y directorio", () => {
     expect(Object.keys(coti.equipo[0]).sort()).toEqual(["areas", "disponibleAhora", "email", "horario", "nivel", "nombre"]);
   });
 
-  it("las herramientas MCP responden igual y quien no es del equipo no consulta", async () => {
+  it("las herramientas MCP responden igual; con permiso de casos basta (sin jornada capturada)", async () => {
     const r = salidaHerramienta(await herramientaMcp(ctx("agenda"), "guia_operativa").handler({ pregunta: "agendar valoración" }, {}));
     expect(r.status).toBe("found");
     expect(r.data.procedimientos[0].area).toBe("agenda");
-    // coord1 (semilla de la fase 1) no tiene perfil de jornada: no es del equipo de operación.
-    const fuera = await api(semilla().usuarios.coord1.jwt, "GET", "/procedimientos?q=cotizacion");
-    expect(fuera.status).toBe(403);
+    // coord1 (semilla de la fase 1) tiene permiso de casos pero no jornada capturada:
+    // consulta la guía (sin lo confidencial) y el directorio, igual que en producción.
+    const coord = await api(semilla().usuarios.coord1.jwt, "GET", "/procedimientos?q=cotizacion");
+    expect(coord.status).toBe(200);
+    expect(coord.json.data.length).toBeGreaterThan(0);
+    expect(coord.json.data.some((p: any) => p.confidencial)).toBe(false);
+    expect((await api(semilla().usuarios.coord1.jwt, "GET", "/operacion/equipo")).status).toBe(200);
   });
 });

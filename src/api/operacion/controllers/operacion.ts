@@ -35,11 +35,13 @@ export default {
   async equipo(ctx) {
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();
-    if (!(await miembroPorId(strapi, user.id))) return ctx.forbidden("Solo el equipo de operación.");
+    // Directorio: lo consulta cualquiera con `case.find` (lo exige la ruta),
+    // tenga o no su jornada capturada. Solo lista a quien sí la tiene.
     const area = typeof ctx.query.area === "string" ? ctx.query.area : null;
     if (area && !(AREAS as readonly string[]).includes(area)) return ctx.badRequest("area inválida.");
     const ahora = new Date();
-    const equipo = (await cargarEquipo(strapi)).filter((m) => !area || (m.areas as string[]).includes(area));
+    const todos = await cargarEquipo(strapi);
+    const equipo = todos.filter((m) => !area || (m.areas as string[]).includes(area));
     ctx.body = {
       data: equipo.map((m) => ({
         nombre: m.nombre,
@@ -49,7 +51,12 @@ export default {
         horario: m.horasJornada > 0 ? `${m.inicio}–${m.fin}` : null,
         disponibleAhora: m.horasJornada > 0 ? dentroDeHorario(m, ahora) : null,
       })),
-      meta: { fuente: "Perfil de cada integrante (Strapi › Usuario)." },
+      meta: {
+        fuente: "Perfil de cada integrante (Strapi › Usuario).",
+        ...(todos.length
+          ? {}
+          : { aviso: "Nadie tiene su jornada capturada: en el admin, Usuario › horasJornada, areasTrabajo y nivelEquipo de cada integrante." }),
+      },
     };
   },
 

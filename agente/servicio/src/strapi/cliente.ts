@@ -76,7 +76,12 @@ export class ClienteStrapi {
       case 401:
         throw new ErrorDeNegocio("UNAUTHENTICATED", "Sesión inválida o vencida.");
       case 403:
-        throw new ErrorDeNegocio("FORBIDDEN", "Tu rol no tiene permiso para esta acción.");
+        // El mensaje de Strapi dice por qué ("Solo control…", "Tarea confidencial"…);
+        // el genérico "Forbidden" del router de permisos se traduce.
+        throw new ErrorDeNegocio(
+          "FORBIDDEN",
+          json?.error?.message && json.error.message !== "Forbidden" ? json.error.message : "Tu rol no tiene permiso para esta acción.",
+        );
       case 404:
         throw new ErrorDeNegocio("NOT_FOUND", "No encontrado.");
       case 409:
