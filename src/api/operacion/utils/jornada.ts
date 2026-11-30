@@ -240,7 +240,8 @@ export function listaRosa(equipo: Miembro[], s: Snapshot, hoy: string, ahora: Da
     }
     const vencidas = s.tareas.filter((t) => t.responsableId === m.id && abierta(t) && t.vencimiento && t.vencimiento < hoy).length;
     if (vencidas) r.push({ persona: m.nombre, motivo: `${vencidas} compromiso${vencidas === 1 ? "" : "s"} vencido${vencidas === 1 ? "" : "s"}`, clase: "vencidos" });
-    const esperados = rutinas.find((x) => x.persona === m.documentId)?.registros ?? [];
+    // Con varios perfiles, lo que piden todos.
+    const esperados = [...new Set(rutinas.filter((x) => x.persona === m.documentId).flatMap((x) => x.registros))];
     if (!falta && esperados.length && aMinutos(horaLocal(ahora)) > aMinutos(m.fin)) {
       const hechos = new Set(s.actividades.filter((a) => a.autorId === m.id && a.tipoRegistro && (a.dia ?? diaLocal(a.fecha)) === hoy).map((a) => a.tipoRegistro));
       const faltan = esperados.filter((t) => !hechos.has(t));

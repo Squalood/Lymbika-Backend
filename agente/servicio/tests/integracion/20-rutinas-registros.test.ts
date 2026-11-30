@@ -106,9 +106,6 @@ describe("prueba 20: funciones y horarios del equipo y registros diarios", () =>
     // Un perfil inválido no escribe nada.
     const malo = personas.map((p: any, i: number) => (i === 1 ? { ...p, perfil: { bloqueInicio: "09:00", bloqueFin: "08:00" } } : p));
     expect((await api(dir, "PUT", "/operacion/configuracion/rutinas", { data: { ...vista, personas: malo } })).status).toBe(400);
-    // La misma cuenta en dos personas, tampoco.
-    const doble = personas.map((p: any, i: number) => (i === 2 ? { ...p, persona: paulina.documentId } : p));
-    expect((await api(dir, "PUT", "/operacion/configuracion/rutinas", { data: { ...vista, personas: doble } })).status).toBe(400);
     expect((await api(mario, "PUT", "/operacion/configuracion/rutinas", { data: { ...vista, personas } })).status).toBe(403);
 
     const r = await api(dir, "PUT", "/operacion/configuracion/rutinas", { data: { ...vista, personas } });
@@ -210,6 +207,7 @@ describe("prueba 20: funciones y horarios del equipo y registros diarios", () =>
   it("panel Hoy: su rutina con lo registrado hoy por tipo", async () => {
     const hoyPanel = (await api(paulina.jwt, "GET", "/operacion/hoy")).json.data;
     expect(hoyPanel.rutina).toMatchObject({ puesto: "Atención de prueba", ahora: { hora: "00:00–23:59" } });
+    expect(hoyPanel.yo).toBe(paulina.documentId);
     // Mi jornada: la misión y todos los bloques del día, para decirle en palabras qué toca y qué sigue.
     expect(hoyPanel.rutina.mision).toContain(nombreA);
     expect(hoyPanel.rutina.bloques).toEqual([{ hora: "00:00–23:59", que: "Atiende WhatsApp y agenda consultas" }]);
@@ -219,6 +217,18 @@ describe("prueba 20: funciones y horarios del equipo y registros diarios", () =>
       { tipo: "estudio", etiqueta: "Estudio coordinado", hoy: 0 },
     ]);
     expect((await api(paulina.jwt, "GET", "/operacion/mi-rutina")).json.data.registradoHoy).toEqual({ total: 2, porTipo: { mensajes: 1, administrativa: 1 } });
+  });
+
+  it("una cuenta con dos perfiles del documento: se guarda y su rutina los junta", async () => {
+    const base = vista.personas.map((p: any) => ({ ...p, persona: p.sugerido, aplicarPerfil: false }));
+    // "Persona Externa" (sin cuenta) se asigna también a Paulina: dos papeles, una persona.
+    const doble = base.map((p: any) => (p.nombre === "Persona Externa" ? { ...p, persona: paulina.documentId } : p));
+    expect((await api(dir, "PUT", "/operacion/configuracion/rutinas", { data: { ...vista, personas: doble } })).status).toBe(200);
+    const r = (await api(paulina.jwt, "GET", "/operacion/mi-rutina")).json.data.rutina;
+    expect(r.puesto).toBe("Atención de prueba + Sin cuenta");
+    expect(r.bloques.map((b: any) => b.que)).toEqual(expect.arrayContaining(["Atiende WhatsApp y agenda consultas", "Revisa incidencias"]));
+    // Se deja el documento como estaba.
+    expect((await api(dir, "PUT", "/operacion/configuracion/rutinas", { data: { ...vista, personas: base } })).status).toBe(200);
   });
 
   it("C2: un registro confidencial de un caso no deja su contenido en la bitácora del caso", async () => {

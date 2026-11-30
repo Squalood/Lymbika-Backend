@@ -9,6 +9,14 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Una cuenta con varios perfiles y porcentaje del día por bloques — 30 de noviembre de 2026
+
+- **Varios perfiles:** una cuenta puede quedar en varios perfiles del documento de funciones (alguien con dos papeles). `rutinaDe` los junta: puestos y misiones, bloques ordenados por hora y los registros de ambos. La lista de control pide lo de todos. Al guardar, el horario, las áreas y el nivel se toman del primer perfil de esa cuenta que pida aplicarse.
+- **Panel:** `GET /operacion/hoy` trae `yo` (documentId de quien entra). El frontend lo usa para guardar en el navegador las palomitas de "Tu día" por cuenta y día, y con ellas mostrar el porcentaje del día.
+- **Pruebas:** unitaria (rutina de una cuenta con dos perfiles) y prueba 20 (se guarda una cuenta en dos perfiles y su rutina los junta; `yo` en el panel). `probar.sh` 240 aprobadas y 1 omitida.
+
+Sin revisión de Adrián.
+
 ### Funciones y horarios: el documento se puede guardar aunque no traiga código LOS — 30 de noviembre de 2026
 
 Al guardar el documento de perfiles, la pantalla exigía el nombre del documento, que sale de un código `LOS-…` dentro del archivo. Si el archivo no traía ese código, el nombre quedaba vacío y no había dónde escribirlo, así que no se podía guardar. Ahora la vista previa usa el nombre del archivo sin extensión. Prueba 20; `probar.sh` 238 aprobadas y 1 omitida. Sin revisión de Adrián.

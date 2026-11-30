@@ -267,8 +267,12 @@ export default ({ strapi }) => {
         filas.set(p.persona, fila);
       }
       // Validar todos los perfiles antes de escribir nada.
+      // Con una cuenta en varios perfiles, el horario/áreas/nivel se toma del
+      // primero que pida aplicarse: así no se pisan entre sí.
+      const yaAplicada = new Set<string>();
       const aplicar = n.personas.map((p, i) => {
-        if (!n.aplicar[i] || !p.persona) return null;
+        if (!n.aplicar[i] || !p.persona || yaAplicada.has(p.persona)) return null;
+        yaAplicada.add(p.persona);
         const datos = perfilAplicable(p.nombre, n.perfiles[i]);
         const fila = filas.get(p.persona);
         if (datos && fila.id === autorId && datos.nivelEquipo && !["direccion", "direccion_medica"].includes(String(datos.nivelEquipo))) {
