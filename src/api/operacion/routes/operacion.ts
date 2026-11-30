@@ -11,6 +11,7 @@ export default {
     { method: 'POST', path: '/operacion/rutinas/:rutina', handler: 'operacion.rutina', config: escribir },
     { method: 'GET', path: '/operacion/hoy', handler: 'operacion.hoy', config: leer },
     { method: 'GET', path: '/operacion/equipo/carga', handler: 'operacion.carga', config: leer },
+    { method: 'GET', path: '/operacion/equipo', handler: 'operacion.equipo', config: leer },
     { method: 'POST', path: '/operacion/alertas', handler: 'operacion.alerta', config: escribir },
     { method: 'POST', path: '/operacion/escalar', handler: 'operacion.escalar', config: escribir },
     { method: 'GET', path: '/reportes/cirugias', handler: 'operacion.cirugias', config: leer },

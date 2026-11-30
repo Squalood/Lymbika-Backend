@@ -4,6 +4,7 @@
  * - POST /operacion/rutinas/:rutina   disparo manual (prueba o recuperación).
  * - GET  /operacion/hoy               panel "Hoy" del usuario del JWT.
  * - GET  /operacion/equipo/carga      capacidad y carga por persona.
+ * - GET  /operacion/equipo?area=      directorio: quién hace qué, horario y si está disponible ahora.
  * - POST /operacion/alertas           urgencia clínica: alerta inmediata.
  * - POST /operacion/escalar           bloqueo / decisión clínica / dirección.
  * - GET  /reportes/cirugias           contar_cirugias(desde, hasta).
@@ -16,7 +17,8 @@ import { FORMATO_OPKEY, casoVisible, doctorDelUsuario, esFechaValida, filtroCaso
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { alertarUrgencia, escalar, type TipoEscalamiento } from "../utils/alertas";
 import { contarCirugias } from "../utils/cirugias";
-import { cargarEquipo, miembroPorId } from "../utils/equipo";
+import { cargarEquipo, dentroDeHorario, miembroPorId } from "../utils/equipo";
+import { AREAS } from "../utils/tipos";
 import { RUTINAS, type Rutina, ejecutarRutina } from "../utils/reloj";
 import { capacidadEquipo } from "../utils/rutinas";
 import { cargarSnapshot } from "../utils/snapshot";
@@ -29,6 +31,28 @@ const puedeDisparar = (m: any) =>
   Boolean(m) && (m.areas.includes("control") || ["tecnico", "direccion", "direccion_medica"].includes(m.nivel));
 
 export default {
+  /** Directorio para "¿a quién acudo?". Solo para el equipo; sin carga ni datos internos de jornada. */
+  async equipo(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    if (!(await miembroPorId(strapi, user.id))) return ctx.forbidden("Solo el equipo de operación.");
+    const area = typeof ctx.query.area === "string" ? ctx.query.area : null;
+    if (area && !(AREAS as readonly string[]).includes(area)) return ctx.badRequest("area inválida.");
+    const ahora = new Date();
+    const equipo = (await cargarEquipo(strapi)).filter((m) => !area || (m.areas as string[]).includes(area));
+    ctx.body = {
+      data: equipo.map((m) => ({
+        nombre: m.nombre,
+        email: m.email,
+        areas: m.areas,
+        nivel: m.nivel,
+        horario: m.horasJornada > 0 ? `${m.inicio}–${m.fin}` : null,
+        disponibleAhora: m.horasJornada > 0 ? dentroDeHorario(m, ahora) : null,
+      })),
+      meta: { fuente: "Perfil de cada integrante (Strapi › Usuario)." },
+    };
+  },
+
   async rutina(ctx) {
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();

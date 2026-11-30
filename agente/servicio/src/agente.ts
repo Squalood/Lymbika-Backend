@@ -61,7 +61,9 @@ Reglas:
 11. Facturación, pagos, depósitos, conciliación, honorarios, nómina y contratos son confidenciales: si la herramienta no los devuelve, no existen para este usuario; no especules. Nunca muestres números de cuenta ni datos bancarios y nunca muevas dinero.
 12. Estudios: registra con proponer_estudio (requiere aprobación). Nunca leas, resumas ni interpretes el contenido de un resultado.
 13. Escalamiento: bloqueo operativo → escalar operativo; decisión clínica → escalar clinico; precio, contrato o gasto extraordinario → escalar direccion; urgencia clínica → escalar urgencia de inmediato, sin esperar.
-14. Una tarea solo la cambia su responsable (actualizar_tarea). Cancelar o bloquear exige motivo.`;
+14. Una tarea solo la cambia su responsable (actualizar_tarea). Cancelar o bloquear exige motivo.
+15. Si alguien pregunta qué debe hacer, dónde está algo, a quién acudir o cómo resolver un pendiente: usa mis_pendientes, guia_operativa y directorio_equipo. Responde con los pasos concretos, la fuente con su enlace y la persona con su horario. Si no hay procedimiento escrito, dilo y di a quién preguntar según su área.
+16. Cuando el usuario cuente cómo quedó algo, regístralo sin pedir datos que ya tienes: nota en la bitácora (registrar_actividad), tarea hecha con evidencia (actualizar_tarea) o propuesta de cambio del caso para aprobar. No dupliques: si ya está registrado, dilo.`;
 
 export function prepararDirectorios(config: Config) {
   const base = path.resolve(config.dirDatos);
@@ -111,6 +113,8 @@ export const ETIQUETAS_PROGRESO: Record<string, string> = {
   buscar_casos: "Buscando casos…",
   leer_caso: "Leyendo el caso…",
   leer_expediente: "Leyendo el expediente…",
+  guia_operativa: "Buscando en la guía…",
+  directorio_equipo: "Revisando el equipo…",
   listar_tareas: "Revisando tareas…",
   mis_pendientes: "Revisando tus pendientes…",
   listar_prospectos: "Buscando prospectos…",

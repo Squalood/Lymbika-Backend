@@ -1,0 +1,61 @@
+{
+  "kind": "collectionType",
+  "collectionName": "procedimientos",
+  "info": {
+    "singularName": "procedimiento",
+    "pluralName": "procedimientos",
+    "displayName": "Procedimiento",
+    "description": "Guía operativa: cuándo aplica, cómo resolverlo, dónde está la información (con enlace a Drive o al dashboard), quién lo hace, a quién acudir y cómo escalar. La consulta el asistente."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "titulo": {
+      "type": "string",
+      "required": true,
+      "maxLength": 160
+    },
+    "area": {
+      "type": "enumeration",
+      "enum": ["seguimiento", "cotizaciones", "agenda", "administracion", "control", "datos", "direccion_medica", "direccion"],
+      "required": true
+    },
+    "cuando": {
+      "type": "text"
+    },
+    "pasos": {
+      "type": "text"
+    },
+    "fuente": {
+      "type": "text"
+    },
+    "enlace": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "responsable": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "respaldo": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "escalamiento": {
+      "type": "enumeration",
+      "enum": ["operativo", "clinico", "direccion", "urgencia"]
+    },
+    "confidencial": {
+      "type": "boolean",
+      "default": false
+    },
+    "activo": {
+      "type": "boolean",
+      "default": true
+    }
+  }
+}
