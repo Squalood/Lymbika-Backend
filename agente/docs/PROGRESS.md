@@ -9,6 +9,49 @@ Fase actual: **paso a producción del asistente (Render, acceso fácil, sugerenc
 
 ## Registro de entregas
 
+### Triage de WhatsApp: horarios verificados, respuesta lista para enviar, cita aprobada y escalamiento — 30 de noviembre de 2026
+
+**Pedido del Dr. Parra:** triage de los mensajes de la línea de consultas (656 861 2147) en la pestaña WhatsApp. **Decisiones:**
+- Ninguna línea se conecta a un bot: una persona pega el mensaje y envía la respuesta.
+- Agendas: Google Calendar (médicos generales), Doctoralia (especialistas) y WhatsApp (otros).
+- Sin tiempo límite ni presión al paciente.
+- Aviso a quien retoma por WhatsApp y en el dashboard.
+
+**Strapi (aditivo, sin borrar nada):**
+- `case.estadoContacto` y `case.citaConsulta`.
+- Colección `agenda-medico`: solo equipo, `GET /agendas`.
+- `user.whatsapp` y `procedimiento.clave`.
+- Escalamiento tipo `contacto`: responsable o respaldo de `triage-whatsapp`, según su horario.
+- Bitácora de cambios de contacto.
+- Listas `esperandoRespuesta` y `contactosEscalados` en el resumen del día.
+
+**Servicio:**
+- `POST /chat` con `entrante`. Revisión determinista (síntomas, queja, precio o convenio, tema clínico): si aplica, escala sin modelo y con un resumen sin texto clínico. El teléfono completo no pasa por el modelo.
+- Herramientas nuevas: `buscar_horarios`, `proponer_respuesta_whatsapp`, `pedir_agenda_medico`, `proponer_cita` (propuesta `cita`), `marcar_contacto` y `escalar_contacto`. Regla 23 del prompt.
+- `google.ts`: la cuenta de servicio la comparten Drive y Calendar.
+
+**Frontend:**
+- "Atender mensaje de WhatsApp".
+- Tarjetas de respuesta (abrir en WhatsApp o copiar; deja el contacto "esperando respuesta"), de mensaje al médico y de escalado (aviso por WhatsApp).
+- Propuesta de cita.
+- Ficha y vistas de WhatsApp en la bandeja; estado del contacto editable en el panel del caso.
+
+**Pruebas (todo local, SQLite y datos sintéticos):**
+- `probar.sh`: pasada A **8/8**; pasada B, 24 archivos, **172 pasan, 1 omitida** (la prueba 6 con modelo real).
+- Nuevas: `tests/unit/triage.test.ts` (25) y la prueba 18 con un **simulador de Google Calendar** que verifica la firma de la cuenta de servicio.
+- `tsc` en la raíz y en el servicio; `strapi build`; frontend `tsc`, `eslint` y `next build`: OK.
+- **Punta a punta en Chrome** (servicio y frontend reales; modelo y Google simulados; usuario sintético "seguimiento"):
+  - consulta → 3 horarios verificados → copiar → caso "esperando respuesta";
+  - "confirmó" → propuesta de cita → Aprobar → **un** evento en el calendario → caso "agendado";
+  - síntomas → escalado a la responsable sin modelo y sin texto clínico en el aviso;
+  - ficha en la bandeja; 390 px sin scroll horizontal; sin errores de página;
+  - la segunda consulta ya no ofrece el horario recién ocupado.
+
+**Pendiente para producción:**
+- Activar Google Calendar API en el proyecto de la cuenta de servicio, y que cada médico general comparta su calendario con permiso "Hacer cambios en eventos".
+- Capturar las agendas de médicos, el procedimiento `triage-whatsapp` (Valeshka responsable, Marco respaldo) y el WhatsApp de ambos.
+- Verificar con el modelo real.
+
 ### Alta desde el chat, precios de lista, guía sin 403 y "Pensando…" una vez — 29 de noviembre de 2026
 
 Pedido por el Dr. Parra (PR nuevo `agente/fase-0` → `main`, sin merge).

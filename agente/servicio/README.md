@@ -39,6 +39,11 @@ El asistente trabaja como el doctor con todo a la mano: piensa antes de responde
 | `reporte_origen` | Casos | Conteos de `GET /reportes/origen` | No |
 | `mis_pendientes` · `contar_cirugias` · `listar_estudios` | Tareas / casos / estudios | El día del usuario, cirugías por especialista y hospital, estudios pendientes | No |
 | `escalar` | Operación | Operativo, clínico, dirección o urgencia (`/operacion/escalar` y `/operacion/alertas`) | Sí |
+| `buscar_horarios` | Agendas de médicos + Google Calendar | Hasta 3 horarios **verificados** contra libre/ocupado (Google); enlace de Doctoralia; o "acordar por WhatsApp" | No |
+| `proponer_respuesta_whatsapp` · `pedir_agenda_medico` | Triage de WhatsApp | Texto para el contacto (solo horarios verificados o los que dio la persona) o para el médico; la interfaz lo copia o lo abre en WhatsApp. **No envía** | No |
+| `proponer_cita` | Casos + Google Calendar | Propuesta de cita; al aprobarla se crea el evento (Google) y el caso queda "agendado" | No |
+| `marcar_contacto` | Casos | Esperando respuesta o declinó | Sí |
+| `escalar_contacto` | Operación | Pasa el contacto a la persona del procedimiento `triage-whatsapp` (o su respaldo fuera de horario) | Sí |
 
 ## Cómo correrlo en local, paso a paso
 
@@ -147,6 +152,27 @@ Antes, un error de la API llegaba como "El asistente no pudo terminar (success)"
 - **Privacidad:** al modelo solo llegan folio, etapa, próxima acción, responsable, fechas, canal, origen y nombre de pila (`servicios/privacidad.ts`, lista blanca). Teléfono solo como últimos 4 dígitos para desambiguar. El bloqueo actual se muestra al modelo solo como "hay un bloqueo".
 - **Propuestas:** firmadas con HMAC (usuario, caso, `updatedAt`, cambios exactos, 24 h). El modelo solo maneja el id corto; el token va a la interfaz. Al aplicar se revalida todo y se verifica releyendo el caso.
 - **Aislamiento del SDK:** `tools: []`, `disallowedTools`, `allowedTools` + `permissionMode: "dontAsk"`, `canUseTool`, `settingSources: []`, `strictMcpConfig`, `skills: []`, `env` sin secretos del servicio y `cwd` vacío.
+
+## Triage de WhatsApp (pestaña WhatsApp del asistente)
+
+Ninguna línea se conecta a un bot: quien atiende pega el mensaje que llegó (con el teléfono) y el asistente prepara; esa persona envía desde su WhatsApp. No hay recordatorios automáticos al contacto.
+
+1. **Revisión sin modelo** (`servicios/triage.ts`): síntomas o urgencia, queja, precio/descuento/convenio y temas clínicos → se escala solo, con un resumen sin texto clínico (nombre de pila, últimos 4 dígitos, folio, motivo). El modelo no lo ve.
+2. **Consulta**: el asistente identifica la especialidad y busca horarios en la **Agenda de médico** (Strapi):
+   - **Google** (médicos generales): libre/ocupado del calendario + horario de consulta; 2 h de anticipación; días distintos. Solo esos horarios se pueden ofrecer.
+   - **Doctoralia** (especialistas): da el enlace; la persona pega los horarios libres que ve.
+   - **WhatsApp** (otros): prepara el mensaje para preguntarle al médico.
+3. **Respuesta**: tarjeta con el texto y botones *Abrir en WhatsApp* / *Copiar*. Al usarlos, el caso queda **esperando respuesta**.
+4. **Cita**: cuando el contacto elige, `proponer_cita` → botón **Aprobar** → evento en el calendario (Google; id derivado de la propuesta, no duplica) y caso **agendado** con `citaConsulta`.
+5. **Escalado**: tarea en el dashboard para el responsable del procedimiento con clave `triage-whatsapp` si está en su horario; si no, su respaldo. Botón para avisarle por WhatsApp (su número en el perfil: `Usuario › whatsapp`).
+6. **Registro**: `case.estadoContacto` (agendado, esperando respuesta, declinó, escalado); cada cambio queda en la bitácora. El resumen del día trae las listas *WhatsApp: esperando respuesta* y *escalados*; la bandeja de Operación tiene las dos vistas.
+
+**Configurar (admin de Strapi, una vez):**
+- **Agenda de médico** por cada médico: `tipo` google / doctoralia / whatsapp; `calendarioId` (Google: el correo o id del calendario), `enlaceDoctoralia` o `whatsapp`; `duracionMin`; `horario` en hora de Juárez, por ejemplo `{"lun": [["09:00","14:00"]], "mar": [["09:00","14:00"],["16:00","19:00"]]}` (días `dom lun mar mie jue vie sab`).
+- **Procedimiento** con `clave` = `triage-whatsapp`: responsable (quien retoma; su bloque en el perfil, p. ej. 15:00–17:00) y respaldo.
+- **Usuario › whatsapp** (10 dígitos) de responsable y respaldo, para el botón de aviso.
+- **Google Calendar**: la misma cuenta de servicio de Drive (abajo). Activa **Google Calendar API** en el proyecto y que cada médico general comparta su calendario con el correo de la cuenta de servicio con permiso **"Hacer cambios en eventos"**.
+- `AGENTE_LINEA_WHATSAPP` (opcional, 10 dígitos; por defecto 6568612147): va en `source` de los casos que entran por esa línea.
 
 ## Conectar Google Drive (precios y Excel)
 

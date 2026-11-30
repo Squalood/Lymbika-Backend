@@ -25,3 +25,12 @@ Cuando exista una segunda línea, coordinación registra la línea en `source`, 
 
 - La API de WhatsApp Business entrega en cada mensaje el `phone_number_id` de la línea que recibió. El servicio que cree el caso traduce ese id a `whatsapp:<10 dígitos>` con una tabla de configuración (no en el código) y lo escribe en `source`.
 - Si se necesita filtrar o reportar por línea con más detalle, se propone un campo aditivo `entryLine` (texto, 10 dígitos) en `case`. No se agrega en fase 1.
+
+## Línea de consultas y triage asistido (30-nov-2026)
+
+- **Decisión del Product Owner:** ninguna línea se conecta directo a un bot ("divagan mucho"). Una persona atiende la línea y usa el asistente como apoyo.
+- Línea de consultas: **656 861 2147**, distinta de la del catálogo de farmacia. Configurable con `AGENTE_LINEA_WHATSAPP` en el servicio del asistente.
+- Los casos que el asistente da de alta desde un mensaje de esa línea llevan `channel = whatsapp` y `source = whatsapp:6568612147`, con la convención de arriba.
+- El flujo completo (revisión sin modelo, horarios verificados, respuesta lista para enviar, cita aprobada y escalamiento) está en `agente/servicio/README.md`, sección "Triage de WhatsApp".
+- Si algún día se conecta la API de WhatsApp Business, la misma revisión y las mismas herramientas sirven para un modo "borrador" (el asistente prepara y una persona aprueba antes de enviar). No se habilita sin aprobación.
+
