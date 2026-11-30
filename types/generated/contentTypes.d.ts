@@ -470,7 +470,7 @@ export interface ApiAboutPageAboutPage extends Struct.SingleTypeSchema {
 export interface ApiActividadActividad extends Struct.CollectionTypeSchema {
   collectionName: 'actividades';
   info: {
-    description: 'Bit\u00E1cora de un caso: notas, cambios de etapa, capturas aprobadas, res\u00FAmenes y eventos del sistema. Inmutable; opKey es \u00FAnico y hace idempotentes los reintentos.';
+    description: 'Bit\u00E1cora de un caso y registros diarios del equipo: notas, cambios de etapa, capturas aprobadas, registros de actividad (tipoRegistro, datos, cantidad, dia), res\u00FAmenes y eventos del sistema. Inmutable; opKey es \u00FAnico y hace idempotentes los reintentos.';
     displayName: 'Actividad';
     pluralName: 'actividades';
     singularName: 'actividad';
@@ -484,10 +484,20 @@ export interface ApiActividadActividad extends Struct.CollectionTypeSchema {
       'plugin::users-permissions.user'
     >;
     cambios: Schema.Attribute.JSON;
+    cantidad: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 999;
+          min: 1;
+        },
+        number
+      >;
     caso: Schema.Attribute.Relation<'manyToOne', 'api::case.case'>;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
+    datos: Schema.Attribute.JSON;
+    dia: Schema.Attribute.Date;
     fecha: Schema.Attribute.DateTime & Schema.Attribute.Required;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
@@ -507,6 +517,24 @@ export interface ApiActividadActividad extends Struct.CollectionTypeSchema {
       ['nota', 'cambio_etapa', 'captura', 'resumen', 'sistema']
     > &
       Schema.Attribute.Required;
+    tipoRegistro: Schema.Attribute.Enumeration<
+      [
+        'mensajes',
+        'consulta',
+        'estudio',
+        'cotizacion',
+        'prospecto',
+        'solicitud_medico',
+        'farmacia',
+        'administrativa',
+        'entregable',
+        'compromiso',
+        'decision',
+        'negociacion',
+        'incidencia',
+        'otro',
+      ]
+    >;
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -1680,7 +1708,7 @@ export interface ApiNavbarSectionNavbarSection extends Struct.SingleTypeSchema {
 export interface ApiOperacionAjusteOperacion extends Struct.SingleTypeSchema {
   collectionName: 'ajustes_operacion';
   info: {
-    description: 'Interruptores de las rutinas del asistente que direcci\u00F3n cambia desde /dashboard/configuracion: env\u00EDo por correo y la \u00FAltima vez que corri\u00F3 cada rutina. OPERACION_CORREO=false en el servidor apaga el correo aunque aqu\u00ED est\u00E9 encendido.';
+    description: 'Interruptores de las rutinas del asistente que direcci\u00F3n cambia desde /dashboard/configuracion: env\u00EDo por correo, la \u00FAltima vez que corri\u00F3 cada rutina y las funciones y horarios de cada integrante (documento de rutinas individuales). OPERACION_CORREO=false en el servidor apaga el correo aunque aqu\u00ED est\u00E9 encendido.';
     displayName: 'Ajustes de operaci\u00F3n';
     pluralName: 'ajustes-operacion';
     singularName: 'ajuste-operacion';
@@ -1700,6 +1728,7 @@ export interface ApiOperacionAjusteOperacion extends Struct.SingleTypeSchema {
     > &
       Schema.Attribute.Private;
     publishedAt: Schema.Attribute.DateTime;
+    rutinas: Schema.Attribute.JSON;
     ultimasCorridas: Schema.Attribute.JSON;
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &

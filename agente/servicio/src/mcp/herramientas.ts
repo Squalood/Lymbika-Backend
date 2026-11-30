@@ -87,10 +87,10 @@ export const HERRAMIENTAS = [
   "pedir_agenda_medico",
   "proponer_cita",
   "marcar_contacto",
-  "escalar_contacto",
   "mi_rutina",
   "registrar_trabajo",
   "consultar_registros",
+  "escalar_contacto",
 ] as const;
 
 /** Nombres completos tal como los ve el SDK: mcp__<servidor>__<herramienta>. */
