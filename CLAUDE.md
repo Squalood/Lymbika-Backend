@@ -41,7 +41,7 @@ Casi todos usan controller/service/router de fábrica (`factories.createCore*`, 
 - Diseño nuevo de clínicas (nov-2026; detalle en el CLAUDE.md del front): `clinic.disenoNuevo` lo activa por clínica; `clinic` suma `heroEyebrow`, `heroPills`, `heroImageMobile`, `urgencia` (componente `clinic.urgencia`), `hospitals` (manyToMany ↔ `hospital.clinics`), `faq_group` (oneToOne ↔ `faq-group.clinic`), `mensajeWhatsapp`, `textoEquipo`, `avisoLegal`. `service-rate` (= paquete) suma `enCatalogo`, `tituloTarjeta`, `descripcion`, `periodo`, `detallePrecio`, `textoSinPrecio`, `noIncluye`, `estiloTarjeta`, `icono`. `medical-service` suma `paraQuien` y `pasos` (componente `item.paso`). Todo opcional: sin capturar, el front cae al diseño anterior.
 - `case` ★ — casos de pacientes (sin draft). Rutas públicas en `routes/case-paciente.ts` (`auth: false`): `POST /cases/intake`, `GET /cases/by-token/:token`, `POST /cases/by-token/:token/documents`. Ningún rol debe tener permisos sobre el core router de `case`. `lifecycles.ts` completa token/número (`LYM-<año>-<000001>`)/link si se crea desde el panel (`utils/identidad-caso.ts`); `utils/notificar-caso.ts` avisa por correo a `CASE_NOTIFY_EMAILS` con datos mínimos y nunca lanza.
 
-**Asistente (fase 1, rama `agente/fase-0`; ver `agente/docs/`)**
+**Asistente (en `main` desde el 29-nov-2026; desarrollo en la rama `agente/fase-0`; ver `agente/docs/`)**
 - `actividad` ★ — bitácora de un caso (nota, cambio_etapa, captura, resumen, sistema), `opKey` único (índice en `src/index.ts`), inmutable. Rutas propias `GET/POST /actividades` con los permisos de `case` (`find` para leer, `update` para escribir); el especialista solo ve lo de sus casos (`case/utils/alcance.ts`). `cambio_etapa`/`sistema` solo los escribe el servidor: el lifecycle de `case` registra cada cambio de `estado`.
 - `tarea` ★ — caso, título, responsable (del equipo), vencimiento, estado, `opKey` único. `GET/POST /tareas`, `PUT /tareas/:id`, mismos permisos.
 - `resumen` ★ (sin content type) — `GET /resumenes/diario`, `/resumenes/semanal`, `/reportes/origen`. Cálculo puro sin IA en `utils/calculo.ts`, fechas de `America/Ciudad_Juarez` (`case/utils/fechas.ts`); en producción excluye `isTest`. Correo por el SMTP existente con cron (solo con `RESUMENES_CRON=true`).
@@ -75,6 +75,17 @@ Casi todos usan controller/service/router de fábrica (`factories.createCore*`, 
 - Conventional commits en español: `tipo(scope): descripción`, tipos `feat`, `fix`, `refactor`, `chore`, `perf`; scope = content type o área (`stock`, `case`, `stripe`, `subscription`, `media`, `site-config`…). Ej.: `feat(stock): conteo físico por lote (/pos-stock/count)`.
 - Descripción en minúscula, verbo en presente (agrega, quita, migra…). Trabajo normalmente directo en `main`; ramas `chore/...` + PR para cambios sensibles.
 - Los cambios de schema van junto con `types/generated/*.d.ts` (los regenera `strapi develop`).
+
+## Agentes de IA trabajando en este repo
+En este repo trabajan Adrián (con Claude Code) y el agente del asistente, que encarga el Dr. Parra. Las reglas y la bitácora del asistente están en `agente/` (`CLAUDE.md`, `docs/PROGRESS.md`). Estas reglas valen para cualquier agente y sirven para no pisarse; no son un trámite de aprobación.
+- **Zona del asistente** (se trabaja libremente): `agente/` y `src/api/{actividad,tarea,entrega,estudio,procedimiento,sugerencia,operacion,resumen}`.
+- **Fuera de esa zona**, solo el cambio mínimo que necesite el asistente. En el commit o PR se listan los archivos compartidos que se tocaron y el motivo, para poder revisarlos rápido. Hay que ir con más cuidado en: `case` (controllers, rutas públicas del paciente, lifecycles), `users-permissions`, `src/index.ts`, `config/`, y en los schemas existentes, donde solo se permiten cambios aditivos.
+- **No tocar sin petición expresa:** dinero y stock (`order`, `stripe`, `subscription`, `membership`, `pos-stock`, `caja-pos`, `venta-pos`, `compra-pos`, `devolucion-pos`, `factura`). Los usan la tienda y el POS en producción.
+- **Trabajo en curso de Adrián:** diseño nuevo de clínicas. Los campos nuevos de `clinic`, `service-rate` y `medical-service` los define él (ver arriba y el CLAUDE.md del front).
+- **"Procedimiento" significa dos cosas.** La colección `procedimiento` es la guía operativa interna del asistente. En el frontend, "página de procedimiento" es la página pública de un `medical-service` con sus tarifas (paquetes). No mezclarlas.
+- **Revisión de Adrián:** no hace falta para avanzar ni para hacer merge (esto aclara lo que dice `agente/CLAUDE.md`). Pero nunca se anota que Adrián revisó o aprobó algo si él no lo escribió (en GitHub o en `agente/docs/PROGRESS.md`). Si no lo revisó, se pone "sin revisión de Adrián".
+- **Condiciones de privacidad o seguridad pendientes** (p. ej. `leer_expediente` "solo con datos sintéticos hasta aprobar privacidad") no se dejan solo como comentario. Se hacen cumplir en código o con una variable de entorno apagada por defecto.
+- **Este archivo:** cada quien agrega lo suyo; no se reescriben ni borran secciones de otros.
 
 ## Gotchas
 - `strapi develop` sincroniza el esquema: renombrar/borrar un campo borra la columna y sus datos. **Nunca** correr local contra la BD de producción (usar branch Neon `dev-local`).
