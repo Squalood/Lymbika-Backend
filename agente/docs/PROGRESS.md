@@ -9,6 +9,29 @@ Fase actual: **paso a producción del asistente (Render, acceso fácil, sugerenc
 
 ## Registro de entregas
 
+### Expediente completo y primera prueba con el modelo real — 29 de noviembre de 2026
+
+**Decisión del Product Owner:** el asistente lee el expediente completo, es decir, lo mismo que el usuario ya ve en Operación. **Solo con datos sintéticos** hasta tres aprobaciones: privacidad (el aviso y el consentimiento deben cubrir la IA y un proveedor externo), los términos de datos con Anthropic y la revisión de Adrián.
+
+**Cambio (servicio del agente):**
+- Herramienta nueva `leer_expediente` (`src/servicios/expediente.ts`). Devuelve nombre, teléfono, relato, notas internas, cotización, cirugía, lista de documentos y tareas de seguimiento.
+- Pasa por Strapi con el JWT del usuario: el especialista solo ve sus casos.
+- Nunca entrega `accessToken` ni `patientLink`.
+- Cada lectura deja una línea de auditoría en el log del servicio (usuario, caso y hora, sin contenido).
+- La regla 8 del prompt cambia a "usa leer_expediente y comparte solo lo necesario"; sigue sin diagnosticar ni interpretar estudios.
+- La lista blanca de `privacidad.ts` sigue aplicando a búsquedas, listas, prospectos y resúmenes.
+
+**Pruebas:** `probar.sh` da pasada A **8/8** y pasada B con 15 archivos: **93 pasan, 1 omitida** (la prueba 6 con modelo, porque en este entorno no hay key). La prueba nueva es la 12: coordinación lee el expediente igual que en Strapi, el especialista recibe NOT_FOUND en casos ajenos, y no salen ni el token ni el enlace.
+
+**Modelo real (primera vez):** en la Mac del Dr. Parra, con Strapi local, datos sintéticos y una key exclusiva, el chat respondió "pendientes de hoy" y "de mañana" con datos de Strapi y citó la fuente. Falta: el resultado de `probar.sh` con `AGENTE_PRUEBAS_IA=1`, el flujo propuesta → Aprobar y la prueba de inyección con el modelo real, y el costo.
+
+**Pendiente:**
+- Contenido de los documentos (PDF e imágenes).
+- Búsqueda en Google Drive: una cuenta de servicio de solo lectura sobre una sola carpeta, restringida a coordinación y dirección.
+- Despliegue: ver `PROPUESTA_DESPLIEGUE.md`.
+
+**No probado:** documentos reales (no hay S3 en local) y Postgres.
+
 ### Ajuste de seguridad antes del merge: solo el equipo y el servidor del sitio — 29 de noviembre de 2026
 
 Pedido por el Dr. Parra sobre los PR #3 (sin PR nuevo, sin merge). Responde al punto 1 de la revisión de la entrada siguiente (servicio con URL pública).
