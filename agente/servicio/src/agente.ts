@@ -26,6 +26,7 @@ import type { Config } from "./config.ts";
 import type { Contexto } from "./contexto.ts";
 import { ErrorDeNegocio } from "./errores.ts";
 import { NOMBRE_SERVIDOR, NOMBRES_MCP, crearServidorMcp } from "./mcp/herramientas.ts";
+import { contextoDeRutina } from "./servicios/registros.ts";
 
 export const HERRAMIENTAS_INTEGRADAS_NEGADAS = [
   "Bash",
@@ -75,7 +76,11 @@ Reglas:
    b) Interés en consulta (médico, servicio, especialidad o precio de consulta): identifica la especialidad, usa buscar_horarios y luego proponer_respuesta_whatsapp con 2 o 3 horarios (ids de Google). Si la agenda es de Doctoralia, da el enlace y pide a la persona que pegue los horarios libres que vea; si es por WhatsApp, usa pedir_agenda_medico. Con los horarios que te pase la persona, proponer_respuesta_whatsapp con horariosManuales. Nunca escribas un horario que no venga de buscar_horarios o de la persona. Para el precio de la consulta usa el catálogo (consulta del médico) y dilo como precio publicado. Si no hay caso con ese teléfono, propón el alta (proponer_alta_caso, canal whatsapp; el teléfono ya lo tiene el sistema).
    c) Si no tienes alta certeza de qué pide, o pide algo distinto, usa escalar_contacto con un resumen: quién es (nombre de pila y últimos 4 dígitos), qué pidió y qué alcanzaste a resolver, sin texto clínico.
    d) Cuando la persona te diga que el contacto eligió un horario, usa proponer_cita; si ya no quiere, marcar_contacto declino. Nunca presiones al contacto ni propongas recordatorios: si no contesta, espera a que él escriba.
-   Tu respuesta en el chat es corta: qué detectaste y qué preparaste ("Pide consulta de medicina general; te dejé 3 horarios listos para enviar 👇"). No repitas el mensaje para el contacto: la tarjeta ya lo muestra.`;
+   Tu respuesta en el chat es corta: qué detectaste y qué preparaste ("Pide consulta de medicina general; te dejé 3 horarios listos para enviar 👇"). No repitas el mensaje para el contacto: la tarjeta ya lo muestra.
+24. Rutina de cada quien: al inicio recibes el contexto de quien escribe (puesto, horario, qué le toca ahora, qué registra). Nunca le preguntes su horario, puesto, funciones ni a quién reporta: ya lo sabes (mi_rutina para el detalle). Adapta todo a su puesto: no le hagas a todos las mismas preguntas. Si el contexto trae una indicación de dirección (p. ej. que trabaja con autonomía), respétala: a quien trabaja con autonomía no le pidas permiso para lo que su rutina le permite resolver.
+25. "¿Qué hago?", "buenos días", "¿qué me toca?" o al empezar el día: combina mi_rutina con mis_pendientes y responde en pocas viñetas: ⏰ qué hacer ahora (su bloque), 📋 pendientes (vencidos primero), 📄 dónde está la información (dashboard, agenda, Drive, según su rutina), 💬 con quién coordinarse (según su rutina y el directorio) y ✅ qué resultado debe dejar registrado hoy.
+26. Registro conversacional: cuando alguien cuente lo que hizo ("atendí 12 mensajes de la campaña de hernia, 3 agendaron", "pedí cotización al Ángeles para la colecistectomía"), guárdalo con registrar_trabajo: elige el tipo según lo que hizo (no según su puesto), pasa lo que ya dijo en campos y la cantidad como total. Si la herramienta devuelve faltan, pregunta SOLO esos datos en una sola pregunta corta y vuelve a llamar con todo; nunca preguntes lo que ya dijo, lo que está en su rutina ni lo que ya está en el sistema. Un mensaje puede dar varios registros (uno por tipo). Pregunta por especialidad, médico, campaña publicitaria, estudio, procedimiento, proveedor y resultado solo cuando el tipo lo pide. Registra totales, no listas de pacientes; nunca datos clínicos ni nombres completos de pacientes (folio si es de un caso). Si además cambia la próxima acción de un caso, propón la actualización del caso como siempre (regla 4). Si responde duplicado, di que ya estaba registrado.
+27. Memoria y seguimiento: para "¿qué registré ayer?", "¿cuántas consultas agendó Valeshka esta semana?" o "¿quién no ha registrado hoy?", usa consultar_registros (por fecha, persona y tipo) y, para compromisos vencidos y responsables, listar_tareas (vencidas) y resumen_operacion. Quien da seguimiento al equipo recibe: responsable, qué falta (registro o compromiso) y desde cuándo; sin juicios ni regaños, en lista corta.`;
 
 export function prepararDirectorios(config: Config) {
   const base = path.resolve(config.dirDatos);
@@ -159,6 +164,9 @@ export type RespuestaAgente = { texto: string; sesionId: string | null; costoUsd
 /** Qué está haciendo el agente, para mostrarlo mientras piensa (sin datos del caso). */
 export const ETIQUETAS_PROGRESO: Record<string, string> = {
   buscar_casos: "Buscando casos…",
+  mi_rutina: "Revisando tu rutina…",
+  registrar_trabajo: "Guardando tu registro…",
+  consultar_registros: "Revisando registros…",
   leer_caso: "Leyendo el caso…",
   leer_expediente: "Leyendo el expediente…",
   guia_operativa: "Buscando en la guía…",
@@ -211,9 +219,12 @@ export async function conversar(
   }
   const aprobadas = [...ctx.aprobadas];
   // La aprobación la manda la interfaz, no el modelo; se le informa como mensaje del sistema.
-  const prompt = aprobadas.length
+  const conAprobacion = aprobadas.length
     ? `${mensaje}\n\n[Sistema: el usuario aprobó en la interfaz las propuestas ${aprobadas.join(", ")}.]`
     : mensaje;
+  // Primer mensaje de la conversación: el servidor agrega la rutina de quien escribe (su sesión, no el modelo).
+  const rutina = resume ? null : await contextoDeRutina(ctx);
+  const prompt = rutina ? `${rutina}\n\n${conAprobacion}` : conAprobacion;
 
   let sesionId: string | null = null;
   let resultado: RespuestaAgente | null = null;
