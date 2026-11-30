@@ -1,13 +1,48 @@
 # Estado de desarrollo
 
-Fase actual: **asistente en `main` y en producción (Render y Amplify) desde el 29–30 de noviembre; triage de WhatsApp en PR (`agente/triage-whatsapp`).** Revisión de Adrián: sin revisión de Adrián escrita en GitHub ni aquí (el 29-nov el Dr. Parra indicó que la había aprobado). Su revisión no es requisito para avanzar ni para hacer merge (CLAUDE.md, "Agentes de IA", 30-nov). No se tocó Neon ni ninguna base real.
+Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde el 29–30 de noviembre; panel Hoy como centro de trabajo, ritmo, captura y configuración en PR (`agente/panel-hoy`).** Revisión de Adrián: sin revisión de Adrián escrita en GitHub ni aquí (el 29-nov el Dr. Parra indicó que la había aprobado). Su revisión no es requisito para avanzar ni para hacer merge (CLAUDE.md, "Agentes de IA", 30-nov). No se tocó Neon ni ninguna base real.
 
 - Repositorios / rama: `Squalood/Lymbika-Backend` y `Squalood/Lymbika-Frontend` · `agente/fase-0`.
 - Entorno de pruebas: Strapi 5.36.1 local con SQLite (`.tmp/agente-local.db`) y datos sintéticos `isTest = true`, creados por `agente/servicio/scripts/sembrar.mjs`. Node 22.23.5.
 - Decisiones confirmadas: Adrián como consejero técnico (revisa, no ejecuta), un agente general, MCP privado modular, servicios independientes de IA, datos sintéticos, V4 como alcance.
-- Próxima acción: merge del triage de WhatsApp (aprobado por el Dr. Parra) y configuración en producción (agendas de médicos, procedimiento `triage-whatsapp`, Google Calendar).
+- Próxima acción: revisión y merge de `agente/panel-hoy` (backend primero, luego frontend); capturar en /dashboard/configuracion la jornada del equipo, agendas y triage.
 
 ## Registro de entregas
+
+### Panel Hoy como centro de trabajo, ritmo de la jornada, captura diaria y configuración para dirección — 30 de noviembre de 2026
+
+**Pedido del Dr. Parra (puntos 1–8).** Rama `agente/panel-hoy` en backend y frontend, sin merge.
+
+- **Correo de las rutinas:** `OPERACION_CORREO=false` (o el interruptor de Configuración › Rutinas) genera brief, seguimiento, supervisión y cierre y los deja en el panel, pero no manda correo (`entrega.correo = "apagado"`). Las alertas clínicas siempre salen. Por defecto `true`.
+- **`GET /operacion/hoy`** por persona:
+  - escalados del triage (síntomas, quejas, precios especiales, cirugía en riesgo), vencidas, de hoy, bloqueadas, confidenciales y traspasos;
+  - supervisión, cierre, preguntas sin responder, avance del día y aviso de 90 min sin avance con la siguiente tarea;
+  - lista de Rosa (control) e indicador de dirección: cumplimiento con evidencia, contactos por persona y canal, casos sin movimiento y falta de captura.
+- **`GET /operacion/avisos?desde=`:** conteos y lo nuevo con folio, para el contador del menú y las notificaciones; fuera de jornada no hay nuevos.
+- **Ritmo** (`utils/jornada.ts`, puro):
+  - mínimo 5 tareas al día;
+  - al marcar Hecha se asigna la siguiente del área (`meta.siguiente`);
+  - 90 min sin avance → aviso en el panel; 3 h → lista de Rosa;
+  - cierre del día para Rosa y dirección con % de cumplimiento por persona.
+  - Todo solo dentro del horario de cada quien.
+- **Captura** (`utils/captura.ts`):
+  - con menos de 5 pendientes en jornada se crean tareas de captura idempotentes (`captura:<clave>:<persona>:<día>`);
+  - agenda y seguimiento: pacientes de WhatsApp como caso con siguiente paso; cotizaciones: cada cotización y estudio;
+  - terminar la jornada sin registros = falta de captura (lista de Rosa y reporte de dirección).
+- **Configuración** (`controllers/configuracion.ts`, solo `nivelEquipo` direccion/direccion_medica): equipo (alta con contraseña temporal mostrada una vez), agendas de médicos, triage (responsable, respaldo y bloques) y rutinas (correo, última revisión y entrega). Escribe en los datos existentes. Cada cambio queda en la bitácora (actividad `sistema` sin caso) con quién lo hizo; nunca se registra una contraseña.
+- **`agente/docs/DESPLIEGUE.md`:** servicio del asistente en Render como servicio aparte, nombres de variables y lo que hay que agregar en Amplify.
+- **Pruebas** (Strapi local SQLite, datos sintéticos):
+  - `probar.sh`: pase A 8/8; pase B 26 archivos, 193 aprobadas y 1 omitida, incluidas la 19 nueva (configuración, ritmo, captura, avisos, correo apagado y cierre) y las unitarias de `jornada`;
+  - `tsc` de Strapi y del servicio limpios; `strapi build` OK.
+- **Archivos fuera de la zona del asistente**, todos aditivos:
+  - `src/api/tarea/` y `src/api/entrega/` (schemas: `iniciadaEn`; enum `apagado` y `cierre`);
+  - `src/api/operacion/content-types/ajuste-operacion/` (single type nuevo);
+  - `.env.example` (documenta `OPERACION_CORREO`, `OPERACION_CRON`, `OPERACION_DIAS`);
+  - `types/generated/contentTypes.d.ts`.
+
+  La configuración escribe en el perfil del usuario (users-permissions) sin cambiar su schema. No se tocó dinero, stock, `case` ni lo de clínicas de Adrián.
+
+**Revisión de Adrián:** sin revisión de Adrián.
 
 ### Ajustes a las reglas nuevas de CLAUDE.md (agentes de IA) antes del merge del triage — 30 de noviembre de 2026
 
