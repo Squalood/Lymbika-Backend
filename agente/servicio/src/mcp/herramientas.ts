@@ -23,7 +23,8 @@ import { buscarEnDrive, esquemaBuscarDrive, esquemaLeerHoja, leerHoja } from "..
 import { crearTarea, listarTareas } from "../servicios/tareas.ts";
 import { aplicarPropuesta, formaCambios, proponerActualizacion } from "../servicios/propuestas.ts";
 import { esquemaResumen, reporteOrigen, resumenOperacion } from "../servicios/reportes.ts";
-import { consultarCatalogo, esquemaCatalogo } from "../servicios/catalogo.ts";
+import { consultarCatalogo, consultarTarifas, esquemaCatalogo, esquemaTarifas } from "../servicios/catalogo.ts";
+import { esquemaAlta, proponerAltaCaso } from "../servicios/alta.ts";
 import {
   actualizarTarea,
   contarCirugias,
@@ -52,9 +53,11 @@ export const HERRAMIENTAS = [
   "crear_tarea",
   "listar_tareas",
   "proponer_actualizacion_caso",
+  "proponer_alta_caso",
   "aplicar_propuesta",
   "listar_prospectos",
   "consultar_catalogo",
+  "consultar_tarifas",
   "resumen_operacion",
   "reporte_origen",
   "mis_pendientes",
@@ -178,6 +181,12 @@ export function crearHerramientas(ctx: Contexto) {
       (args) => ejecutar(() => proponerActualizacion(ctx, args), "proposed"),
     ),
     tool(
+      "proponer_alta_caso",
+      "Da de alta a un paciente nuevo (nombre completo, teléfono con lada, canal, servicio o especialidad, siguiente paso). NO crea nada: primero busca duplicados por teléfono y nombre; si hay, devuelve las coincidencias para que preguntes si es alguno (y solo si el usuario confirma que es nuevo, repite con confirmarNuevo=true). Si no hay, genera una propuesta de alta que el usuario aprueba con el botón. No repitas el nombre completo ni el teléfono en tu respuesta.",
+      esquemaAlta.shape,
+      (args) => ejecutar(() => proponerAltaCaso(ctx, args), "proposed"),
+    ),
+    tool(
       "aplicar_propuesta",
       "Aplica una propuesta que el usuario YA aprobó con el botón de la interfaz. Si no la aprobó, devuelve APPROVAL_REQUIRED; un 'sí' en el chat no cuenta como aprobación.",
       { propuestaId: z.string().regex(/^P-[a-f0-9]{12}$/) },
@@ -195,6 +204,13 @@ export function crearHerramientas(ctx: Contexto) {
       "Catálogo publicado en lymbika.com: procedimientos con sus paquetes (precio en MXN por doctor y clínica, qué incluye y qué no), doctores (especialidad, consulta, horario, sus procedimientos), hospitales, clínicas (dirección, horario, teléfono) y productos de la farmacia (con tipo producto: precio y precio de miembro). buscar sin importar acentos; tipo opcional (sin tipo busca procedimientos, doctores, hospitales y clínicas). Devuelve el enlace a la página.",
       esquemaCatalogo.shape,
       (args) => ejecutar(() => consultarCatalogo(ctx, args), "found"),
+      { annotations: { readOnlyHint: true } },
+    ),
+    tool(
+      "consultar_tarifas",
+      "Precios de lista de un procedimiento o especialidad: los paquetes publicados en lymbika.com (precio en MXN, qué incluye y qué no, doctor, clínica y enlace de la fuente). doctor y clinica opcionales para acotar. Solo lectura: es precio de lista, no autoriza precios, descuentos ni pagos (para eso, escalar tipo direccion). Para «¿cuánto cuesta…?» usa esta.",
+      esquemaTarifas.shape,
+      (args) => ejecutar(() => consultarTarifas(ctx, args), "found"),
       { annotations: { readOnlyHint: true } },
     ),
     tool(

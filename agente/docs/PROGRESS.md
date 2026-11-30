@@ -9,6 +9,33 @@ Fase actual: **paso a producción del asistente (Render, acceso fácil, sugerenc
 
 ## Registro de entregas
 
+### Alta desde el chat, precios de lista, guía sin 403 y "Pensando…" una vez — 29 de noviembre de 2026
+
+Pedido por el Dr. Parra (PR nuevo `agente/fase-0` → `main`, sin merge).
+
+- **`proponer_alta_caso`** (`servicios/alta.ts`): nombre, teléfono (10+ dígitos), canal, servicio o especialidad y siguiente paso (por defecto "Contactar al paciente para agendar valoración"). No crea nada. Busca duplicados por teléfono y por nombre; si hay, devuelve folio, nombre de pila, etapa, últimos 4 dígitos y por qué coincide, y no propone nada hasta que el usuario confirme que es nuevo (`confirmarNuevo`). Si no hay, emite `crear_caso` firmada (mismo camino que la importación de WhatsApp) con `estado new`, `nextActionDue` hoy, `internalNotes` con el interés y `medical_service` si el servicio coincide con un solo procedimiento del catálogo. Al modelo vuelve solo nombre de pila y últimos 4 dígitos; el nombre y teléfono completos van en la propuesta (tarjeta). Al aplicar, la bitácora marca `alta: asistente`.
+  - Ligar `medical_service` exige que el rol tenga `medical-service › find`. Sin él, Strapi responde 400 sin crear nada; el servicio reintenta sin la relación y el servicio queda como texto (`ligadoAlCatalogo: false` en la bitácora).
+- **`consultar_tarifas`** (`servicios/catalogo.ts`): paquetes publicados (service-rate) de un procedimiento o especialidad, con doctor y clínica opcionales: precio en MXN, incluye, no incluye, fuente (enlace) y aviso de precio de lista (no autoriza precios, descuentos ni pagos → `escalar direccion`). Reglas 20 y 21 del prompt.
+- **Guía y directorio respondían "Tu rol no tiene permiso".** No era Users & Permissions: las rutas ya usan `case.find`. El controller exigía además perfil de jornada (`horasJornada`) y respondía 403 "Solo el equipo de operación"; en producción casi nadie lo tiene capturado. Ahora basta `case.find` (como el resto); la guía oculta lo confidencial según `veConfidencial` del usuario y el directorio avisa si nadie tiene jornada capturada. El cliente del servicio ya muestra el mensaje real de Strapi en los 403.
+- **Frontend:** "Pensando…" se veía dos veces porque el servicio manda "Pensando…" como primera etapa; ahora la pastilla lo muestra una vez y agrega la etapa solo si es distinta ("Pensando… · Consultando precios…").
+
+**Comandos y resultados (local, SQLite y semilla sintética; nada contra Neon ni producción):**
+
+| Comando | Resultado |
+|---|---|
+| `AGENTE_PRUEBAS_IA=1 bash agente/servicio/scripts/probar.sh` | Pasada A **8/8**; pasada B 22 archivos, **141/141** (incluye la prueba 6 con modelo real y la nueva prueba 17) |
+| `npx tsc --noEmit` (raíz y `agente/servicio`) · `npm run build` (entorno SQLite) | Sin errores · OK |
+| Frontend `npm run lint`, `npx tsc --noEmit`, `npx next build` (Strapi local) | Sin errores · OK |
+
+**Prueba en el navegador con el modelo real** (`claude-opus-5-5`, Chrome, `next start`, coord1; se dio `medical-service › find` al rol sintético de coordinación solo en la SQLite local):
+- "quiero dar de alta a Juan Prueba, 6561112233, viene por WhatsApp para hernia" → respuesta con "Juan" y "terminación 2233", sin duplicados; tarjeta "Dar de alta paciente" con los datos completos; Aprobar → `LYM-2026-000001`, canal whatsapp, etapa new, ligado a "Hernia (prueba)".
+- "¿cuánto cuesta la cirugía de hernia?" → $45,900 MXN "precio de lista publicado", doctor y clínica, incluye / no incluye, aviso de que descuentos y pagos los autoriza dirección, y el enlace de la fuente.
+- La pastilla mostró "Pensando…" una sola vez en ambos ("Pensando… · Buscando duplicados y preparando el alta…"). Sin errores de página.
+
+**Para producción (admin › Users & Permissions):** nada nuevo para guía ni directorio. Para que el alta quede ligada al procedimiento, el rol del equipo necesita `Medical-service › find`. Para que el directorio liste a alguien, capturar en cada usuario `horasJornada`, `areasTrabajo` y `nivelEquipo`.
+
+**Rollback:** revertir los commits; no hay cambios de esquema.
+
 ### El asistente con todas las fuentes y pensamiento adaptativo — 30 de noviembre de 2026
 
 **Pedido del Dr. Parra:** que piense y consulte toda la información (Strapi, Excel, dashboard y WhatsApp), "como el doctor que tiene todas esas herramientas".

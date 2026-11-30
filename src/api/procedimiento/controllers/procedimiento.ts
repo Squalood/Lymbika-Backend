@@ -4,8 +4,10 @@
  * GET /procedimientos?q=&area=  →  los procedimientos activos que mejor
  * coinciden con la pregunta, con quién lo hace, a quién acudir (y su horario)
  * y la fuente de la información. Lo confidencial solo sale hacia quien lo ve
- * (`veConfidencial` del perfil). Solo integrantes del equipo (con perfil de
- * jornada); identidad siempre del JWT.
+ * (`veConfidencial` del perfil). Entra quien tiene `case.find` (la ruta lo
+ * exige), igual que el resto del asistente: no hace falta tener la jornada
+ * capturada (antes sí, y en producción casi nadie la tenía → 403). Identidad
+ * siempre del JWT.
  *
  * La búsqueda es determinística: cuenta cuántas palabras de la pregunta
  * aparecen (sin acentos) en título, cuándo aplica, pasos y fuente. La tabla es
@@ -14,7 +16,7 @@
 
 import { factories } from "@strapi/strapi";
 import { CAMPOS_USUARIO } from "../../case/utils/alcance";
-import { aMiembro, dentroDeHorario, miembroPorId } from "../../operacion/utils/equipo";
+import { aMiembro, dentroDeHorario } from "../../operacion/utils/equipo";
 import { AREAS } from "../../operacion/utils/tipos";
 
 const UID = "api::procedimiento.procedimiento";
@@ -44,8 +46,9 @@ export default factories.createCoreController(UID, ({ strapi }) => ({
   async find(ctx) {
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();
-    const yo = await miembroPorId(strapi, user.id);
-    if (!yo) return ctx.forbidden("Solo el equipo de operación.");
+    // veConfidencial se lee del usuario aunque no tenga jornada capturada.
+    const perfil = await strapi.db.query("plugin::users-permissions.user").findOne({ where: { id: user.id }, select: ["veConfidencial"] });
+    const veConfidencial = Boolean(perfil?.veConfidencial);
 
     const q = typeof ctx.query.q === "string" ? ctx.query.q.slice(0, 300) : "";
     const area = typeof ctx.query.area === "string" ? ctx.query.area : null;
@@ -55,7 +58,7 @@ export default factories.createCoreController(UID, ({ strapi }) => ({
       where: {
         activo: { $ne: false },
         ...(area ? { area } : {}),
-        ...(yo.veConfidencial ? {} : { confidencial: { $ne: true } }),
+        ...(veConfidencial ? {} : { confidencial: { $ne: true } }),
       },
       populate: { responsable: { select: CAMPOS_PERFIL }, respaldo: { select: CAMPOS_PERFIL } },
       limit: 500,

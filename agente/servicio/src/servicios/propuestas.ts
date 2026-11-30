@@ -410,12 +410,27 @@ async function aplicarAccion(ctx: Contexto, p: CargaPropuesta) {
       ctx.almacen.borrar(p.id);
       return { folio: previa.data[0].caso?.caseNumber ?? null, aplicados: p.cambios, caso: previa.data[0].caso?.documentId ?? null, duplicado: true };
     }
-    const r = await ctx.strapi.post("/cases", { data: p.datos });
+    // `origenAlta` (asistente o importación de chat) solo va a la bitácora.
+    const { origenAlta, ...datosCaso } = p.datos as Record<string, unknown>;
+    let r;
+    let ligado = Boolean(datosCaso.medical_service);
+    try {
+      r = await ctx.strapi.post("/cases", { data: datosCaso });
+    } catch (e) {
+      // Strapi 5 rechaza (400, no crea nada) ligar una relación a un tipo que el
+      // rol no puede leer: sin `medical-service › find`, el alta va sin ligar y
+      // el servicio queda como texto (internalNotes y bitácora).
+      if (!(ligado && e instanceof ErrorDeNegocio && e.code === "VALIDATION" && /medical_service/.test(e.message))) throw e;
+      const { medical_service: _sinLigar, ...sinRelacion } = datosCaso;
+      r = await ctx.strapi.post("/cases", { data: sinRelacion });
+      ligado = false;
+    }
     const caso = r?.data;
     if (!caso?.documentId) throw new ErrorDeNegocio("UNKNOWN_EFFECT", "Strapi respondió, pero no devolvió el caso creado. Revísalo en el dashboard antes de repetir.");
-    await ctx.strapi.post("/actividades", { data: { caso: caso.documentId, tipo: "captura", texto: p.nota, cambios: { alta: "importación de chat" }, opKey } });
+    const alta = origenAlta === "asistente" ? "asistente" : "importación de chat";
+    await ctx.strapi.post("/actividades", { data: { caso: caso.documentId, tipo: "captura", texto: p.nota, cambios: { alta, ligadoAlCatalogo: ligado }, opKey } });
     ctx.almacen.borrar(p.id);
-    return { folio: caso.caseNumber ?? null, aplicados: p.cambios, caso: caso.documentId, duplicado: false };
+    return { folio: caso.caseNumber ?? null, aplicados: p.cambios, caso: caso.documentId, ligadoAlCatalogo: ligado, duplicado: false };
   } else {
     throw new ErrorDeNegocio("VALIDATION", "Propuesta inválida.");
   }

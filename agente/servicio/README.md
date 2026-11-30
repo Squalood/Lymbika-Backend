@@ -30,8 +30,10 @@ El asistente trabaja como el doctor con todo a la mano: piensa antes de responde
 | `registrar_actividad` | Bitácora | Nota (opKey por usuario+caso+texto+día) | Sí |
 | `crear_tarea` · `listar_tareas` · `actualizar_tarea` | Tareas | Con responsable y vencimiento; solo el responsable la cambia | Sí |
 | `proponer_actualizacion_caso` · `proponer_estudio` | Casos / estudios | Propuesta firmada; **no escribe** | No |
+| `proponer_alta_caso` | Casos | Alta de un paciente nuevo: busca duplicados por teléfono y nombre (si hay, los muestra y pregunta); si no, propuesta `crear_caso` firmada. Nombre y teléfono solo en la propuesta; al modelo, nombre de pila y últimos 4 dígitos | No |
 | `aplicar_propuesta` | Casos / estudios | Solo si el usuario la aprobó en la interfaz | Sí |
 | `listar_prospectos` | Casos | Indicación quirúrgica sí/no sé o intención costo/agenda | No |
+| `consultar_tarifas` | Paquetes publicados (service-rate) | Precio de lista por procedimiento o especialidad (doctor y clínica opcionales): precio, incluye, no incluye y fuente. No autoriza precios, descuentos ni pagos (→ `escalar direccion`) | No |
 | `consultar_catalogo` | Catálogo de lymbika.com | Procedimientos con paquetes y precio (MXN) por doctor y clínica, doctores, hospitales, clínicas y productos; sin importar acentos; con enlace | No |
 | `resumen_operacion` | Resúmenes del dashboard | Diario y semanal, calculados por Strapi (`GET /resumenes/*`) | No |
 | `reporte_origen` | Casos | Conteos de `GET /reportes/origen` | No |

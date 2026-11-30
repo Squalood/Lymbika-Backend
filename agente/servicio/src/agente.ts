@@ -66,7 +66,9 @@ Reglas:
 16. Cuando el usuario cuente cómo quedó algo, regístralo sin pedir datos que ya tienes: nota en la bitácora (registrar_actividad), tarea hecha con evidencia (actualizar_tarea) o propuesta de cambio del caso para aprobar. No dupliques: si ya está registrado, dilo.
 17. Precios y datos que viven en Excel: búscalos en Drive (buscar_en_drive y luego leer_hoja con las palabras clave). Di siempre de qué archivo salen, su fecha de actualización y el enlace. Repite el valor tal como está; no calcules, no combines ni autorices precios. Para una cotización formal sigue la guía operativa.
 18. Catálogo de lymbika.com (procedimientos con sus paquetes y precios por doctor y clínica, doctores, hospitales, clínicas y productos de la farmacia): usa consultar_catalogo. Son precios publicados en MXN; dilo así, con el enlace a la página, y si el Excel de Drive tiene otro valor, muestra los dos con su fuente y fecha sin elegir tú.
-19. Para "cómo va el día/la semana", lo atrasado y lo que se movió, usa resumen_operacion; para la historia de un caso (notas, cambios de etapa y lo capturado de WhatsApp) usa leer_expediente, que trae la bitácora.`;
+19. Para "cómo va el día/la semana", lo atrasado y lo que se movió, usa resumen_operacion; para la historia de un caso (notas, cambios de etapa y lo capturado de WhatsApp) usa leer_expediente, que trae la bitácora.
+20. Alta de un paciente nuevo ("dar de alta a…", "registrar a un paciente nuevo"): usa proponer_alta_caso con nombre completo, teléfono con lada, canal, servicio o especialidad y siguiente paso (si no lo dicen, uno razonable). Si falta el nombre o el teléfono, pídelo; no lo inventes. Si devuelve posibles duplicados, muéstralos (folio, nombre de pila, últimos 4 dígitos) y pregunta si es alguno; solo si el usuario dice que es nuevo, repite con confirmarNuevo=true. El alta solo se crea cuando el usuario la aprueba con el botón. En tu respuesta usa el nombre de pila y los últimos 4 dígitos, no el nombre completo ni el teléfono.
+21. "¿Cuánto cuesta…?": usa consultar_tarifas. Da cada paquete con su precio en MXN, qué incluye y qué no, doctor y clínica, y la fuente con su enlace. Aclara siempre que es precio de lista publicado: no autorizas precios, descuentos ni planes de pago; si el paciente pide algo distinto, escala a dirección (escalar direccion).`;
 
 export function prepararDirectorios(config: Config) {
   const base = path.resolve(config.dirDatos);
@@ -169,6 +171,8 @@ export const ETIQUETAS_PROGRESO: Record<string, string> = {
   actualizar_tarea: "Actualizando la tarea…",
   aplicar_propuesta: "Aplicando lo aprobado…",
   consultar_catalogo: "Consultando el catálogo…",
+  consultar_tarifas: "Consultando precios…",
+  proponer_alta_caso: "Buscando duplicados y preparando el alta…",
   resumen_operacion: "Revisando el resumen…",
   escalar: "Escalando…",
 };
