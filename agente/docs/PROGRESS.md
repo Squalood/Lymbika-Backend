@@ -9,6 +9,15 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Chat asíncrono: una respuesta larga ya no se corta — 30 de noviembre de 2026
+
+En producción, Amplify corta las peticiones largas, y cuando el asistente tardaba ("¿Qué hago ahora?") salía "No se pudo conectar con el servidor".
+- **Servicio:** `/chat` acepta `asincrono: true` con `peticionId`, responde 202 al instante y el trabajo sigue en el servicio. `GET /progreso/:peticionId` entrega el resultado (estado y cuerpo, los mismos de siempre) solo a quien lo pidió; se guarda 10 min en memoria. Sin `asincrono`, `/chat` funciona igual que antes.
+- **Frontend:** el chat manda en modo asíncrono y recoge la respuesta cada 2 s, hasta 5 min. Si el servicio aún no tiene el modo nuevo, usa el envío de siempre.
+- **Pruebas:** prueba 13 (202, resultado solo para su dueño, error con su estado, sin duplicar, modo directo intacto). `probar.sh` 237 aprobadas y 1 omitida. Frontend: lint, `tsc` y build limpios; no se probó punta a punta contra el modelo real.
+
+Sin revisión de Adrián.
+
 ### Respuesta más rápida en "¿Qué hago ahora?" — 30 de noviembre de 2026
 
 En producción, "¿Qué hago ahora? Prepárame lo que necesito" tardaba tanto que el sitio cortaba la conexión ("No se pudo conectar con el servidor"). Cambio en la regla 25: para responder rápido, usa solo mi_rutina y mis_pendientes, como antes del 30-nov. Dice qué toca y cómo va, da las 3 cosas más importantes con su siguiente paso y ofrece preparar la primera; la prepara en el siguiente mensaje si le dicen que sí. Recomendado en Render: `AGENTE_ESFUERZO=medium`. `tsc` y pruebas unitarias limpios. Sin revisión de Adrián.

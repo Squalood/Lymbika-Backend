@@ -206,3 +206,62 @@ describe("prueba 13: la sesión se revisa antes de leer el cuerpo (C3)", () => {
     }
   });
 });
+
+describe("prueba 13: chat asíncrono (el sitio no espera la respuesta completa)", () => {
+  const ID = "11111111-1111-4111-8111-111111111111";
+  const ID_FALLA = "22222222-2222-4222-8222-222222222222";
+
+  async function esperar(url: string, jwt: string, id: string) {
+    for (let i = 0; i < 50; i++) {
+      const r = (await (await pedir(url, `/progreso/${id}`, { jwt })).json()) as any;
+      if (r.listo) return r;
+      await new Promise((ok) => setTimeout(ok, 50));
+    }
+    throw new Error("nunca quedó listo");
+  }
+
+  it("responde 202 al instante y el resultado se recoge en /progreso, solo por quien lo pidió", async () => {
+    const url = await levantar(null, false);
+    let soltar!: () => void;
+    conversar.mockImplementationOnce(
+      () => new Promise((ok) => (soltar = () => ok({ texto: "respuesta lenta", sesionId: null, costoUsd: 0 }))) as any,
+    );
+    const r = await pedir(url, "/chat", { jwt: s.usuarios.coord1.jwt, cuerpo: { mensaje: "¿Qué hago ahora?", peticionId: ID, asincrono: true } });
+    expect(r.status).toBe(202);
+    expect(await r.json()).toEqual({ pendiente: true, peticionId: ID });
+
+    // Mientras trabaja: en curso, sin resultado; otra persona no ve nada.
+    const mientras = (await (await pedir(url, `/progreso/${ID}`, { jwt: s.usuarios.coord1.jwt })).json()) as any;
+    expect(mientras).toMatchObject({ enCurso: true });
+    expect(mientras.listo).toBeUndefined();
+    soltar();
+
+    const listo = await esperar(url, s.usuarios.coord1.jwt, ID);
+    expect(listo).toMatchObject({ listo: true, estado: 200, cuerpo: { respuesta: "respuesta lenta", propuestas: [], tarjetas: [] } });
+    const otra = (await (await pedir(url, `/progreso/${ID}`, { jwt: s.usuarios.coord2.jwt })).json()) as any;
+    expect(otra.listo).toBeUndefined();
+    expect(JSON.stringify(otra)).not.toContain("respuesta lenta");
+
+    // La misma petición no se procesa dos veces.
+    expect((await pedir(url, "/chat", { jwt: s.usuarios.coord1.jwt, cuerpo: { mensaje: "otra", peticionId: ID, asincrono: true } })).status).toBe(409);
+  });
+
+  it("si el asistente falla, el error llega por /progreso con su estado", async () => {
+    const url = await levantar(null, false);
+    const { ErrorDeNegocio } = await import("../../src/errores.ts");
+    conversar.mockImplementationOnce(async () => {
+      throw new ErrorDeNegocio("UNAVAILABLE", "El modelo no respondió.");
+    });
+    const r = await pedir(url, "/chat", { jwt: s.usuarios.coord1.jwt, cuerpo: { mensaje: "hola", peticionId: ID_FALLA, asincrono: true } });
+    expect(r.status).toBe(202);
+    const listo = await esperar(url, s.usuarios.coord1.jwt, ID_FALLA);
+    expect(listo).toMatchObject({ listo: true, estado: 503, cuerpo: { status: "failed", error: { code: "UNAVAILABLE" } } });
+  });
+
+  it("sin asincrono, /chat sigue respondiendo completo como antes", async () => {
+    const url = await levantar(null, false);
+    const r = await pedir(url, "/chat", { jwt: s.usuarios.coord1.jwt, cuerpo: { mensaje: "hola" } });
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as any).respuesta).toBe("ok");
+  });
+});
