@@ -29,6 +29,11 @@ const POPULATE: Record<string, string> = {
   "populate[followUpTasks]": "true",
 };
 
+type EntradaBitacora = { fecha: string | null; tipo: string | null; texto: string | null; autor: string | null; cambios: unknown };
+
+/** Cuántas entradas de la bitácora llegan al modelo (las más recientes). */
+export const MAX_BITACORA = 30;
+
 type Documento = { id: number | string; nombre: string; tipo: string | null; tamanoKb: number | null; subido: string | null };
 
 export type Expediente = {
@@ -60,6 +65,8 @@ export type Expediente = {
   estadoDocumentos: string | null;
   documentos: Documento[];
   tareasDeSeguimiento: unknown[];
+  /** Historia del caso, lo más reciente primero: notas, cambios de etapa, resúmenes y lo capturado de WhatsApp. */
+  bitacora: EntradaBitacora[];
   motivoCierre: string | null;
   creado: string | null;
   actualizado: string | null;
@@ -109,6 +116,7 @@ export function armarExpediente(c: any): Expediente {
       subido: o(d.createdAt),
     })),
     tareasDeSeguimiento: Array.isArray(c.followUpTasks) ? c.followUpTasks.map(({ id, ...resto }: any) => resto) : [],
+    bitacora: [],
     motivoCierre: o(c.closeReason),
     creado: o(c.createdAt),
     actualizado: o(c.updatedAt),
@@ -119,8 +127,19 @@ export async function leerExpediente(ctx: Contexto, entrada: { caso: string }): 
   // Primero se resuelve el caso con la consulta de siempre (folio o documentId,
   // mismo filtro del especialista); luego se pide completo por documentId.
   const base = await obtenerCaso(ctx, entrada.caso);
-  const r = await ctx.strapi.get(`/cases/${base.documentId}`, POPULATE);
+  const [r, actividades] = await Promise.all([
+    ctx.strapi.get(`/cases/${base.documentId}`, POPULATE),
+    // Misma ruta y alcance que la bitácora del dashboard (el especialista solo ve sus casos).
+    ctx.strapi.get("/actividades", { caso: base.documentId, pageSize: MAX_BITACORA }),
+  ]);
   const expediente = armarExpediente(r.data);
+  expediente.bitacora = (actividades?.data ?? []).map((a: any) => ({
+    fecha: o(a.fecha),
+    tipo: o(a.tipo),
+    texto: o(a.texto),
+    autor: a.autor?.nombre ?? null,
+    cambios: o(a.cambios),
+  }));
   console.info(
     JSON.stringify({ evento: "lectura_expediente", usuario: ctx.usuario.id, caso: expediente.documentId, en: ctx.ahora().toISOString() }),
   );

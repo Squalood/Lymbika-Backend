@@ -9,6 +9,23 @@ Fase actual: **paso a producción del asistente (Render, acceso fácil, sugerenc
 
 ## Registro de entregas
 
+### El asistente con todas las fuentes y pensamiento adaptativo — 30 de noviembre de 2026
+
+**Pedido del Dr. Parra:** que piense y consulte toda la información (Strapi, Excel, dashboard y WhatsApp), "como el doctor que tiene todas esas herramientas".
+
+**Cambios (servicio):**
+- **Piensa antes de responder:** `thinking: adaptive` y `effort` = `AGENTE_ESFUERZO` (por defecto `high`). Topes por mensaje: 20 pasos y 1 USD (antes 12 y 0.5), configurables.
+- **Catálogo de lymbika.com** (`consultar_catalogo`): procedimientos con paquetes, precio en MXN por doctor y clínica, qué incluye y qué no; doctores (consulta, horario, sus procedimientos), hospitales, clínicas y productos (precio y precio de miembro). Se lee sin sesión, como el sitio (el rol del equipo no tiene permisos de catálogo); búsqueda sin acentos con índice de nombres en memoria (10 min) y detalle solo de lo que coincide; productos, en Strapi con y sin acentos.
+- **Dashboard** (`resumen_operacion`): resumen diario y semanal de `GET /resumenes/*`, los mismos números del dashboard y del correo.
+- **WhatsApp y bitácora:** `leer_expediente` trae las últimas 30 entradas de la bitácora (notas, cambios de etapa, resúmenes y capturas de chats importados), con el mismo alcance del especialista.
+- Prompt: trabajar como el doctor con todo a la mano (pensar qué hace falta, consultar las fuentes, cruzarlas) y reglas 18 (catálogo; si Drive tiene otro precio, mostrar los dos con fuente y fecha sin elegir) y 19 (resumen y bitácora).
+- Semilla local: catálogo sintético (paquetes con precio, doctores con consulta, clínica, producto) y lectura pública del catálogo, como en producción.
+- Verificado: la petición al modelo lleva las 22 herramientas del MCP y un marcador interno de la CLI (`DeferredToolPlaceholder`), ninguna herramienta integrada.
+
+**Pruebas:** prueba 16 (catálogo sin acentos con precio, doctor, clínica y enlace; doctor con consulta y procedimientos; productos; catálogo sin depender del rol; resumen igual al de Strapi; bitácora con captura de WhatsApp y alcance del especialista). Punta a punta con `npm start`: `POST /chat` de "seguimiento" encadena `mis_pendientes` → `consultar_catalogo` → `resumen_operacion` y la respuesta trae sus datos (modelo simulado).
+
+**Pendiente:** probar con el modelo real; latencia con esfuerzo `high` y varias fuentes (si Amplify corta antes, bajar `AGENTE_ESFUERZO` a `medium`).
+
 ### Arreglo: el chat en producción respondía "El asistente no pudo terminar (success)" — 30 de noviembre de 2026
 
 **Qué pasaba.** Cuando la API de Anthropic rechaza la llamada (clave inválida, sin saldo, modelo sin acceso, límite), la CLI del Agent SDK no lanza: entrega un resultado con `subtype: "success"` e `is_error: true` y la razón en `result`. El servicio solo mostraba el `subtype` y no registraba la razón, así que en Render no quedaba rastro de la causa. El mismo código ya había respondido con el modelo real en la Mac (entrada del expediente), así que la diferencia está en el valor de las variables de Render; el servicio ahora la dice.

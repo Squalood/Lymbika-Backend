@@ -89,6 +89,63 @@ const servicios = {
 };
 const laboratorio = await publicado("api::laboratorio.laboratorio", { name: "Laboratorio Sintético" });
 
+// ── Catálogo público (lo que el asistente consulta con consultar_catalogo) ──
+// En producción el rol Public ya lee estas colecciones (lymbika.com las pide sin
+// sesión); en la BD local se habilitan aquí.
+const publico = await strapi.db.query("plugin::users-permissions.role").findOne({ where: { type: "public" } });
+for (const uid of ["medical-service", "service-rate", "doctor", "hospital", "clinic", "product", "service"]) {
+  for (const accion of ["find", "findOne"]) {
+    const action = `api::${uid}.${uid}.${accion}`;
+    const ya = await strapi.db.query("plugin::users-permissions.permission").findOne({ where: { action, role: publico.id } });
+    if (!ya) await strapi.db.query("plugin::users-permissions.permission").create({ data: { action, role: publico.id } });
+  }
+}
+const doctorA = semilla.doctores.A.documentId;
+const doctorB = semilla.doctores.B.documentId;
+await strapi.documents("api::doctor.doctor").update({ documentId: doctorA, data: { priceCon: 900, location: "Consultorio sintético 101", services: [especialidad2] } });
+await strapi.documents("api::doctor.doctor").publish({ documentId: doctorA });
+await strapi.documents("api::doctor.doctor").update({ documentId: doctorB, data: { priceCon: 1100, services: [especialidad] } });
+await strapi.documents("api::doctor.doctor").publish({ documentId: doctorB });
+const clinica = await publicado("api::clinic.clinic", {
+  title: "Clínica Sintética Centro",
+  slug: "clinica-sintetica-centro",
+  contactLocation: "Av. Ficticia 123, Ciudad Juárez",
+  contactSchedule: "Lunes a viernes 9:00–18:00",
+  contactPhone: "+52 656 000 0000",
+  hospitals: [hospitales.norte],
+});
+await strapi.documents("api::medical-service.medical-service").update({ documentId: servicios.hernia, data: { hospitals: [hospitales.norte, hospitales.sur] } });
+await strapi.documents("api::medical-service.medical-service").publish({ documentId: servicios.hernia });
+const paquetes = {
+  herniaCompleto: (
+    await strapi.documents("api::service-rate.service-rate").create({
+      data: {
+        medical_service: servicios.hernia,
+        doctor: doctorA,
+        clinic: clinica,
+        price: 45900,
+        tituloTarjeta: "Hernia inguinal — paquete completo",
+        items: [{ text: "Honorarios del cirujano" }, { text: "Hospital, una noche" }],
+        noIncluye: [{ text: "Estudios preoperatorios" }],
+      },
+    })
+  ).documentId,
+  rodilla: (
+    await strapi.documents("api::service-rate.service-rate").create({
+      data: { medical_service: servicios.rodilla, doctor: doctorB, price: 120000, package_label: "Artroscopia de rodilla" },
+    })
+  ).documentId,
+};
+const producto = await publicado("api::product.product", {
+  productName: "Paracetamol Sintético 500 mg",
+  slug: "paracetamol-sintetico-500",
+  active: true,
+  price: 35,
+  priceMember: 30,
+  sal: "Paracetamol",
+});
+const catalogo = { clinica, paquetes, producto, servicios };
+
 // ── Casos (isTest), relativos a hoy ─────────────────────────────────────────
 const meta = strapi.db.metadata.get("api::case.case");
 const base = { isTest: true, consent: true, fullName: "Paciente Sintético", phone: "+520000000000", city: "Ciudad Juárez", priority: "normal" };
@@ -221,7 +278,7 @@ await procedimiento("incidencia", {
   escalamiento: "operativo",
 });
 
-semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos };
+semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo };
 fs.writeFileSync(archivoSemilla, JSON.stringify(semilla, null, 2));
 console.log(`[sembrar-fase2] listo: ${Object.keys(equipo).length} personas, ${Object.keys(casos).length} casos, ${Object.keys(tareas).length} tareas, 3 estudios, ${Object.keys(procedimientos).length} procedimientos (hoy ${hoy}).`);
 await strapi.destroy();

@@ -35,6 +35,7 @@ async function levantar(claveServidor: string | null) {
     modelo: "claude-opus-5-5",
     maxTurnos: 4,
     maxCostoUsd: 0.1,
+    esfuerzo: "low" as const,
     dirDatos: ".datos-pruebas",
     origenesPermitidos: [],
     claveServidor,

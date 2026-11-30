@@ -65,7 +65,7 @@ describe("clave de Anthropic", () => {
 });
 
 describe("configuración con variables vacías (panel de Render)", () => {
-  const nombres = ["STRAPI_URL", "AGENTE_SECRETO_PROPUESTAS", "AGENTE_MODELO", "AGENTE_MAX_TURNOS", "AGENTE_MAX_COSTO_USD", "AGENTE_CLAVE_SERVIDOR"];
+  const nombres = ["STRAPI_URL", "AGENTE_SECRETO_PROPUESTAS", "AGENTE_MODELO", "AGENTE_MAX_TURNOS", "AGENTE_MAX_COSTO_USD", "AGENTE_ESFUERZO", "AGENTE_CLAVE_SERVIDOR"];
   const antes = Object.fromEntries(nombres.map((n) => [n, process.env[n]]));
   afterEach(() => {
     for (const [n, v] of Object.entries(antes)) {
@@ -81,12 +81,21 @@ describe("configuración con variables vacías (panel de Render)", () => {
       AGENTE_MODELO: " ",
       AGENTE_MAX_TURNOS: "",
       AGENTE_MAX_COSTO_USD: "",
+      AGENTE_ESFUERZO: "",
       AGENTE_CLAVE_SERVIDOR: "",
     });
     const c = leerConfig();
     expect(c.modelo).toBe("claude-opus-5-5");
-    expect(c.maxTurnos).toBe(12);
-    expect(c.maxCostoUsd).toBe(0.5);
+    expect(c.maxTurnos).toBe(20);
+    expect(c.maxCostoUsd).toBe(1);
+    expect(c.esfuerzo).toBe("high");
     expect(c.claveServidor).toBeNull(); // sin clave entre servidores el servicio sigue funcionando (local)
+  });
+
+  it("esfuerzo inválido → high; válido se respeta", () => {
+    Object.assign(process.env, { STRAPI_URL: "http://x", AGENTE_SECRETO_PROPUESTAS: "s".repeat(40), AGENTE_ESFUERZO: "maximo" });
+    expect(leerConfig().esfuerzo).toBe("high");
+    process.env.AGENTE_ESFUERZO = "max";
+    expect(leerConfig().esfuerzo).toBe("max");
   });
 });

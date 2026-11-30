@@ -10,6 +10,9 @@ function requerida(nombre: string): string {
   return valor;
 }
 
+export const ESFUERZOS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type Esfuerzo = (typeof ESFUERZOS)[number];
+
 /**
  * Número de una variable de entorno. Vacía, ausente o inválida → valor por
  * defecto. Antes `Number(process.env.X ?? 12)` convertía una variable vacía en
@@ -32,6 +35,8 @@ export type Config = {
   modelo: string;
   maxTurnos: number;
   maxCostoUsd: number;
+  /** Cuánto razona el modelo antes de responder (pensamiento adaptativo). */
+  esfuerzo: Esfuerzo;
   dirDatos: string;
   origenesPermitidos: string[];
   /**
@@ -57,8 +62,12 @@ export function leerConfig(): Config {
     puerto: Number(process.env.PORT ?? 8787),
     // `||` y no `??`: una variable vacía también cae al modelo por defecto.
     modelo: process.env.AGENTE_MODELO?.trim() || "claude-opus-5-5",
-    maxTurnos: numero("AGENTE_MAX_TURNOS", 12),
-    maxCostoUsd: numero("AGENTE_MAX_COSTO_USD", 0.5),
+    // Cruzar fuentes (caso, bitácora, catálogo, Excel) lleva más pasos que una consulta suelta.
+    maxTurnos: numero("AGENTE_MAX_TURNOS", 20),
+    maxCostoUsd: numero("AGENTE_MAX_COSTO_USD", 1),
+    esfuerzo: (ESFUERZOS as readonly string[]).includes(process.env.AGENTE_ESFUERZO?.trim() ?? "")
+      ? (process.env.AGENTE_ESFUERZO!.trim() as Esfuerzo)
+      : "high",
     dirDatos: process.env.AGENTE_DIR_DATOS?.trim() || ".datos",
     claveServidor,
     origenesPermitidos: (process.env.AGENTE_ORIGENES ?? "http://localhost:3000").split(",").map((s) => s.trim()).filter(Boolean),

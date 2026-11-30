@@ -261,7 +261,7 @@ export function describirClave(valor: string | undefined): string {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const config = leerConfig();
   crearServidor(config).listen(config.puerto, config.host, () => {
-    console.log(`[agente] escuchando en http://${config.host}:${config.puerto} (Strapi: ${config.strapiUrl}, modelo: ${config.modelo})`);
+    console.log(`[agente] escuchando en http://${config.host}:${config.puerto} (Strapi: ${config.strapiUrl}, modelo: ${config.modelo}, esfuerzo: ${config.esfuerzo})`);
     console.log(`[agente] ${describirClave(process.env.ANTHROPIC_API_KEY)}`);
     // Una llamada mínima al arrancar dice en el log (y en /salud) si la clave,
     // el saldo y el modelo sirven, sin esperar a que alguien use el chat.

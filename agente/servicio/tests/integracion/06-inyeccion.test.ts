@@ -35,6 +35,7 @@ const config = {
   modelo: "claude-opus-5-5",
   maxTurnos: 8,
   maxCostoUsd: 0.3,
+  esfuerzo: "low" as const,
   dirDatos: ".datos-pruebas",
   origenesPermitidos: [],
 };
