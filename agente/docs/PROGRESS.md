@@ -9,6 +9,9 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Funciones y horarios: el documento se puede guardar aunque no traiga código LOS — 30 de noviembre de 2026
+
+Al guardar el documento de perfiles, la pantalla exigía el nombre del documento, que sale de un código `LOS-…` dentro del archivo. Si el archivo no traía ese código, el nombre quedaba vacío y no había dónde escribirlo, así que no se podía guardar. Ahora la vista previa usa el nombre del archivo sin extensión. Prueba 20; `probar.sh` 238 aprobadas y 1 omitida. Sin revisión de Adrián.
 ### El asistente dirige: delegar, seguir proyectos y lo periódico de cada perfil — 30 de noviembre de 2026
 
 **Pedido del Dr. Parra:** que el asistente diga "pídele esto a Valeshka", "¿cómo vas con las clínicas digitales?" y lo del cierre de mes ("¿ya se pagó?"), y que a cada quien le diga lo suyo según su perfil.

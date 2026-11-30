@@ -546,8 +546,11 @@ export default ({ strapi }) => {
         } else throw new Invalido("Sube el documento en .docx o .json.");
         const n = normalizarEstructura(crudo);
         const equipo = await equipoActivo();
+        // Sin código "LOS-…" en el documento, el nombre del archivo (sin extensión)
+        // hace de nombre: la pantalla lo exige al guardar y no tiene dónde escribirlo.
+        const delArchivo = texto(d.nombre, 200).replace(/\.(docx|json)$/i, "").trim().slice(0, 60);
         return {
-          documento: n.documento,
+          documento: n.documento || delArchivo || "Rutinas",
           titulo: n.titulo,
           lineamientos: n.lineamientos,
           personas: n.personas.map((p, i) => {
