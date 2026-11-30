@@ -277,3 +277,69 @@ export async function consultarCatalogo(ctx: Contexto, entrada: z.input<typeof e
       : { sugerencia: e.tipo === "producto" ? "Sin coincidencias en la farmacia: prueba con la sustancia activa." : "Sin coincidencias en el catálogo: prueba otro término o busca la lista de precios en Drive." }),
   };
 }
+
+// ── Tarifas (solo lectura) ─────────────────────────────────────────────────
+// Los paquetes públicos (service-rate) de un procedimiento o especialidad, con
+// filtro opcional por doctor o clínica. Son los mismos que muestra el sitio. El
+// asistente los da como precio de lista: no autoriza precios, descuentos ni
+// pagos (eso va a dirección con `escalar`).
+
+export const esquemaTarifas = z
+  .object({
+    servicio: z.string().trim().min(2).max(80).describe("Procedimiento o especialidad, p. ej. \"hernia\" o \"cirugía general\""),
+    doctor: z.string().trim().min(2).max(80).optional(),
+    clinica: z.string().trim().min(2).max(80).optional(),
+  })
+  .strict();
+
+const MAX_TARIFAS = 15;
+
+export const AVISO_TARIFAS =
+  "Precio de lista publicado en lymbika.com. No es una cotización ni autoriza precios, descuentos o pagos: si el paciente pide otro precio, un descuento o un plan de pago, usa escalar con tipo direccion.";
+
+const contiene = (texto: unknown, buscar: string | undefined) =>
+  !buscar || palabrasDe(buscar).every((p) => sinAcentos(String(texto ?? "")).includes(p));
+
+export async function consultarTarifas(ctx: Contexto, entrada: z.input<typeof esquemaTarifas>) {
+  const e = esquemaTarifas.parse(entrada);
+  const ids = coincidencias(await indice(ctx, "procedimiento"), e.servicio);
+  const detalle = ids.length ? await procedimientos(ctx, ids) : [];
+  const tarifas = detalle
+    .flatMap((m: any) =>
+      m.paquetes.map((t: any) => ({
+        procedimiento: m.procedimiento,
+        especialidad: m.especialidad,
+        ...t,
+        fuente: m.enlace ?? `${SITIO}/specialty`,
+      })),
+    )
+    .filter((t: any) => contiene(t.doctor, e.doctor) && contiene(t.clinica, e.clinica))
+    .slice(0, MAX_TARIFAS);
+  return {
+    tarifas,
+    encontradas: tarifas.length,
+    fuente: "Paquetes publicados en lymbika.com (Strapi › service-rate). Precios en MXN.",
+    aviso: AVISO_TARIFAS,
+    ...(tarifas.length
+      ? {}
+      : {
+          sugerencia: detalle.length
+            ? "El procedimiento existe pero no tiene paquetes con ese doctor o clínica: prueba sin filtro."
+            : "Sin paquetes publicados para eso: prueba otro término, consultar_catalogo o la lista de precios en Drive.",
+        }),
+  };
+}
+
+/**
+ * Procedimiento del catálogo para ligar un alta (`case.medical_service`). Solo
+ * si el texto coincide con exactamente uno (todas sus palabras): ante la duda
+ * no se liga y el servicio queda como texto en las notas.
+ */
+export async function resolverProcedimiento(ctx: Contexto, texto: string): Promise<{ documentId: string; nombre: string } | null> {
+  const palabras = palabrasDe(texto);
+  const completos = (await indice(ctx, "procedimiento")).filter((e) => palabras.every((p) => e.texto.includes(p)));
+  if (completos.length !== 1) return null;
+  const r = await ctx.strapi.publico("/medical-services", { "filters[documentId][$eq]": completos[0].documentId, "fields[0]": "name" });
+  const m = r?.data?.[0];
+  return m?.documentId ? { documentId: m.documentId, nombre: m.name } : null;
+}
