@@ -168,6 +168,9 @@ describe.skipIf(!conFase2)("herramientas nuevas (sin modelo)", () => {
   it("mis_pendientes no muestra confidenciales a seguimiento", async () => {
     const r = await misPendientes(ctx("seguimiento") as any);
     expect(JSON.stringify(r)).not.toMatch(/Conciliar|honorarios/i);
+    // El avance viaja para que el asistente diga "llevas X de Y" (null si no hay meta o está fuera de jornada).
+    expect(r).toHaveProperty("avance");
+    if (r.avance) expect(r.avance).toEqual({ completadas: expect.any(Number), meta: expect.any(Number), faltan: expect.any(Number), porcentaje: expect.any(Number) });
   });
 
   it("proponer_estudio no escribe hasta aprobar", async () => {

@@ -5,6 +5,10 @@
  * Las rutas (`routes/actividad.ts`) reutilizan los permisos de `case`, así que
  * quien ve casos ve su bitácora y quien edita casos puede anotar en ella. El
  * especialista queda limitado a los casos de su doctor, como en `case`.
+ *
+ * Los registros diarios confidenciales también son filas de esta colección: su
+ * contenido solo lo ven su autor y quien tiene `veConfidencial` (misma regla que
+ * GET /registros); para los demás la fila dice "Registro confidencial" (C2).
  */
 
 import { factories } from "@strapi/strapi";
@@ -16,6 +20,7 @@ import {
   filtroCasoDeDoctor,
   paginacion,
 } from "../../case/utils/alcance";
+import { filaBitacoraVisible } from "../../operacion/utils/registros";
 import { ConflictoOpKey, dtoActividad } from "../services/actividad";
 
 const UID = "api::actividad.actividad";
@@ -30,7 +35,11 @@ export default factories.createCoreController(UID, ({ strapi }) => ({
   async find(ctx) {
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();
-    const doctor = await doctorDelUsuario(strapi, user.id);
+    const [doctor, perfil] = await Promise.all([
+      doctorDelUsuario(strapi, user.id),
+      strapi.db.query("plugin::users-permissions.user").findOne({ where: { id: user.id }, select: ["veConfidencial"] }),
+    ]);
+    const lector = { id: user.id, veConfidencial: Boolean(perfil?.veConfidencial) };
     const { page, pageSize, offset } = paginacion(ctx.query);
 
     // Lo que no es de un caso (registros diarios, configuración) solo lo ve su autor
@@ -59,7 +68,7 @@ export default factories.createCoreController(UID, ({ strapi }) => ({
     ]);
 
     ctx.body = {
-      data: filas.map(dtoActividad),
+      data: filas.map((f: any) => dtoActividad(filaBitacoraVisible(f, lector))),
       meta: { pagination: { page, pageSize, total, pageCount: Math.ceil(total / pageSize) } },
     };
   },

@@ -21,6 +21,9 @@ export default {
     { method: 'GET', path: '/registros/tipos', handler: 'registros.tipos', config: leer },
     { method: 'GET', path: '/registros', handler: 'registros.listar', config: leer },
     { method: 'POST', path: '/registros', handler: 'registros.crear', config: escribir },
+    // Conocimiento organizacional (C6): el controller decide por nivel (no especialistas) y registra cada lectura.
+    { method: 'POST', path: '/operacion/conocimiento/lectura', handler: 'conocimiento.lectura', config: leer },
+    { method: 'GET', path: '/operacion/conocimiento/lecturas', handler: 'conocimiento.lecturas', config: leer },
     // Configuración para dirección (el controller exige nivel direccion o direccion_medica).
     { method: 'GET', path: '/operacion/configuracion', handler: 'configuracion.leer', config: leer },
     { method: 'POST', path: '/operacion/configuracion/equipo', handler: 'configuracion.altaPersona', config: escribir },

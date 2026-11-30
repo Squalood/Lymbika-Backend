@@ -178,6 +178,36 @@ export function textoRegistro(tipo: string, datos: Record<string, unknown>, cant
   return `${def?.etiqueta ?? tipo}${cantidad > 1 ? ` (×${cantidad})` : ""}: ${partes.join("; ")}`.slice(0, 1000);
 }
 
+// ── Registros confidenciales (revisión de Adrián, C2) ────────────────────────
+// Un registro vive como fila de `actividad`, y la bitácora del caso
+// (GET /actividades) la ve todo el que ve el caso. Por eso el contenido de un
+// registro confidencial nunca se escribe en `texto`: se queda solo en `datos`,
+// que únicamente devuelve GET /registros con su filtro de lo confidencial.
+
+export const TEXTO_CONFIDENCIAL = "Registro confidencial";
+
+export const esRegistroConfidencial = (datos: unknown) => (datos as Record<string, unknown> | null | undefined)?.confidencial === true;
+
+/** Lo que se guarda en `actividad.texto`: el resumen legible o, si es confidencial, solo la etiqueta fija. */
+export function textoParaBitacora(tipo: string, datos: Record<string, unknown>, cantidad: number) {
+  return esRegistroConfidencial(datos) ? TEXTO_CONFIDENCIAL : textoRegistro(tipo, datos, cantidad);
+}
+
+/** ¿Este lector puede ver el contenido de esta fila? Misma regla que GET /registros. */
+export function veContenidoRegistro(fila: { autor?: { id?: number | null } | null; datos?: unknown }, lector: { id: number; veConfidencial: boolean }) {
+  return !esRegistroConfidencial(fila.datos) || fila.autor?.id === lector.id || lector.veConfidencial;
+}
+
+/**
+ * Fila de la bitácora tal como la puede ver el lector. Las filas confidenciales
+ * escritas antes de C2 aún traen el contenido en `texto`: aquí se tapan para
+ * quien no debe verlo (y su opKey, que deja ver el tipo de registro).
+ */
+export function filaBitacoraVisible<T extends { texto?: string | null; opKey?: string | null; autor?: any; datos?: unknown }>(fila: T, lector: { id: number; veConfidencial: boolean }): T {
+  if (veContenidoRegistro(fila, lector)) return fila;
+  return { ...fila, texto: TEXTO_CONFIDENCIAL, opKey: null };
+}
+
 /** Palabras del "Qué registrar al terminar" de una rutina → tipos esperados. */
 const PALABRAS: Array<[RegExp, TipoRegistro]> = [
   [/consulta/, "consulta"],
@@ -216,7 +246,9 @@ export function dtoRegistro(fila: any, nombre: (u: any) => string) {
     campos: fila.datos ?? {},
     cantidad: fila.cantidad ?? 1,
     folio: fila.caso?.caseNumber ?? null,
-    texto: fila.texto ?? null,
+    // Lo confidencial no tiene contenido en `texto` (C2): se arma desde `datos`.
+    // GET /registros solo entrega estas filas a quien puede verlas.
+    texto: esRegistroConfidencial(fila.datos) && fila.tipoRegistro ? textoRegistro(fila.tipoRegistro, fila.datos, fila.cantidad ?? 1) : (fila.texto ?? null),
     creado: fila.fecha ?? fila.createdAt ?? null,
   };
 }

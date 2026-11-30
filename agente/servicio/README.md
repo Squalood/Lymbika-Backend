@@ -84,7 +84,7 @@ Requisitos: Node 22 y npm ≥ 11.6 para este proyecto (`npx npm@11 …` si el np
 | `STRAPI_URL` | Sí | Base de Strapi, sin `/` final. Local: `http://127.0.0.1:1337`; producción: `https://lymbika-backend.onrender.com`. |
 | `AGENTE_SECRETO_PROPUESTAS` | Sí | 32+ caracteres aleatorios para firmar propuestas. Uno distinto por entorno; si cambia, las propuestas pendientes caducan. |
 | `ANTHROPIC_API_KEY` | Para `/chat` | Llave exclusiva del asistente. Sin ella `/chat` responde 503 y lo demás funciona. Se pega sin comillas; si trae comillas o espacios, el servicio los quita y lo avisa en el log. |
-| `AGENTE_CLAVE_SERVIDOR` | En producción | Clave entre servidores, 32+ caracteres. Si existe, toda ruta salvo `/salud` exige `X-Agente-Clave` con ese valor (comparación en tiempo constante) y responde 401 si falta o no coincide. Va igual en Amplify. Sin ella (local) no se exige. |
+| `AGENTE_CLAVE_SERVIDOR` | En producción | Clave entre servidores, 32+ caracteres. Si existe, toda ruta salvo `/salud` exige `X-Agente-Clave` con ese valor (comparación en tiempo constante) y responde 401 si falta o no coincide. Va igual en Amplify. **En producción es obligatoria** (NODE_ENV=production, Render o `AGENTE_HOST` fuera de loopback): si falta, todo salvo `/salud` responde 401 con `motivo: clave_servidor` y el arranque lo avisa en el log. Solo en local (escuchando en 127.0.0.1) se trabaja sin ella. |
 | `AGENTE_HOST` | No | Interfaz donde escucha. Por defecto `127.0.0.1` (solo la máquina local); en Render, `0.0.0.0`. |
 | `PORT` | No | Puerto. Por defecto `8787`; Render lo pone solo. |
 | `AGENTE_MODELO` | No | Por defecto `claude-opus-5-5`. |
@@ -149,7 +149,7 @@ Antes, un error de la API llegaba como "El asistente no pudo terminar (success)"
 ## Decisiones
 
 - **Identidad:** solo del JWT; ninguna herramienta recibe usuario, rol ni token. Strapi aplica permisos y el filtro del especialista.
-- **Acceso:** solo el equipo (quien puede leer casos, igual que `verificarAcceso` del dashboard) y, con `AGENTE_CLAVE_SERVIDOR`, solo el servidor del sitio. Ambas se revisan antes del modelo (prueba 13).
+- **Acceso:** solo el equipo (quien puede leer casos, igual que `verificarAcceso` del dashboard) y solo el servidor del sitio (`AGENTE_CLAVE_SERVIDOR`, obligatoria en producción). Clave, sesión y equipo se revisan antes de leer el cuerpo y antes del modelo (prueba 13).
 - **Privacidad:** al modelo solo llegan folio, etapa, próxima acción, responsable, fechas, canal, origen y nombre de pila (`servicios/privacidad.ts`, lista blanca). Teléfono solo como últimos 4 dígitos para desambiguar. El bloqueo actual se muestra al modelo solo como "hay un bloqueo".
 - **Propuestas:** firmadas con HMAC (usuario, caso, `updatedAt`, cambios exactos, 24 h). El modelo solo maneja el id corto; el token va a la interfaz. Al aplicar se revalida todo y se verifica releyendo el caso.
 - **Aislamiento del SDK:** `tools: []`, `disallowedTools`, `allowedTools` + `permissionMode: "dontAsk"`, `canUseTool`, `settingSources: []`, `strictMcpConfig`, `skills: []`, `env` sin secretos del servicio y `cwd` vacío.

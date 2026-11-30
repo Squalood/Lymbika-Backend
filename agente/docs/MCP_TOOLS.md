@@ -28,3 +28,13 @@ Escrituras: clave idempotente generada/validada por el backend para la operació
 
 ## Primer corte
 Implementar leer_registro (caso), listar_tareas, crear_tarea, registrar_actividad y crear_oportunidad con propuesta/confirmación, solo en pruebas. Incorporar buscar_registros si se necesita desambiguación. El resto se agrega por fase. Si ya hay servicios equivalentes, envolverlos en MCP en lugar de replicarlos.
+
+## Herramientas con control propio
+
+### `conocimiento_organizacional` (revisión de Adrián, C6)
+- **Qué entrega:** el documento organizacional V3 (personal, horarios, delegaciones) como texto, la fuente y el nombre de la sesión autenticada. Sin argumentos.
+- **De dónde:** solo del archivo secreto de Render `/etc/secrets/lymbika-conocimiento-organizacional-v3.txt` (ruta fija en `servicios/conocimiento.ts`; ninguna variable de entorno la cambia). Debe traer la marca `LOS-KB-003` y medir menos de 50 000 caracteres. El documento nunca va al repositorio.
+- **Quién:** lo decide Strapi con el JWT de quien pregunta (`POST /operacion/conocimiento/lectura`): integrantes con nivel asignado en Configuración (operativo, control, técnico, dirección médica, dirección), no bloqueados y que no sean especialistas (usuario ligado a un doctor). Tener permiso de casos no basta (los cajeros del POS lo tienen). Sin acceso → `FORBIDDEN` y sin texto.
+- **Registro:** cada consulta, permitida o negada, queda como `actividad` tipo `sistema`, sin caso, con autor y fecha (`opKey` `conocimiento:…`). Si no se puede registrar, no se entrega el documento. Dirección lo consulta en `GET /operacion/conocimiento/lecturas` (quién, cuándo, resultado).
+- **Pruebas:** `tests/unit/conocimiento.test.ts` y `tests/integracion/21-conocimiento-organizacional.test.ts`.
+
