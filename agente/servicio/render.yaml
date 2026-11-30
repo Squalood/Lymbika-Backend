@@ -32,6 +32,9 @@ services:
       # 32+ caracteres aleatorios, distinto del de local (openssl rand -base64 48).
       - key: AGENTE_SECRETO_PROPUESTAS
         sync: false
+      # Clave entre servidores (32+ caracteres); la misma va en Amplify.
+      - key: AGENTE_CLAVE_SERVIDOR
+        sync: false
       # Llave exclusiva del asistente, con tope de gasto mensual.
       - key: ANTHROPIC_API_KEY
         sync: false

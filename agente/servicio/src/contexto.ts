@@ -34,3 +34,20 @@ export async function resolverUsuario(strapiUrl: string, jwt: string): Promise<{
   const nombre = [yo.firstName, yo.lastName].filter(Boolean).join(" ").trim() || yo.username;
   return { usuario: { id: yo.id, documentId: yo.documentId, nombre }, strapi };
 }
+
+/**
+ * ¿Es del equipo? Misma regla que el dashboard (`verificarAcceso`): entra
+ * quien tiene permiso para leer casos. Un cliente de la tienda tiene sesión
+ * válida pero Strapi le responde 403, y entonces no se llega al modelo ni a
+ * ninguna herramienta. Otros errores (Strapi caído) suben tal cual.
+ */
+export async function verificarEquipo(strapi: ClienteStrapi): Promise<void> {
+  try {
+    await strapi.get("/cases", { "pagination[pageSize]": 1, "fields[0]": "caseNumber" });
+  } catch (e) {
+    if (e instanceof ErrorDeNegocio && e.code === "FORBIDDEN") {
+      throw new ErrorDeNegocio("FORBIDDEN", "Tu usuario no tiene acceso al asistente.");
+    }
+    throw e;
+  }
+}

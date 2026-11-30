@@ -9,6 +9,27 @@ Fase actual: **paso a producción del asistente (Render, acceso fácil, sugerenc
 
 ## Registro de entregas
 
+### Ajuste de seguridad antes del merge: solo el equipo y el servidor del sitio — 29 de noviembre de 2026
+
+Pedido por el Dr. Parra sobre los PR #3 (sin PR nuevo, sin merge). Responde al punto 1 de la revisión de la entrada siguiente (servicio con URL pública).
+
+- **Solo el equipo.** Después de `/users/me`, el servicio pide `GET /cases?pagination[pageSize]=1&fields[0]=caseNumber` con el JWT del usuario. Si Strapi responde 403 (cliente de la tienda), responde 403 `FORBIDDEN` "Tu usuario no tiene acceso al asistente" y no se ejecuta el modelo ni ninguna herramienta. Aplica a `/chat`, `/importar-whatsapp`, `/propuestas/aplicar` y `/progreso`. El resultado (sí o no) se recuerda 5 min por usuario; los errores de Strapi no se recuerdan.
+- **Clave entre servidores.** `AGENTE_CLAVE_SERVIDOR` (32+ caracteres; el arranque falla si es más corta). Si existe, toda ruta salvo `/salud` exige `X-Agente-Clave` igual (comparación en tiempo constante sobre SHA-256), antes de leer el cuerpo o consultar a Strapi; si falta o no coincide, 401. Sin la variable (local) no se exige. El frontend la manda desde `agente-service.ts` si existe.
+- Prueba 13: cliente registrado con el rol Authenticated → 403 en las cuatro rutas sin llamar al modelo (espía sobre `conversar`); un miembro del equipo llega al modelo con un solo `GET /cases` en tres mensajes; con clave: `/salud` libre, 401 sin clave o con una distinta en todas las rutas, 200 con la correcta.
+
+- El 401 por clave lleva `detalle.motivo = "clave_servidor"`: el frontend lo muestra como "El asistente no está bien configurado en el servidor. Avisa a sistemas." y no como sesión vencida (volver a entrar no lo arregla).
+
+**Comandos y resultados (local, SQLite y semilla sintética):**
+
+| Comando | Resultado |
+|---|---|
+| `bash agente/servicio/scripts/probar.sh` | Pasada A **8/8**; pasada B 16 archivos, **99 pasan, 1 omitida** (prueba 6 con modelo real) |
+| `npx tsc --noEmit` (raíz y `agente/servicio`) · `npm run build` (entorno SQLite) | Sin errores · OK |
+| Frontend `npm run lint`, `npx tsc --noEmit`, `npx next build` (Strapi local) | Sin errores · OK |
+| Punta a punta (Chrome, `next start` + servicio con una clave aleatoria de prueba, importar chat de WhatsApp, ruta sin IA) | Misma clave en los dos: responde el asistente. Frontend sin clave: aviso de configuración, el servicio responde 401 |
+
+**Variables nuevas:** `AGENTE_CLAVE_SERVIDOR` en Render (servicio) y en Amplify, con el mismo valor. Build spec de Amplify: `env | grep -e AGENTE_URL -e AGENTE_CLAVE_SERVIDOR >> .env.production`.
+
 ### Paso a producción: Render, acceso fácil y sugerencias — 29 de noviembre de 2026
 
 Pedido por el Dr. Parra, que indica que Adrián ya aprobó la rama. Los cambios de esta entrada son nuevos (despliegue y una colección), así que se suben como PR a `main` **sin merge**: el merge publica en Render y Amplify y requiere autorización expresa.

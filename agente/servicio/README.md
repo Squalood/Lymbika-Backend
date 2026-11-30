@@ -68,6 +68,7 @@ Requisitos: Node 22 y npm ≥ 11.6 para este proyecto (`npx npm@11 …` si el np
 | `STRAPI_URL` | Sí | Base de Strapi, sin `/` final. Local: `http://127.0.0.1:1337`; producción: `https://lymbika-backend.onrender.com`. |
 | `AGENTE_SECRETO_PROPUESTAS` | Sí | 32+ caracteres aleatorios para firmar propuestas. Uno distinto por entorno; si cambia, las propuestas pendientes caducan. |
 | `ANTHROPIC_API_KEY` | Para `/chat` | Llave exclusiva del asistente. Sin ella `/chat` responde 503 y lo demás funciona. |
+| `AGENTE_CLAVE_SERVIDOR` | En producción | Clave entre servidores, 32+ caracteres. Si existe, toda ruta salvo `/salud` exige `X-Agente-Clave` con ese valor (comparación en tiempo constante) y responde 401 si falta o no coincide. Va igual en Amplify. Sin ella (local) no se exige. |
 | `AGENTE_HOST` | No | Interfaz donde escucha. Por defecto `127.0.0.1` (solo la máquina local); en Render, `0.0.0.0`. |
 | `PORT` | No | Puerto. Por defecto `8787`; Render lo pone solo. |
 | `AGENTE_MODELO` | No | Por defecto `claude-opus-5-5`. |
@@ -82,11 +83,15 @@ Web service aparte de Strapi. Está descrito en [`render.yaml`](render.yaml) (Bl
 - **Build Command:** `npx -y npm@11.6.2 ci`
 - **Start Command:** `npm start`
 - **Health Check Path:** `/salud`
-- **Variables:** `STRAPI_URL`, `AGENTE_SECRETO_PROPUESTAS`, `ANTHROPIC_API_KEY`, `AGENTE_HOST=0.0.0.0`, `NODE_VERSION=22` y, si se quiere otro modelo, `AGENTE_MODELO`.
+- **Variables:** `STRAPI_URL`, `AGENTE_SECRETO_PROPUESTAS`, `ANTHROPIC_API_KEY`, `AGENTE_CLAVE_SERVIDOR`, `AGENTE_HOST=0.0.0.0`, `NODE_VERSION=22` y, si se quiere otro modelo, `AGENTE_MODELO`.
 
 Notas:
 - **No poner `NODE_ENV=production`**: `npm start` usa `tsx`, que es dependencia de desarrollo, y `npm ci` la omite con ese valor.
-- El servicio no expone CORS: lo llaman los Server Actions del frontend (Amplify) del lado servidor con el JWT del usuario. En Amplify van `AGENTE_URL` = URL pública de este servicio, sin `/` final.
+- **Quién puede llamarlo.** La URL es pública, así que hay tres filtros antes del modelo:
+  1. `X-Agente-Clave` = `AGENTE_CLAVE_SERVIDOR`: solo el servidor del sitio la conoce (401 si no).
+  2. JWT del usuario, validado con `GET /users/me` (401 si no).
+  3. Solo el equipo: `GET /cases?pagination[pageSize]=1&fields[0]=caseNumber` con ese JWT; si Strapi responde 403 (un cliente de la tienda), 403 "Tu usuario no tiene acceso al asistente". Se recuerda 5 minutos por usuario.
+- No expone CORS: lo llaman los Server Actions del frontend (Amplify) del lado servidor. En Amplify van `AGENTE_URL` (URL pública de este servicio, sin `/` final) y `AGENTE_CLAVE_SERVIDOR` (la misma de aquí), y el build spec debe copiarlas a `.env.production` antes de `npm run build`: `env | grep -e AGENTE_URL -e AGENTE_CLAVE_SERVIDOR >> .env.production`.
 - En el plan gratuito Render duerme el servicio tras 15 min sin tráfico y el primer mensaje tarda; para uso diario conviene un plan de pago.
 - `AGENTE_DIR_DATOS` vive en el disco efímero de Render: las transcripciones del SDK se pierden en cada despliegue (no hacen falta para operar; la bitácora real está en Strapi).
 
@@ -99,6 +104,7 @@ Notas:
 ## Decisiones
 
 - **Identidad:** solo del JWT; ninguna herramienta recibe usuario, rol ni token. Strapi aplica permisos y el filtro del especialista.
+- **Acceso:** solo el equipo (quien puede leer casos, igual que `verificarAcceso` del dashboard) y, con `AGENTE_CLAVE_SERVIDOR`, solo el servidor del sitio. Ambas se revisan antes del modelo (prueba 13).
 - **Privacidad:** al modelo solo llegan folio, etapa, próxima acción, responsable, fechas, canal, origen y nombre de pila (`servicios/privacidad.ts`, lista blanca). Teléfono solo como últimos 4 dígitos para desambiguar. El bloqueo actual se muestra al modelo solo como "hay un bloqueo".
 - **Propuestas:** firmadas con HMAC (usuario, caso, `updatedAt`, cambios exactos, 24 h). El modelo solo maneja el id corto; el token va a la interfaz. Al aplicar se revalida todo y se verifica releyendo el caso.
 - **Aislamiento del SDK:** `tools: []`, `disallowedTools`, `allowedTools` + `permissionMode: "dontAsk"`, `canUseTool`, `settingSources: []`, `strictMcpConfig`, `skills: []`, `env` sin secretos del servicio y `cwd` vacío.

@@ -13,16 +13,21 @@
  *                                 ← { analisis, caso, candidatos, alerta, propuestas[] }
  *   GET  /progreso/:peticionId  → { etapa }  (qué está haciendo; solo para quien la pidió)
  *
+ * Con AGENTE_CLAVE_SERVIDOR, todo salvo /salud exige X-Agente-Clave (solo el
+ * servidor del sitio lo conoce). Después, solo el equipo: quien no puede leer
+ * casos recibe 403 antes de llegar al modelo.
+ *
  * La identidad sale del JWT (GET /users/me en Strapi). `aprobar` lo manda la
  * interfaz cuando el usuario pulsa el botón de una propuesta; el modelo no
  * puede producirlo.
  */
 
+import { createHash, timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import { z } from "zod";
 import { conversar } from "./agente.ts";
 import { leerConfig, type Config } from "./config.ts";
-import { resolverUsuario, type Contexto } from "./contexto.ts";
+import { resolverUsuario, verificarEquipo, type Contexto } from "./contexto.ts";
 import { ErrorDeNegocio, fallo } from "./errores.ts";
 import { AlmacenPropuestas, aplicarPropuestaFirmada } from "./servicios/propuestas.ts";
 import { MAX_CHAT, esquemaImportar, importarChat } from "./servicios/whatsapp.ts";
@@ -32,6 +37,15 @@ const MAX_CUERPO = 32 * 1024;
 const MAX_CUERPO_CHAT = MAX_CHAT * 4 + 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const VENTANA_MS = 60_000;
+// Cuánto se recuerda si un usuario es del equipo (evita un GET /cases por mensaje).
+const CACHE_EQUIPO_MS = 5 * 60_000;
+
+/** Compara en tiempo constante; el hash iguala longitudes para timingSafeEqual. */
+function claveCoincide(recibida: string | string[] | undefined, esperada: string) {
+  if (typeof recibida !== "string" || !recibida) return false;
+  const h = (v: string) => createHash("sha256").update(v, "utf8").digest();
+  return timingSafeEqual(h(recibida), h(esperada));
+}
 const MAX_POR_VENTANA = 20;
 
 const esquemaChat = z
@@ -91,6 +105,8 @@ export function crearServidor(config: Config = leerConfig()) {
   // Una sesión del SDK solo la puede continuar quien la abrió.
   const duenoDeSesion = new Map<string, number>();
   const peticiones = new Map<number, number[]>();
+  // Usuario → si es del equipo y hasta cuándo vale (positivo o negativo).
+  const esDelEquipo = new Map<number, { ok: boolean; hasta: number }>();
   // Progreso por petición: solo una etiqueta ("Buscando casos…"), nunca datos.
   const progreso = new Map<string, { u: number; etapa: string; t: number }>();
   const avisador = (peticionId: string | undefined, usuarioId: number) => {
@@ -107,10 +123,34 @@ export function crearServidor(config: Config = leerConfig()) {
     if (recientes.length > MAX_POR_VENTANA) throw new ErrorDeNegocio("UNAVAILABLE", "Demasiadas peticiones; espera un minuto.");
   }
 
+  /**
+   * Antes del modelo y de cualquier herramienta: solo el equipo (permiso de
+   * leer casos). El resultado se recuerda CACHE_EQUIPO_MS por usuario; quitar
+   * el rol tarda como máximo eso en surtir efecto aquí (Strapi lo aplica ya en
+   * cada herramienta, porque todas llevan el JWT del usuario).
+   */
+  async function exigirEquipo(usuarioId: number, strapi: Contexto["strapi"]) {
+    const ahora = Date.now();
+    const guardado = esDelEquipo.get(usuarioId);
+    if (guardado && guardado.hasta > ahora) {
+      if (!guardado.ok) throw new ErrorDeNegocio("FORBIDDEN", "Tu usuario no tiene acceso al asistente.");
+      return;
+    }
+    if (esDelEquipo.size > 1000) for (const [k, v] of esDelEquipo) if (v.hasta <= ahora) esDelEquipo.delete(k);
+    try {
+      await verificarEquipo(strapi);
+    } catch (e) {
+      if (e instanceof ErrorDeNegocio && e.code === "FORBIDDEN") esDelEquipo.set(usuarioId, { ok: false, hasta: ahora + CACHE_EQUIPO_MS });
+      throw e; // Strapi caído u otro error: no se recuerda nada
+    }
+    esDelEquipo.set(usuarioId, { ok: true, hasta: ahora + CACHE_EQUIPO_MS });
+  }
+
   async function contexto(req: http.IncomingMessage, aprobadas: string[] = [], sinLimite = false): Promise<Contexto> {
     const auth = req.headers.authorization ?? "";
     const jwt = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
     const { usuario, strapi } = await resolverUsuario(config.strapiUrl, jwt);
+    await exigirEquipo(usuario.id, strapi);
     if (!sinLimite) limitar(usuario.id); // el sondeo de progreso no gasta el límite de peticiones
     return {
       usuario,
@@ -126,6 +166,13 @@ export function crearServidor(config: Config = leerConfig()) {
   return http.createServer(async (req, res) => {
     try {
       if (req.method === "GET" && req.url === "/salud") return responder(res, 200, { ok: true });
+
+      // Clave entre servidores: antes de leer el cuerpo o consultar a Strapi.
+      if (config.claveServidor && !claveCoincide(req.headers["x-agente-clave"], config.claveServidor)) {
+        // `motivo` deja al frontend distinguirlo de una sesión vencida: es un
+        // problema de configuración, no algo que el usuario pueda resolver.
+        throw new ErrorDeNegocio("UNAUTHENTICATED", "Falta la clave del servidor o no coincide.", { motivo: "clave_servidor" });
+      }
 
       if (req.method === "POST" && req.url === "/chat") {
         const e = esquemaChat.parse(await leerCuerpo(req));

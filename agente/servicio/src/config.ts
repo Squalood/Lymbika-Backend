@@ -21,12 +21,21 @@ export type Config = {
   maxCostoUsd: number;
   dirDatos: string;
   origenesPermitidos: string[];
+  /**
+   * Clave entre servidores (AGENTE_CLAVE_SERVIDOR). Si existe, toda ruta salvo
+   * /salud exige el encabezado X-Agente-Clave con este valor: así solo el
+   * servidor del sitio (Amplify) puede llamar al servicio, aunque su URL sea
+   * pública. Sin ella (local) no se exige.
+   */
+  claveServidor?: string | null;
 };
 
 export function leerConfig(): Config {
   const strapiUrl = requerida("STRAPI_URL").replace(/\/$/, "");
   const secretoPropuestas = requerida("AGENTE_SECRETO_PROPUESTAS");
   if (secretoPropuestas.length < 32) throw new Error("[config] AGENTE_SECRETO_PROPUESTAS debe tener al menos 32 caracteres.");
+  const claveServidor = process.env.AGENTE_CLAVE_SERVIDOR?.trim() || null;
+  if (claveServidor && claveServidor.length < 32) throw new Error("[config] AGENTE_CLAVE_SERVIDOR debe tener al menos 32 caracteres.");
   return {
     strapiUrl,
     secretoPropuestas,
@@ -37,6 +46,7 @@ export function leerConfig(): Config {
     maxTurnos: Number(process.env.AGENTE_MAX_TURNOS ?? 12),
     maxCostoUsd: Number(process.env.AGENTE_MAX_COSTO_USD ?? 0.5),
     dirDatos: process.env.AGENTE_DIR_DATOS ?? ".datos",
+    claveServidor,
     origenesPermitidos: (process.env.AGENTE_ORIGENES ?? "http://localhost:3000").split(",").map((s) => s.trim()).filter(Boolean),
   };
 }
