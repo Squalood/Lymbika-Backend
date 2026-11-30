@@ -24,7 +24,9 @@ Fase actual: **paso a producción del asistente (Render, acceso fácil, sugerenc
 
 **Pruebas:** prueba 16 (catálogo sin acentos con precio, doctor, clínica y enlace; doctor con consulta y procedimientos; productos; catálogo sin depender del rol; resumen igual al de Strapi; bitácora con captura de WhatsApp y alcance del especialista). Punta a punta con `npm start`: `POST /chat` de "seguimiento" encadena `mis_pendientes` → `consultar_catalogo` → `resumen_operacion` y la respuesta trae sus datos (modelo simulado).
 
-**Pendiente:** probar con el modelo real; latencia con esfuerzo `high` y varias fuentes (si Amplify corta antes, bajar `AGENTE_ESFUERZO` a `medium`).
+**Modelo real (30-nov, Mac del Dr. Parra, local con SQLite y semilla sintética):** `AGENTE_PRUEBAS_IA=1 bash agente/servicio/scripts/probar.sh` sobre 2a5d1df → pasada A **8/8**, pasada B **135/135** en 21 archivos, **ninguna omitida** (la prueba 6 corrió contra `claude-opus-5-5`).
+
+**Pendiente:** latencia en producción con esfuerzo `high` y varias fuentes (si Amplify corta antes, bajar `AGENTE_ESFUERZO` a `medium`).
 
 ### Arreglo: el chat en producción respondía "El asistente no pudo terminar (success)" — 30 de noviembre de 2026
 
@@ -43,7 +45,7 @@ Fase actual: **paso a producción del asistente (Render, acceso fácil, sugerenc
 
 **Pruebas:** `tests/unit/diagnostico-modelo.test.ts` (traducción con los textos reales de la CLI, limpieza de la clave, entorno del subproceso, variables vacías); prueba 6 (entorno del subproceso) y 13 (`/salud`) actualizadas. Punta a punta con `npm start` y la CLI real contra la API simulada: `POST /chat` con el JWT de "seguimiento" responde; con "sin saldo", 503 con el motivo y `/salud` = `falla/sin_saldo`; sin `AGENTE_CLAVE_SERVIDOR` el servicio funciona igual (pruebas 9 y 13).
 
-**Pendiente:** verificar con la key real (prueba 6 con `AGENTE_PRUEBAS_IA=1` y `POST /chat`), en la Mac del Dr. Parra.
+**Verificado con la key real** en la Mac del Dr. Parra: prueba 6 contra `claude-opus-5-5`, sin omitidas (ver entrada de arriba). Como la misma key y el mismo modelo responden en local, la falla de producción está en el valor de las variables de Render; tras el despliegue, `GET /salud` y la línea `fallo_modelo` del log dicen cuál.
 
 ### Guía operativa, directorio del equipo y Drive de solo lectura — 29 de noviembre de 2026
 
