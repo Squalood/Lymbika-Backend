@@ -20,6 +20,8 @@ import crypto from "node:crypto";
 import { z } from "zod";
 import type { Contexto } from "../contexto.ts";
 import { ErrorDeNegocio } from "../errores.ts";
+import { crearEvento, existeEvento, ocupados } from "./calendario.ts";
+import { textoHorario } from "./horarios.ts";
 import { esquemaReferencia, obtenerCaso } from "./casos.ts";
 import { resolverMiembro } from "./tareas.ts";
 
@@ -115,7 +117,7 @@ const VIGENCIA_MS = 24 * 3600_000;
 
 export type Cambio = { campo: CampoPermitido | string; actual: unknown; propuesto: unknown };
 
-export type TipoPropuesta = "caso" | "estudio" | "tarea" | "crear_caso";
+export type TipoPropuesta = "caso" | "estudio" | "tarea" | "crear_caso" | "cita";
 
 type CargaPropuesta = {
   v: 1 | 2; // 2 = acción distinta de actualizar el caso (k)
@@ -431,9 +433,80 @@ async function aplicarAccion(ctx: Contexto, p: CargaPropuesta) {
     await ctx.strapi.post("/actividades", { data: { caso: caso.documentId, tipo: "captura", texto: p.nota, cambios: { alta, ligadoAlCatalogo: ligado }, opKey } });
     ctx.almacen.borrar(p.id);
     return { folio: caso.caseNumber ?? null, aplicados: p.cambios, caso: caso.documentId, ligadoAlCatalogo: ligado, duplicado: false };
+  } else if (p.k === "cita") {
+    resultado = await aplicarCita(ctx, p.id, p.c, p.datos as DatosCita, opKey);
   } else {
     throw new ErrorDeNegocio("VALIDATION", "Propuesta inválida.");
   }
   ctx.almacen.borrar(p.id);
   return { folio: p.f, aplicados: p.cambios, ...resultado };
+}
+
+// ── Cita de consulta (triage de WhatsApp) ───────────────────────────────────
+
+type DatosCita = {
+  doctor: string;
+  doctorNombre: string;
+  tipoAgenda: "google" | "doctoralia" | "whatsapp";
+  calendarioId: string | null;
+  inicio: string;
+  fin: string;
+  nombrePila: string;
+  telefono4: string | null;
+};
+
+/**
+ * Agenda la consulta aprobada. Google: revisa otra vez que el hueco siga libre
+ * y crea el evento (id derivado de la propuesta: no duplica). Doctoralia o
+ * WhatsApp: la cita ya la agendó una persona allá; aquí solo se registra.
+ * Después: caso con citaConsulta, médico y estadoContacto "agendado", y nota
+ * en la bitácora con la misma opKey (aplicar dos veces no duplica).
+ */
+async function aplicarCita(ctx: Contexto, id: string, casoDocumentId: string, d: DatosCita, opKey: string) {
+  const previa = await ctx.strapi.get("/actividades", { caso: casoDocumentId, opKey, pageSize: 1 });
+  if (previa?.data?.length) return { duplicado: true, actividad: previa.data[0].documentId };
+  const inicio = new Date(d.inicio);
+  const fin = new Date(d.fin);
+  let evento: string | null = null;
+  if (d.tipoAgenda === "google") {
+    if (!d.calendarioId) throw new ErrorDeNegocio("VALIDATION", "Falta el calendario del médico.");
+    const eventoId = `lym${id.replace(/^P-/, "")}`;
+    // Reintento: si nuestra cita ya está en el calendario, no se vuelve a crear.
+    if (await existeEvento(d.calendarioId, eventoId)) {
+      // ya creada en un intento anterior
+    } else if ((await ocupados(d.calendarioId, inicio, fin)).length > 0) {
+      throw new ErrorDeNegocio("CONFLICT", "Ese horario ya se ocupó en el calendario del médico. Busca otro.");
+    } else {
+      await crearEvento(d.calendarioId, {
+        id: eventoId,
+        inicio,
+        fin,
+        titulo: `Consulta Lymbika – ${d.nombrePila || "paciente"}`,
+        descripcion: `Agendada desde el asistente por ${ctx.usuario.nombre}.${d.telefono4 ? ` Teléfono …${d.telefono4}.` : ""} Folio en el dashboard de Lymbika.`,
+      });
+    }
+    evento = eventoId;
+  }
+  // Igual que en el alta: Strapi 5 rechaza (400, sin escribir nada) ligar una
+  // relación a un tipo que el rol no puede leer. Sin `doctor › find`, la cita se
+  // guarda sin ligar al médico y el médico queda en la bitácora.
+  const datosCaso = { citaConsulta: inicio.toISOString(), estadoContacto: "agendado" };
+  let ligadoAlMedico = true;
+  try {
+    await ctx.strapi.put(`/cases/${casoDocumentId}`, { data: { ...datosCaso, selected_doctor: d.doctor } });
+  } catch (e) {
+    if (!(e instanceof ErrorDeNegocio && e.code === "VALIDATION" && /selected_doctor/.test(e.message))) throw e;
+    await ctx.strapi.put(`/cases/${casoDocumentId}`, { data: datosCaso });
+    ligadoAlMedico = false;
+  }
+  const actividad = await ctx.strapi.post("/actividades", {
+    data: {
+      caso: casoDocumentId,
+      tipo: "nota",
+      texto: `Consulta agendada con ${d.doctorNombre}: ${textoHorario(inicio)} (${d.tipoAgenda === "google" ? "Google Calendar" : d.tipoAgenda === "doctoralia" ? "Doctoralia" : "acordada por WhatsApp"}).`,
+      cambios: { citaConsulta: inicio.toISOString(), agenda: d.tipoAgenda, evento },
+      opKey,
+    },
+  });
+  return { cita: inicio.toISOString(), doctor: d.doctorNombre, ligadoAlMedico, evento, actividad: actividad?.data?.documentId ?? null, duplicado: false };
 }

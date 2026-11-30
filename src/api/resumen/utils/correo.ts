@@ -25,6 +25,8 @@ const TITULOS: Record<string, string> = {
   cotizacionesPorVencer: "Cotizaciones por vencer (3 días, en decisión)",
   urgentes: "Urgentes",
   prospectosQuirurgicos: "Prospectos quirúrgicos",
+  esperandoRespuesta: "WhatsApp: esperando respuesta del contacto",
+  contactosEscalados: "WhatsApp: contactos escalados a una persona",
 };
 
 function escapar(texto: unknown) {

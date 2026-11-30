@@ -26,6 +26,9 @@ export type CasoParaModelo = {
   canal: string | null;
   origen: string | null;
   detalleOrigen: string | null;
+  /** Triage de WhatsApp: agendado | esperando_respuesta | declino | escalado. */
+  contacto: string | null;
+  citaConsulta: string | null;
   creado: string | null;
   actualizado: string | null;
 };
@@ -55,6 +58,8 @@ export function minimizarCaso(c: any): CasoParaModelo {
     canal: c.channel ?? null,
     origen: c.originType ?? null,
     detalleOrigen: c.originDetail ?? null,
+    contacto: c.estadoContacto ?? null,
+    citaConsulta: c.citaConsulta ?? null,
     creado: c.createdAt ?? null,
     actualizado: c.updatedAt ?? null,
   };
@@ -76,6 +81,8 @@ export const CAMPOS_CASO_OPERACION = [
   "channel",
   "originType",
   "originDetail",
+  "estadoContacto",
+  "citaConsulta",
   "surgeryIndicated",
   "intent",
   "createdAt",

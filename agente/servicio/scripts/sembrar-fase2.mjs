@@ -58,9 +58,9 @@ async function persona(username, nombre, perfil) {
 }
 
 const equipo = {
-  seguimiento: await persona("seguimiento", "Mario", { horasJornada: 8, areasTrabajo: ["seguimiento"], nivelEquipo: "operativo" }),
+  seguimiento: await persona("seguimiento", "Mario", { horasJornada: 8, areasTrabajo: ["seguimiento"], nivelEquipo: "operativo", whatsapp: "6560000102" }),
   cotizaciones: await persona("cotizaciones", "Olga", { horasJornada: 8, areasTrabajo: ["cotizaciones"], nivelEquipo: "operativo" }),
-  agenda: await persona("agenda", "Vera", { horasJornada: 8, areasTrabajo: ["agenda"], nivelEquipo: "operativo" }),
+  agenda: await persona("agenda", "Vera", { horasJornada: 8, areasTrabajo: ["agenda"], nivelEquipo: "operativo", whatsapp: "6560000101" }),
   direccionmedica: await persona("direccionmedica", "Dra. Delia", {
     horasJornada: 8,
     areasTrabajo: ["direccion_medica", "administracion"],
@@ -102,7 +102,9 @@ for (const uid of ["medical-service", "service-rate", "doctor", "hospital", "cli
 }
 const doctorA = semilla.doctores.A.documentId;
 const doctorB = semilla.doctores.B.documentId;
-await strapi.documents("api::doctor.doctor").update({ documentId: doctorA, data: { priceCon: 900, location: "Consultorio sintético 101", services: [especialidad2] } });
+const medicinaGeneral = await publicado("api::service.service", { serviceName: "Medicina general (prueba)", slug: "medicina-general-prueba" });
+const dermatologia = await publicado("api::service.service", { serviceName: "Dermatología (prueba)", slug: "dermatologia-prueba" });
+await strapi.documents("api::doctor.doctor").update({ documentId: doctorA, data: { priceCon: 900, location: "Consultorio sintético 101", services: [especialidad2, medicinaGeneral] } });
 await strapi.documents("api::doctor.doctor").publish({ documentId: doctorA });
 await strapi.documents("api::doctor.doctor").update({ documentId: doctorB, data: { priceCon: 1100, services: [especialidad] } });
 await strapi.documents("api::doctor.doctor").publish({ documentId: doctorB });
@@ -145,6 +147,21 @@ const producto = await publicado("api::product.product", {
   sal: "Paracetamol",
 });
 const catalogo = { clinica, paquetes, producto, servicios };
+
+// ── Agendas de médicos (triage de WhatsApp) ─────────────────────────────────
+// A: médico general con Google Calendar (el simulador de las pruebas hace de
+// Google); B: especialista en Doctoralia; C: acuerda su agenda por WhatsApp.
+const doctorC = await publicado("api::doctor.doctor", { doctorName: "Dra. Sintética C", slug: "dra-sintetica-c", priceCon: 800, services: [dermatologia] });
+const SEMANA = Object.fromEntries(["lun", "mar", "mie", "jue", "vie", "sab"].map((d) => [d, [["09:00", "14:00"]]]));
+async function agenda(clave, data) {
+  const a = await strapi.documents("api::agenda-medico.agenda-medico").create({ data: { activo: true, ...data } });
+  return a.documentId;
+}
+const agendas = {
+  A: await agenda("A", { doctor: doctorA, tipo: "google", calendarioId: "medico-a@calendario.prueba", duracionMin: 30, horario: SEMANA }),
+  B: await agenda("B", { doctor: doctorB, tipo: "doctoralia", enlaceDoctoralia: "https://www.doctoralia.com.mx/prueba-sintetica/dr-sintetico-b" }),
+  C: await agenda("C", { doctor: doctorC, tipo: "whatsapp", whatsapp: "6560000303" }),
+};
 
 // ── Casos (isTest), relativos a hoy ─────────────────────────────────────────
 const meta = strapi.db.metadata.get("api::case.case");
@@ -267,6 +284,17 @@ await procedimiento("sintomas", {
   respaldo: equipo.direccion.id,
   escalamiento: "urgencia",
 });
+await procedimiento("triage", {
+  clave: "triage-whatsapp",
+  titulo: "Atender un mensaje de WhatsApp que el asistente escaló",
+  area: "agenda",
+  cuando: "El asistente detectó síntomas, una queja, un precio o convenio no autorizado, o no tuvo certeza de qué pide el contacto.",
+  pasos: "1) Lee el resumen de la tarea. 2) Revisa el chat en WhatsApp. 3) Si son síntomas, sigue el protocolo de alarma. 4) Responde tú al contacto y deja su estado en el caso.",
+  fuente: "Tareas del dashboard (origen WhatsApp).",
+  responsable: equipo.agenda.id,
+  respaldo: equipo.seguimiento.id,
+  escalamiento: "operativo",
+});
 await procedimiento("incidencia", {
   titulo: "Corregir un dato equivocado o una falla del sistema",
   area: "datos",
@@ -278,7 +306,7 @@ await procedimiento("incidencia", {
   escalamiento: "operativo",
 });
 
-semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo };
+semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC };
 fs.writeFileSync(archivoSemilla, JSON.stringify(semilla, null, 2));
 console.log(`[sembrar-fase2] listo: ${Object.keys(equipo).length} personas, ${Object.keys(casos).length} casos, ${Object.keys(tareas).length} tareas, 3 estudios, ${Object.keys(procedimientos).length} procedimientos (hoy ${hoy}).`);
 await strapi.destroy();

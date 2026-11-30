@@ -247,6 +247,18 @@
     "isTest": {
       "type": "boolean",
       "default": false
+    },
+    "estadoContacto": {
+      "type": "enumeration",
+      "enum": [
+        "agendado",
+        "esperando_respuesta",
+        "declino",
+        "escalado"
+      ]
+    },
+    "citaConsulta": {
+      "type": "datetime"
     }
   }
 }

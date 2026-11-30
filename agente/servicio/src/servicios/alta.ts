@@ -33,7 +33,7 @@ const ETIQUETA_CANAL: Record<(typeof CANALES)[number], string> = {
 export const esquemaAlta = z
   .object({
     nombre: z.string().trim().min(3).max(120).describe("Nombre completo del paciente"),
-    telefono: z.string().trim().min(7).max(30),
+    telefono: z.string().trim().min(7).max(30).optional().describe("Con lada. Si falta, se usa el del mensaje entrante de WhatsApp que se está atendiendo"),
     canal: z.enum(CANALES).describe("whatsapp, web, phone (llamada) o in_person"),
     servicio: z.string().trim().min(2).max(120).describe("Procedimiento o especialidad que busca, p. ej. \"hernia\""),
     siguientePaso: z.string().trim().min(3).max(300).optional(),
@@ -45,6 +45,9 @@ export const esquemaAlta = z
   .strict();
 
 const SIGUIENTE_PASO_POR_DEFECTO = "Contactar al paciente para agendar valoración";
+
+/** Línea de WhatsApp de consultas (10 dígitos), para `source` de los casos que entran por ella. */
+export const lineaConsultas = () => (process.env.AGENTE_LINEA_WHATSAPP ?? "6568612147").replace(/\D/g, "").slice(-10);
 
 type Coincidencia = { folio: string | null; nombrePila: string; etapa: string; telefonoTermina: string | null; coincidePor: string[] };
 
@@ -65,7 +68,10 @@ async function posiblesDuplicados(ctx: Contexto, nombre: string, telefono: strin
 
 export async function proponerAltaCaso(ctx: Contexto, entrada: z.input<typeof esquemaAlta>) {
   const e = esquemaAlta.parse(entrada);
-  const digitos = e.telefono.replace(/\D/g, "");
+  // En el triage de WhatsApp el teléfono no pasa por el modelo: viene del mensaje entrante.
+  const telefono = e.telefono ?? ctx.entrante?.telefono ?? "";
+  if (!telefono) throw new ErrorDeNegocio("VALIDATION", "Falta el teléfono del paciente (con lada).");
+  const digitos = telefono.replace(/\D/g, "");
   if (digitos.length < 10) throw new ErrorDeNegocio("VALIDATION", "El teléfono debe tener al menos 10 dígitos (con lada).");
 
   const duplicados = await posiblesDuplicados(ctx, e.nombre, digitos);
@@ -91,7 +97,7 @@ export async function proponerAltaCaso(ctx: Contexto, entrada: z.input<typeof es
     nota: `Alta desde el asistente: ${nombreDePila(e.nombre)}, interés en ${servicioTexto}, por ${ETIQUETA_CANAL[e.canal]}.`,
     cambios: [
       { campo: "Nombre", actual: null, propuesto: e.nombre },
-      { campo: "Teléfono", actual: null, propuesto: e.telefono },
+      { campo: "Teléfono", actual: null, propuesto: telefono },
       { campo: "Canal", actual: null, propuesto: ETIQUETA_CANAL[e.canal] },
       { campo: "Servicio", actual: null, propuesto: procedimiento ? procedimiento.nombre : `${e.servicio} (sin ligar al catálogo)` },
       { campo: "Siguiente paso", actual: null, propuesto: siguientePaso },
@@ -101,8 +107,10 @@ export async function proponerAltaCaso(ctx: Contexto, entrada: z.input<typeof es
     ],
     datos: {
       fullName: e.nombre,
-      phone: e.telefono,
+      phone: telefono,
       channel: e.canal,
+      // Línea por la que entró (LINEA_WHATSAPP.md): solo si es un mensaje entrante de WhatsApp.
+      ...(ctx.entrante && e.canal === "whatsapp" ? { source: `whatsapp:${lineaConsultas()}` } : {}),
       estado: "new",
       nextAction: siguientePaso,
       nextActionDue: hoy,
@@ -116,7 +124,7 @@ export async function proponerAltaCaso(ctx: Contexto, entrada: z.input<typeof es
   return {
     estado: "pendiente_de_aprobacion",
     propuestaId: propuesta.propuestaId,
-    paciente: { nombrePila: nombreDePila(e.nombre), telefonoTermina: terminacionTelefono(e.telefono) },
+    paciente: { nombrePila: nombreDePila(e.nombre), telefonoTermina: terminacionTelefono(telefono) },
     canal: e.canal,
     servicio: servicioTexto,
     ligadoAlCatalogo: Boolean(procedimiento),

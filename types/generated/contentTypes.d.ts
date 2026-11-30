@@ -513,6 +513,65 @@ export interface ApiActividadActividad extends Struct.CollectionTypeSchema {
   };
 }
 
+export interface ApiAgendaMedicoAgendaMedico
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'agendas_medicos';
+  info: {
+    description: 'D\u00F3nde vive la agenda real de cada m\u00E9dico para que el asistente ofrezca solo horarios verificados: Google Calendar (m\u00E9dicos generales), Doctoralia (especialistas) o WhatsApp (se acuerda con el m\u00E9dico). Solo la ve el equipo.';
+    displayName: 'Agenda de m\u00E9dico';
+    pluralName: 'agendas-medicos';
+    singularName: 'agenda-medico';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    activo: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
+    calendarioId: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 200;
+      }>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    doctor: Schema.Attribute.Relation<'oneToOne', 'api::doctor.doctor'>;
+    duracionMin: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 240;
+          min: 10;
+        },
+        number
+      > &
+      Schema.Attribute.DefaultTo<30>;
+    enlaceDoctoralia: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 500;
+      }>;
+    horario: Schema.Attribute.JSON;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::agenda-medico.agenda-medico'
+    > &
+      Schema.Attribute.Private;
+    notas: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 1000;
+      }>;
+    publishedAt: Schema.Attribute.DateTime;
+    tipo: Schema.Attribute.Enumeration<['google', 'doctoralia', 'whatsapp']> &
+      Schema.Attribute.Required;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    whatsapp: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 20;
+      }>;
+  };
+}
+
 export interface ApiCajaPosCajaPos extends Struct.CollectionTypeSchema {
   collectionName: 'cajas_pos';
   info: {
@@ -583,6 +642,7 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
     channel: Schema.Attribute.Enumeration<
       ['whatsapp', 'web', 'phone', 'in_person']
     >;
+    citaConsulta: Schema.Attribute.DateTime;
     city: Schema.Attribute.String;
     closeReason: Schema.Attribute.Enumeration<
       [
@@ -624,6 +684,9 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
     > &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'new'>;
+    estadoContacto: Schema.Attribute.Enumeration<
+      ['agendado', 'esperando_respuesta', 'declino', 'escalado']
+    >;
     followUpTasks: Schema.Attribute.Component<'case.follow-up-task', true>;
     fullName: Schema.Attribute.String & Schema.Attribute.Required;
     hospital: Schema.Attribute.Relation<'manyToOne', 'api::hospital.hospital'>;
@@ -1849,6 +1912,10 @@ export interface ApiProcedimientoProcedimiento
       ]
     > &
       Schema.Attribute.Required;
+    clave: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 60;
+      }>;
     confidencial: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
@@ -3290,6 +3357,10 @@ export interface PluginUsersPermissionsUser
       }>;
     veConfidencial: Schema.Attribute.Boolean &
       Schema.Attribute.DefaultTo<false>;
+    whatsapp: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 20;
+      }>;
   };
 }
 
@@ -3306,6 +3377,7 @@ declare module '@strapi/strapi' {
       'admin::user': AdminUser;
       'api::about-page.about-page': ApiAboutPageAboutPage;
       'api::actividad.actividad': ApiActividadActividad;
+      'api::agenda-medico.agenda-medico': ApiAgendaMedicoAgendaMedico;
       'api::caja-pos.caja-pos': ApiCajaPosCajaPos;
       'api::case.case': ApiCaseCase;
       'api::category.category': ApiCategoryCategory;

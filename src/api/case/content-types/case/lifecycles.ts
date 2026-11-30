@@ -10,10 +10,11 @@ import { alertarUrgencia } from "../../../operacion/utils/alertas";
  * coordinador no ve el token ni escribe el número. El intake del paciente ya
  * los manda resueltos y aquí no se tocan.
  *
- * Además registra en `actividad` cada cambio de etapa (`estado`), venga del
- * dashboard, del panel o del agente: los avances de etapa del resumen semanal
- * se miden con esa bitácora. Nunca lanza: si la bitácora falla, el cambio del
- * caso ya quedó guardado y solo se registra el error.
+ * Además registra en `actividad` cada cambio de etapa (`estado`) y de estado
+ * del contacto (`estadoContacto`: agendado, esperando respuesta, declinó,
+ * escalado), venga del dashboard, del panel o del agente: los avances de etapa
+ * del resumen semanal se miden con esa bitácora. Nunca lanza: si la bitácora
+ * falla, el cambio del caso ya quedó guardado y solo se registra el error.
  */
 export default {
   async beforeCreate(event) {
@@ -36,23 +37,28 @@ export default {
     }
   },
 
-  // ── Bitácora de cambios de etapa ─────────────────────────────────────────
-  // Solo si el update toca `estado`: se guarda la etapa anterior en
-  // `event.state` (Strapi la comparte entre before y after del mismo evento).
+  // ── Bitácora de cambios de etapa y de contacto ───────────────────────────
+  // Solo si el update toca `estado` o `estadoContacto`: se guarda lo anterior
+  // en `event.state` (Strapi la comparte entre before y after del mismo evento).
   async beforeUpdate(event) {
-    if (!event.params?.data || !("estado" in event.params.data)) return;
+    const data = event.params?.data;
+    if (!data || !("estado" in data || "estadoContacto" in data)) return;
     try {
       const anterior = await strapi.db.query("api::case.case").findOne({
         where: event.params.where,
-        select: ["id", "estado"],
+        select: ["id", "estado", "estadoContacto"],
       });
-      event.state = { estadoAnterior: anterior?.estado ?? null };
+      event.state = {
+        ...("estado" in data ? { estadoAnterior: anterior?.estado ?? null } : {}),
+        ...("estadoContacto" in data ? { contactoAnterior: anterior?.estadoContacto ?? null } : {}),
+      };
     } catch (error) {
-      strapi.log.error(`[case.etapa] no se pudo leer la etapa anterior: ${error.message}`);
+      strapi.log.error(`[case.etapa] no se pudo leer el estado anterior: ${error.message}`);
     }
   },
 
   async afterUpdate(event) {
+    await registrarCambioDeContacto(event);
     const de = event.state?.estadoAnterior;
     const caso = event.result;
     if (de === undefined || !caso?.documentId || !caso.estado || caso.estado === de) return;
@@ -74,3 +80,32 @@ export default {
     }
   },
 };
+
+const ESTADOS_CONTACTO: Record<string, string> = {
+  agendado: "agendado",
+  esperando_respuesta: "esperando respuesta",
+  declino: "declinó",
+  escalado: "escalado",
+};
+
+/** "Contacto: esperando respuesta → agendado" en la bitácora; nunca lanza. */
+async function registrarCambioDeContacto(event) {
+  const de = event.state?.contactoAnterior;
+  const caso = event.result;
+  if (de === undefined || !caso?.documentId || (caso.estadoContacto ?? null) === de) return;
+  try {
+    const autorId = strapi.requestContext.get()?.state?.user?.id ?? null;
+    const marca = new Date(caso.updatedAt ?? Date.now()).getTime();
+    const a = caso.estadoContacto ?? null;
+    await strapi.service("api::actividad.actividad").registrar({
+      casoDocumentId: caso.documentId,
+      autorId,
+      tipo: "sistema",
+      texto: `Contacto: ${de ? ESTADOS_CONTACTO[de] ?? de : "sin estado"} → ${a ? ESTADOS_CONTACTO[a] ?? a : "sin estado"}`,
+      cambios: { estadoContacto: { de, a } },
+      opKey: `contacto:${caso.documentId}:${marca}:${a ?? "nulo"}`,
+    });
+  } catch (error) {
+    strapi.log.error(`[case.contacto] ${caso.caseNumber}: no se registró el cambio de contacto: ${error.message}`);
+  }
+}

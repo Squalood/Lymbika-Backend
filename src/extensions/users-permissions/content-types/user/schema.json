@@ -160,6 +160,10 @@
     "veConfidencial": {
       "type": "boolean",
       "default": false
+    },
+    "whatsapp": {
+      "type": "string",
+      "maxLength": 20
     }
   }
 }

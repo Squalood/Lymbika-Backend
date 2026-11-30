@@ -9,6 +9,7 @@ import type { ActividadResumen, CasoResumen } from "./calculo";
 
 const CAMPOS_CASO = [
   "documentId",
+  "estadoContacto",
   "caseNumber",
   "fullName",
   "estado",
