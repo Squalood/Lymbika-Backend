@@ -108,3 +108,21 @@ Notas:
 - **Privacidad:** al modelo solo llegan folio, etapa, próxima acción, responsable, fechas, canal, origen y nombre de pila (`servicios/privacidad.ts`, lista blanca). Teléfono solo como últimos 4 dígitos para desambiguar. El bloqueo actual se muestra al modelo solo como "hay un bloqueo".
 - **Propuestas:** firmadas con HMAC (usuario, caso, `updatedAt`, cambios exactos, 24 h). El modelo solo maneja el id corto; el token va a la interfaz. Al aplicar se revalida todo y se verifica releyendo el caso.
 - **Aislamiento del SDK:** `tools: []`, `disallowedTools`, `allowedTools` + `permissionMode: "dontAsk"`, `canUseTool`, `settingSources: []`, `strictMcpConfig`, `skills: []`, `env` sin secretos del servicio y `cwd` vacío.
+
+## Conectar Google Drive (precios y Excel)
+
+El asistente **solo lee** lo que se comparte con su cuenta de servicio: no escribe, no mueve ni comparte nada. Cada lectura queda en el log (usuario, archivo, hora).
+
+1. En **console.cloud.google.com**, crea un proyecto (p. ej. "Lymbika Asistente").
+2. **APIs y servicios › Biblioteca**: busca **Google Drive API** y actívala.
+3. **IAM y administración › Cuentas de servicio › Crear cuenta de servicio**: nombre `asistente-drive`, sin roles. Listo.
+4. Abre la cuenta › **Claves › Agregar clave › Crear clave nueva › JSON**. Se descarga un `.json`. Si Google no deja crear la clave, la organización lo tiene bloqueado (política "Disable service account key creation"); quien administre Google Workspace debe permitirlo para este proyecto.
+5. En **Google Drive**, clic derecho en la carpeta de precios › **Compartir** › pega el correo de la cuenta (termina en `iam.gserviceaccount.com`) › **Lector** › sin notificar › Compartir. Solo esa carpeta.
+6. Guarda la llave en el `.env` del servicio **sin mostrarla** (cambia `ARCHIVO.json` por el nombre real):
+   ```bash
+   echo "GOOGLE_CUENTA_SERVICIO_JSON=$(base64 -i ~/Downloads/ARCHIVO.json | tr -d '\n')" >> agente/servicio/.env
+   ```
+   Después borra el `.json` de Descargas y reinicia el servicio del agente.
+7. Prueba en el chat: "¿Cuánto cuesta el paquete completo de hernia?". Debe citar el archivo, su fecha y el enlace.
+
+Herramientas: `buscar_en_drive` (archivos por palabra) y `leer_hoja` (Excel o Google Sheets; con `buscar`, solo las filas que coinciden). Lector de `.xlsx` propio, sin dependencias (`src/servicios/xlsx.ts`).

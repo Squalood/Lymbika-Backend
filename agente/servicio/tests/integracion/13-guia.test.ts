@@ -27,7 +27,7 @@ const ctx = (u: string) =>
 
 beforeAll(async () => {
   await exigirStrapi();
-  f = semilla().fase2;
+  f = (semilla() as any).fase2;
 });
 
 describe.skipIf(!conFase2)("prueba 13: guía operativa y directorio", () => {

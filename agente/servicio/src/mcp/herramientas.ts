@@ -19,6 +19,7 @@ import { esquemaReferencia, buscarCasos, leerCaso, listarProspectos } from "../s
 import { registrarActividad } from "../servicios/actividades.ts";
 import { leerExpediente } from "../servicios/expediente.ts";
 import { directorioEquipo, esquemaDirectorio, esquemaGuia, guiaOperativa } from "../servicios/guia.ts";
+import { buscarEnDrive, esquemaBuscarDrive, esquemaLeerHoja, leerHoja } from "../servicios/drive.ts";
 import { crearTarea, listarTareas } from "../servicios/tareas.ts";
 import { aplicarPropuesta, formaCambios, proponerActualizacion } from "../servicios/propuestas.ts";
 import { reporteOrigen } from "../servicios/reportes.ts";
@@ -44,6 +45,8 @@ export const HERRAMIENTAS = [
   "leer_expediente",
   "guia_operativa",
   "directorio_equipo",
+  "buscar_en_drive",
+  "leer_hoja",
   "registrar_actividad",
   "crear_tarea",
   "listar_tareas",
@@ -116,6 +119,20 @@ export function crearHerramientas(ctx: Contexto) {
       "Directorio del equipo: quién hace qué (áreas), su horario y si está disponible ahora. Úsalo para \"¿a quién acudo para…?\". area opcional.",
       esquemaDirectorio.shape,
       (args) => ejecutar(() => directorioEquipo(ctx, args), "found"),
+      { annotations: { readOnlyHint: true } },
+    ),
+    tool(
+      "buscar_en_drive",
+      "Busca archivos en el Google Drive del equipo (solo lo compartido con el asistente): listas de precios y otros Excel. Devuelve id, nombre, fecha de actualización y enlace. Luego usa leer_hoja.",
+      esquemaBuscarDrive.shape,
+      (args) => ejecutar(() => buscarEnDrive(ctx, args), "found"),
+      { annotations: { readOnlyHint: true } },
+    ),
+    tool(
+      "leer_hoja",
+      "Lee una hoja de cálculo de Drive (Excel o Google Sheets) por su id; con buscar devuelve solo las filas que contienen esas palabras (p. ej. \"hernia completo\"). Solo lectura.",
+      esquemaLeerHoja.shape,
+      (args) => ejecutar(() => leerHoja(ctx, args), "found"),
       { annotations: { readOnlyHint: true } },
     ),
     tool(

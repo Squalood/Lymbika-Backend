@@ -9,6 +9,27 @@ Fase actual: **paso a producción del asistente (Render, acceso fácil, sugerenc
 
 ## Registro de entregas
 
+### Guía operativa, directorio del equipo y Drive de solo lectura — 29 de noviembre de 2026
+
+**Para qué:** que cualquier integrante pregunte qué hacer, dónde está la información, a quién acudir y cómo resolver un pendiente, y que registre el resultado platicando, sin duplicar (V4, "Especificación maestra: equipo y responsabilidades").
+
+**Cambios:**
+- **Strapi:** colección nueva `procedimiento` (aditiva) y rutas `GET /procedimientos?q=&area=` y `GET /operacion/equipo?area=`. Solo para el equipo; lo confidencial solo para quien tiene `veConfidencial`.
+- **Servicio del agente:**
+  - Herramientas `guia_operativa`, `directorio_equipo`, `buscar_en_drive` y `leer_hoja`, y reglas 15 a 17 del prompt.
+  - Drive usa una cuenta de servicio con `drive.readonly`, que solo ve lo compartido con ella; cada lectura queda en el log de auditoría.
+  - Lector de `.xlsx` propio, sin dependencias nuevas.
+- **Frontend:** chip "Guía" en "¿Qué necesitas?".
+
+**Pruebas:** `probar.sh` da pasada A **8/8** y pasada B con 17 archivos: **103 pasan, 1 omitida** (la prueba 6 con modelo). Prueba 13 (guía y directorio) y `tests/unit/drive.test.ts`. Drive se probó contra un **simulador local de Google**: verifica la firma de la cuenta de servicio y el alcance, pero no es Google real.
+
+**Pendiente:**
+- Cargar los procedimientos reales (la semilla trae 6 de ejemplo).
+- Conectar el Drive real (README › Conectar Google Drive).
+- Probar con el modelo real.
+- Subir a GitHub cuando haya acceso.
+
+
 ### Expediente completo y primera prueba con el modelo real — 29 de noviembre de 2026
 
 **Decisión del Product Owner:** el asistente lee el expediente completo, es decir, lo mismo que el usuario ya ve en Operación. **Solo con datos sintéticos** hasta tres aprobaciones: privacidad (el aviso y el consentimiento deben cubrir la IA y un proveedor externo), los términos de datos con Anthropic y la revisión de Adrián.
