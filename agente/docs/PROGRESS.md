@@ -1,6 +1,6 @@
 # Estado de desarrollo
 
-Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde el 29–30 de noviembre; panel Hoy, ritmo, captura y configuración en producción (30-nov); rutinas individuales (LOS-002) y registros por tipo en PR (`agente/rutinas-los002`).** Revisión de Adrián: sin revisión de Adrián escrita en GitHub ni aquí (el 29-nov el Dr. Parra indicó que la había aprobado). Su revisión no es requisito para avanzar ni para hacer merge (CLAUDE.md, "Agentes de IA", 30-nov). No se tocó Neon ni ninguna base real.
+Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde el 29–30 de noviembre; panel Hoy, ritmo, captura y configuración en producción (30-nov); rutinas individuales (LOS-002) y registros por tipo en PR (`agente/rutinas-los002`).** Revisión de Adrián: primera revisión escrita el 30-nov en `agente/docs/REVISION_ADRIAN_2026-11-30.md` (hasta `8a6a81d` del backend y `2e4c587` del frontend): decisiones pendientes para el Dr. Parra (A1–A3) y arreglos C1–C18 para el agente, por prioridad. Su revisión no es requisito para avanzar ni para hacer merge (CLAUDE.md, "Agentes de IA", 30-nov). No se tocó Neon ni ninguna base real.
 
 - Repositorios / rama: `Squalood/Lymbika-Backend` y `Squalood/Lymbika-Frontend` · `agente/fase-0`.
 - Entorno de pruebas: Strapi 5.36.1 local con SQLite (`.tmp/agente-local.db`) y datos sintéticos `isTest = true`, creados por `agente/servicio/scripts/sembrar.mjs`. Node 22.23.5.
