@@ -5,7 +5,7 @@
  * con el JWT del usuario en `Authorization: Bearer`. No expone CORS: el
  * navegador no habla directo con este servicio.
  *
- *   GET  /salud                 → { ok: true }
+ *   GET  /salud                 → { ok: true, modelo }  (modelo: ok | falla + código | sin_clave | sin_verificar)
  *   POST /chat                  → { mensaje, sesionId?, aprobar?: string[] }
  *                                 ← { respuesta, sesionId, propuestas[], costoUsd }
  *   POST /propuestas/aplicar    → { token }   (botón Aprobar; funciona sin IA)
@@ -25,7 +25,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import { z } from "zod";
-import { conversar } from "./agente.ts";
+import { conversar, estadoDelModelo, limpiarClave, verificarModelo } from "./agente.ts";
 import { leerConfig, type Config } from "./config.ts";
 import { resolverUsuario, verificarEquipo, type Contexto } from "./contexto.ts";
 import { ErrorDeNegocio, fallo } from "./errores.ts";
@@ -165,7 +165,13 @@ export function crearServidor(config: Config = leerConfig()) {
 
   return http.createServer(async (req, res) => {
     try {
-      if (req.method === "GET" && req.url === "/salud") return responder(res, 200, { ok: true });
+      // `ok` es el proceso (Render lo usa como health check); el modelo va aparte
+      // para que una clave mala no tumbe el servicio: el dashboard opera sin IA.
+      // Solo el código del fallo, nunca la razón completa ni la clave.
+      if (req.method === "GET" && req.url === "/salud") {
+        const m = estadoDelModelo();
+        return responder(res, 200, { ok: true, modelo: m.estado, ...(m.estado === "falla" ? { motivo: m.codigo } : {}) });
+      }
 
       // Clave entre servidores: antes de leer el cuerpo o consultar a Strapi.
       if (config.claveServidor && !claveCoincide(req.headers["x-agente-clave"], config.claveServidor)) {
@@ -236,10 +242,34 @@ export function crearServidor(config: Config = leerConfig()) {
   });
 }
 
+/**
+ * Forma de la clave para el log, sin revelarla: si existe, su tipo (el tramo
+ * tras "sk-ant-", p. ej. api03), su largo y si traía comillas o espacios.
+ */
+export function describirClave(valor: string | undefined): string {
+  const limpia = limpiarClave(valor);
+  if (!limpia) return "ANTHROPIC_API_KEY: falta (el chat responde que no está configurado; el resto del servicio funciona).";
+  const tipo = /^sk-ant-([a-z]+\d*)-/.exec(limpia)?.[1] ?? null;
+  const avisos = [
+    limpia !== valor ? "traía comillas o espacios (se quitaron)" : null,
+    tipo ? null : 'no empieza con "sk-ant-<tipo>-": revisa que sea una API key de console.anthropic.com',
+  ].filter(Boolean);
+  return `ANTHROPIC_API_KEY: presente (${tipo ? `sk-ant-${tipo}-…` : "formato desconocido"}, ${limpia.length} caracteres)${avisos.length ? `; ${avisos.join("; ")}` : ""}.`;
+}
+
 // Arranque directo: `npm start`.
 if (import.meta.url === `file://${process.argv[1]}`) {
   const config = leerConfig();
   crearServidor(config).listen(config.puerto, config.host, () => {
     console.log(`[agente] escuchando en http://${config.host}:${config.puerto} (Strapi: ${config.strapiUrl}, modelo: ${config.modelo})`);
+    console.log(`[agente] ${describirClave(process.env.ANTHROPIC_API_KEY)}`);
+    // Una llamada mínima al arrancar dice en el log (y en /salud) si la clave,
+    // el saldo y el modelo sirven, sin esperar a que alguien use el chat.
+    // AGENTE_VERIFICAR_MODELO=0 la apaga.
+    if (process.env.AGENTE_VERIFICAR_MODELO?.trim() !== "0" && limpiarClave(process.env.ANTHROPIC_API_KEY)) {
+      verificarModelo(config).then((e) =>
+        console.log(`[agente] modelo ${config.modelo}: ${e.estado === "ok" ? "responde" : e.estado === "falla" ? `NO responde (${e.codigo}; detalle arriba en fallo_modelo)` : e.estado}`),
+      );
+    }
   });
 }

@@ -10,6 +10,19 @@ function requerida(nombre: string): string {
   return valor;
 }
 
+/**
+ * Número de una variable de entorno. Vacía, ausente o inválida → valor por
+ * defecto. Antes `Number(process.env.X ?? 12)` convertía una variable vacía en
+ * 0 (cero turnos): en un panel como el de Render basta con dejar el campo en
+ * blanco para que pase.
+ */
+function numero(nombre: string, porDefecto: number): number {
+  const valor = process.env[nombre]?.trim();
+  if (!valor) return porDefecto;
+  const n = Number(valor);
+  return Number.isFinite(n) && n > 0 ? n : porDefecto;
+}
+
 export type Config = {
   strapiUrl: string;
   secretoPropuestas: string;
@@ -42,10 +55,11 @@ export function leerConfig(): Config {
     host: process.env.AGENTE_HOST?.trim() || "127.0.0.1",
     // Render inyecta PORT; en local, 8787.
     puerto: Number(process.env.PORT ?? 8787),
-    modelo: process.env.AGENTE_MODELO ?? "claude-opus-5-5",
-    maxTurnos: Number(process.env.AGENTE_MAX_TURNOS ?? 12),
-    maxCostoUsd: Number(process.env.AGENTE_MAX_COSTO_USD ?? 0.5),
-    dirDatos: process.env.AGENTE_DIR_DATOS ?? ".datos",
+    // `||` y no `??`: una variable vacía también cae al modelo por defecto.
+    modelo: process.env.AGENTE_MODELO?.trim() || "claude-opus-5-5",
+    maxTurnos: numero("AGENTE_MAX_TURNOS", 12),
+    maxCostoUsd: numero("AGENTE_MAX_COSTO_USD", 0.5),
+    dirDatos: process.env.AGENTE_DIR_DATOS?.trim() || ".datos",
     claveServidor,
     origenesPermitidos: (process.env.AGENTE_ORIGENES ?? "http://localhost:3000").split(",").map((s) => s.trim()).filter(Boolean),
   };

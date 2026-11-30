@@ -15,7 +15,7 @@ import type { Server } from "node:http";
 import { exigirStrapi, semilla, SECRETO, STRAPI_URL, type Semilla } from "../ayuda.ts";
 
 const conversar = vi.hoisted(() => vi.fn(async () => ({ texto: "ok", sesionId: null, costoUsd: 0 })));
-vi.mock("../../src/agente.ts", () => ({ conversar }));
+vi.mock("../../src/agente.ts", async (original) => ({ ...(await original<typeof import("../../src/agente.ts")>()), conversar }));
 
 const { crearServidor } = await import("../../src/servidor.ts");
 
@@ -125,8 +125,13 @@ describe("prueba 13: clave entre servidores", () => {
     url = await levantar(CLAVE);
   });
 
-  it("/salud no la pide", async () => {
-    expect((await pedir(url, "/salud")).status).toBe(200);
+  it("/salud no la pide y solo dice el estado del modelo (sin razón ni clave)", async () => {
+    const r = await pedir(url, "/salud");
+    expect(r.status).toBe(200);
+    const cuerpo = (await r.json()) as Record<string, unknown>;
+    expect(cuerpo.ok).toBe(true);
+    expect(["ok", "falla", "sin_clave", "sin_verificar"]).toContain(String(cuerpo.modelo));
+    expect(Object.keys(cuerpo).every((k) => ["ok", "modelo", "motivo"].includes(k))).toBe(true);
   });
 
   it("sin clave o con una distinta: 401 en todas las rutas, sin llegar al modelo", async () => {

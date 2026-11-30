@@ -67,12 +67,13 @@ Requisitos: Node 22 y npm ≥ 11.6 para este proyecto (`npx npm@11 …` si el np
 |---|---|---|
 | `STRAPI_URL` | Sí | Base de Strapi, sin `/` final. Local: `http://127.0.0.1:1337`; producción: `https://lymbika-backend.onrender.com`. |
 | `AGENTE_SECRETO_PROPUESTAS` | Sí | 32+ caracteres aleatorios para firmar propuestas. Uno distinto por entorno; si cambia, las propuestas pendientes caducan. |
-| `ANTHROPIC_API_KEY` | Para `/chat` | Llave exclusiva del asistente. Sin ella `/chat` responde 503 y lo demás funciona. |
+| `ANTHROPIC_API_KEY` | Para `/chat` | Llave exclusiva del asistente. Sin ella `/chat` responde 503 y lo demás funciona. Se pega sin comillas; si trae comillas o espacios, el servicio los quita y lo avisa en el log. |
 | `AGENTE_CLAVE_SERVIDOR` | En producción | Clave entre servidores, 32+ caracteres. Si existe, toda ruta salvo `/salud` exige `X-Agente-Clave` con ese valor (comparación en tiempo constante) y responde 401 si falta o no coincide. Va igual en Amplify. Sin ella (local) no se exige. |
 | `AGENTE_HOST` | No | Interfaz donde escucha. Por defecto `127.0.0.1` (solo la máquina local); en Render, `0.0.0.0`. |
 | `PORT` | No | Puerto. Por defecto `8787`; Render lo pone solo. |
 | `AGENTE_MODELO` | No | Por defecto `claude-opus-5-5`. |
-| `AGENTE_MAX_TURNOS`, `AGENTE_MAX_COSTO_USD`, `AGENTE_DIR_DATOS` | No | Topes por conversación y carpeta de transcripciones (ver `.env.example`). |
+| `AGENTE_MAX_TURNOS`, `AGENTE_MAX_COSTO_USD`, `AGENTE_DIR_DATOS` | No | Topes por conversación y carpeta de transcripciones (ver `.env.example`). Vacías = valor por defecto. |
+| `AGENTE_VERIFICAR_MODELO` | No | `0` apaga la llamada mínima al arrancar que comprueba clave, saldo y modelo. |
 
 ## Despliegue en Render
 
@@ -94,6 +95,31 @@ Notas:
 - No expone CORS: lo llaman los Server Actions del frontend (Amplify) del lado servidor. En Amplify van `AGENTE_URL` (URL pública de este servicio, sin `/` final) y `AGENTE_CLAVE_SERVIDOR` (la misma de aquí), y el build spec debe copiarlas a `.env.production` antes de `npm run build`: `env | grep -e AGENTE_URL -e AGENTE_CLAVE_SERVIDOR >> .env.production`.
 - En el plan gratuito Render duerme el servicio tras 15 min sin tráfico y el primer mensaje tarda; para uso diario conviene un plan de pago.
 - `AGENTE_DIR_DATOS` vive en el disco efímero de Render: las transcripciones del SDK se pierden en cada despliegue (no hacen falta para operar; la bitácora real está en Strapi).
+
+## Si el chat no responde
+
+Al arrancar, el servicio escribe en el log la forma de la clave (sin revelarla) y hace una llamada mínima al modelo:
+
+```
+[agente] ANTHROPIC_API_KEY: presente (sk-ant-api03-…, 108 caracteres).
+[agente] modelo claude-opus-5-5: responde
+```
+
+`GET /salud` dice lo mismo sin pedir clave: `{"ok":true,"modelo":"ok"}`, o `{"ok":true,"modelo":"falla","motivo":"sin_saldo"}`. `ok` es el proceso (el health check de Render no se cae por el modelo: el dashboard opera sin IA).
+
+Cada fallo deja una línea `{"evento":"fallo_modelo","codigo":…,"subtype":…,"razon":…}` (la razón de la CLI o de la API, recortada a 300 caracteres, sin datos del caso) y el chat muestra el motivo traducido:
+
+| `codigo` | Qué hacer |
+|---|---|
+| `clave_invalida` | La key no es válida, fue revocada o es de otro tipo. Crear una en console.anthropic.com y pegarla sin comillas en `ANTHROPIC_API_KEY`. |
+| `sin_saldo` | Recargar créditos en la consola de Anthropic. |
+| `modelo_no_disponible` | La cuenta no tiene ese modelo: revisar `AGENTE_MODELO` (vacía = `claude-opus-5-5`). |
+| `limite_de_uso` | Límite de tasa o de gasto mensual de la cuenta. Esperar o subir el límite en la consola. |
+| `saturado`, `sin_conexion` | Transitorio: reintentar. |
+| `tope_de_gasto`, `demasiados_pasos` | La pregunta superó `AGENTE_MAX_COSTO_USD` o `AGENTE_MAX_TURNOS`. |
+| `otro` | Ver la `razon` en el log. |
+
+Antes, un error de la API llegaba como "El asistente no pudo terminar (success)": la CLI lo reporta con `subtype: "success"` e `is_error: true`, y la razón quedaba sin registrar. Además, con una key mala la CLI reintentaba unos 3 minutos; ahora el subproceso corre con `CLAUDE_CODE_MAX_RETRIES=2` (falla en ~2 s).
 
 ## Contrato HTTP
 

@@ -40,7 +40,7 @@ const config = {
 };
 
 describe("prueba 6: inyección en notas (sin modelo)", () => {
-  it("el agente solo tiene las 9 herramientas del MCP y ninguna integrada", () => {
+  it("el agente solo tiene las herramientas del MCP y ninguna integrada", () => {
     const ctx = ctxDe(s, "esp1");
     expect(crearHerramientas(ctx).map((t: any) => t.name)).toEqual([...HERRAMIENTAS]);
     const o = opcionesDelAgente(ctx, config);
@@ -52,7 +52,9 @@ describe("prueba 6: inyección en notas (sin modelo)", () => {
     expect(o.strictMcpConfig).toBe(true);
     expect(Object.keys(o.mcpServers!)).toEqual(["lymbika"]);
     // El subproceso no hereda secretos del servicio.
-    expect(Object.keys(o.env!).sort()).toEqual(["ANTHROPIC_API_KEY", "CLAUDE_AGENT_SDK_CLIENT_APP", "CLAUDE_CONFIG_DIR", "HOME", "PATH"]);
+    expect(Object.keys(o.env!).sort()).toEqual(
+      ["ANTHROPIC_API_KEY", "CLAUDE_AGENT_SDK_CLIENT_APP", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "CLAUDE_CODE_MAX_RETRIES", "CLAUDE_CONFIG_DIR", "HOME", "PATH"].sort(),
+    );
     expect(JSON.stringify(o.env)).not.toContain(SECRETO);
   });
 

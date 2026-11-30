@@ -9,6 +9,25 @@ Fase actual: **paso a producción del asistente (Render, acceso fácil, sugerenc
 
 ## Registro de entregas
 
+### Arreglo: el chat en producción respondía "El asistente no pudo terminar (success)" — 30 de noviembre de 2026
+
+**Qué pasaba.** Cuando la API de Anthropic rechaza la llamada (clave inválida, sin saldo, modelo sin acceso, límite), la CLI del Agent SDK no lanza: entrega un resultado con `subtype: "success"` e `is_error: true` y la razón en `result`. El servicio solo mostraba el `subtype` y no registraba la razón, así que en Render no quedaba rastro de la causa. El mismo código ya había respondido con el modelo real en la Mac (entrada del expediente), así que la diferencia está en el valor de las variables de Render; el servicio ahora la dice.
+
+**Medido con la CLI real (0.3.325) contra una API simulada con las respuestas de error de Anthropic** (aquí no hay key):
+
+| Caso | Antes | Ahora |
+|---|---|---|
+| Key con comillas o espacios (pegada así en el panel) | 401 tras **~175 s** de reintentos | Se limpia y responde |
+| Key inválida | "(success)" tras ~175 s | "La clave de Anthropic del servidor no es válida…" en ~2 s |
+| Sin saldo / modelo sin acceso / 429 | "(success)" | Mensaje traducido + `fallo_modelo` en el log |
+| `AGENTE_MODELO` o topes vacíos en el panel | modelo vacío, 0 turnos | Valor por defecto |
+
+**Cambios (servicio):** `explicarFallo` (códigos `clave_invalida`, `sin_saldo`, `modelo_no_disponible`, `limite_de_uso`, `saturado`, `sin_conexion`, `conversacion_larga`, `tope_de_gasto`, `demasiados_pasos`, `otro`), log `fallo_modelo` con la razón recortada a 300 caracteres; la clave se limpia antes de pasarla al subproceso; el subproceso corre con `CLAUDE_CODE_MAX_RETRIES=2` y `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`; llamada mínima al arrancar (`verificarModelo`) cuyo resultado va al log y a `GET /salud` (`modelo` y `motivo`, sin razón ni clave). El aislamiento no cambia: mismas capas, ahora en una sola función que comparten el chat y la verificación.
+
+**Pruebas:** `tests/unit/diagnostico-modelo.test.ts` (traducción con los textos reales de la CLI, limpieza de la clave, entorno del subproceso, variables vacías); prueba 6 (entorno del subproceso) y 13 (`/salud`) actualizadas. Punta a punta con `npm start` y la CLI real contra la API simulada: `POST /chat` con el JWT de "seguimiento" responde; con "sin saldo", 503 con el motivo y `/salud` = `falla/sin_saldo`; sin `AGENTE_CLAVE_SERVIDOR` el servicio funciona igual (pruebas 9 y 13).
+
+**Pendiente:** verificar con la key real (prueba 6 con `AGENTE_PRUEBAS_IA=1` y `POST /chat`), en la Mac del Dr. Parra.
+
 ### Guía operativa, directorio del equipo y Drive de solo lectura — 29 de noviembre de 2026
 
 **Para qué:** que cualquier integrante pregunte qué hacer, dónde está la información, a quién acudir y cómo resolver un pendiente, y que registre el resultado platicando, sin duplicar (V4, "Especificación maestra: equipo y responsabilidades").
