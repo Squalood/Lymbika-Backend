@@ -1,5 +1,5 @@
 /**
- * Prueba 12 — Expediente completo (decisión del Product Owner, 29-nov-2026).
+ * Prueba 14 — Expediente completo (decisión del Product Owner, 29-nov-2026).
  * El asistente ve lo mismo que el usuario ve en Operación, por Strapi y con su
  * JWT: coordinación lee el expediente; el especialista no lee casos ajenos; el
  * token y el enlace del portal del paciente nunca salen. Solo datos sintéticos.
@@ -16,7 +16,7 @@ beforeAll(async () => {
   s = semilla();
 });
 
-describe("prueba 12: expediente completo", () => {
+describe("prueba 14: expediente completo", () => {
   it("coordinación lee relato, notas internas, teléfono y documentos del caso, igual que en Strapi", async () => {
     const relato = "Relato sintético: dolor de rodilla desde hace dos años; ya tiene resonancia.";
     const notas = "Nota interna sintética: prefiere llamadas por la tarde.";

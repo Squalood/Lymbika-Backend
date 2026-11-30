@@ -1,5 +1,5 @@
 /**
- * Prueba 13 — Guía operativa y directorio (especificación V4: "qué debo hacer,
+ * Prueba 15 — Guía operativa y directorio (especificación V4: "qué debo hacer,
  * dónde está la información, a quién acudir y cómo resolver un pendiente").
  * Sin modelo: las herramientas se llaman directo contra Strapi local con la
  * semilla de la fase 2 (procedimientos y equipo sintéticos).

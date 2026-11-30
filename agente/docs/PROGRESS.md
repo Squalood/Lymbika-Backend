@@ -21,7 +21,7 @@ Fase actual: **paso a producción del asistente (Render, acceso fácil, sugerenc
   - Lector de `.xlsx` propio, sin dependencias nuevas.
 - **Frontend:** chip "Guía" en "¿Qué necesitas?".
 
-**Pruebas:** `probar.sh` da pasada A **8/8** y pasada B con 17 archivos: **103 pasan, 1 omitida** (la prueba 6 con modelo). Prueba 13 (guía y directorio) y `tests/unit/drive.test.ts`. Drive se probó contra un **simulador local de Google**: verifica la firma de la cuenta de servicio y el alcance, pero no es Google real.
+**Pruebas:** `probar.sh` da pasada A **8/8** y pasada B con 17 archivos: **103 pasan, 1 omitida** (la prueba 6 con modelo). Prueba 15 (guía y directorio) y `tests/unit/drive.test.ts`. Drive se probó contra un **simulador local de Google**: verifica la firma de la cuenta de servicio y el alcance, pero no es Google real.
 
 **Pendiente:**
 - Cargar los procedimientos reales (la semilla trae 6 de ejemplo).
