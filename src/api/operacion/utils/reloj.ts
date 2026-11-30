@@ -15,11 +15,12 @@
  */
 
 import { ZONA_OPERACION, hoyLocal, sumarDias } from "../../case/utils/fechas";
-import { marcarCorridas } from "./ajustes";
+import { leerFunciones, marcarCorridas } from "./ajustes";
 import { completarConCaptura } from "./captura";
 import { ejecutarDeteccion } from "./deteccion";
 import { entregar, type TipoEntrega, yaEntregada } from "./entregar";
 import { aMinutos, cargarEquipo, diaSemanaLocal, horaLocal, type Miembro, momentoDe } from "./equipo";
+import type { RutinaEsperada } from "./jornada";
 import * as R from "./rutinas";
 import { cargarSnapshot } from "./snapshot";
 import { contextoDeAsignacion } from "./tareas";
@@ -107,7 +108,15 @@ export function diaDelCierre(hoy: string, ahora: Date): string {
   return d;
 }
 
-export function calcular(rutina: Exclude<Rutina, "deteccion">, m: Miembro, s: Awaited<ReturnType<typeof cargarSnapshot>>, equipo: Miembro[], hoy: string, ahora: Date) {
+export function calcular(
+  rutina: Exclude<Rutina, "deteccion">,
+  m: Miembro,
+  s: Awaited<ReturnType<typeof cargarSnapshot>>,
+  equipo: Miembro[],
+  hoy: string,
+  ahora: Date,
+  rutinas: RutinaEsperada[] = [],
+) {
   switch (rutina) {
     case "cierre":
       return R.cierre(equipo, s, diaDelCierre(hoy, ahora), ahora);
@@ -121,7 +130,7 @@ export function calcular(rutina: Exclude<Rutina, "deteccion">, m: Miembro, s: Aw
     case "reporte_dia":
       return R.reporteDia(m, s, hoy);
     case "supervision":
-      return R.supervision(m, s, equipo, hoy, ahora);
+      return R.supervision(m, s, equipo, hoy, ahora, rutinas);
     case "planeacion":
       return R.planeacion(equipo, s, hoy);
     case "wbr":
@@ -148,7 +157,8 @@ export async function ejecutarRutina(
     await marcarCorridas(strapi, ["deteccion"], ahora);
     return { resultados: [], deteccion };
   }
-  const equipo = await cargarEquipo(strapi);
+  const [equipo, funciones] = await Promise.all([cargarEquipo(strapi), rutina === "supervision" ? leerFunciones(strapi) : null]);
+  const rutinas: RutinaEsperada[] = funciones?.personas ?? [];
   let s = await cargarSnapshot(strapi, hoy);
   const dia = diaSemanaLocal(ahora);
   const minuto = aMinutos(horaLocal(ahora));
@@ -172,7 +182,7 @@ export async function ejecutarRutina(
     }
     // Brief: con menos de 5 pendientes, sus primeras tareas del día son de captura.
     if (rutina === "brief" && (await completarConCaptura(strapi, m, s, hoy, ahora))) s = await cargarSnapshot(strapi, hoy);
-    const reporte = calcular(rutina, m, s, equipo, hoy, ahora);
+    const reporte = calcular(rutina, m, s, equipo, hoy, ahora, rutinas);
     if (!reporte) {
       // 13:30 sin excepciones: no se manda nada (y tampoco se marca, por si
       // aparece una excepción antes de que termine su jornada).

@@ -14,13 +14,19 @@ import { CAMPOS_USUARIO, miembro } from "../../case/utils/alcance";
 const UID = "api::actividad.actividad";
 
 export type DatosActividad = {
-  casoDocumentId: string;
+  /** null: registro del día sin caso (p. ej. mensajes de una campaña) o evento de configuración. */
+  casoDocumentId: string | null;
   autorId: number | null;
   tipo: "nota" | "cambio_etapa" | "captura" | "resumen" | "sistema";
   texto?: string | null;
   cambios?: unknown;
   opKey: string;
   fecha?: Date;
+  /** Registro diario del equipo (operacion/utils/registros.ts). */
+  tipoRegistro?: string;
+  datos?: Record<string, unknown>;
+  cantidad?: number;
+  dia?: string;
 };
 
 export class ConflictoOpKey extends Error {
@@ -50,7 +56,7 @@ export function dtoActividad(fila) {
 
 function mismoContenido(fila, datos: DatosActividad) {
   return (
-    fila.caso?.documentId === datos.casoDocumentId &&
+    (fila.caso?.documentId ?? null) === (datos.casoDocumentId ?? null) &&
     fila.tipo === datos.tipo &&
     (fila.texto ?? null) === (datos.texto ?? null) &&
     (fila.autor?.id ?? null) === (datos.autorId ?? null)
@@ -80,6 +86,9 @@ export default factories.createCoreService(UID, ({ strapi }) => ({
           cambios: (datos.cambios ?? null) as any,
           opKey: datos.opKey,
           fecha: (datos.fecha ?? new Date()).toISOString(),
+          ...(datos.tipoRegistro
+            ? { tipoRegistro: datos.tipoRegistro, datos: (datos.datos ?? {}) as any, cantidad: datos.cantidad ?? 1, dia: datos.dia ?? null }
+            : {}),
         } as any,
       });
       const fila = await strapi.db.query(UID).findOne({ where: { id: creada.id }, populate: POPULATE });

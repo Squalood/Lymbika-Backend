@@ -10,7 +10,7 @@
 
 import { diaLocal, sumarDias } from "../../case/utils/fechas";
 import { cargaMinutos, capacidadMinutos, esOperativo, type Miembro } from "./equipo";
-import { casosSinMovimiento, contactosDelDia, cumplimientoPorPersona, listaRosa } from "./jornada";
+import { casosSinMovimiento, contactosDelDia, cumplimientoPorPersona, listaRosa, type RutinaEsperada } from "./jornada";
 import type { CasoOp, EstudioOp, Snapshot, TareaOp } from "./snapshot";
 import { ESTADOS_ABIERTOS } from "./tipos";
 
@@ -313,18 +313,24 @@ export function reporteDia(m: Miembro, s: Snapshot, hoy: string): Reporte {
       };
     }),
   ];
-  const folios = [...new Set(actividadHoy.map((a) => a.folio))];
+  const folios = [...new Set(actividadHoy.map((a) => a.folio).filter(Boolean))];
   return {
     titulo: `Reporte del día de ${m.nombre} · ${hoy}`,
     items: ordenar(items),
     datos: { completadas: completadas.length, pendientes: pendientes.length, registrosEnBitacora: actividadHoy.length },
-    notas: [folios.length ? `En la bitácora: ${actividadHoy.length} registros en ${folios.join(", ")}.` : "Sin registros en la bitácora hoy."],
+    notas: [
+      folios.length
+        ? `En la bitácora: ${actividadHoy.length} registros en ${folios.join(", ")}.`
+        : actividadHoy.length
+          ? `En la bitácora: ${actividadHoy.length} registros.`
+          : "Sin registros en la bitácora hoy.",
+    ],
   };
 }
 
 // ── Supervisión para control (17:30): máximo 10, por impacto ────────────────
 
-export function supervision(lector: Miembro, s: Snapshot, equipo: Miembro[], hoy: string, ahora: Date): Reporte {
+export function supervision(lector: Miembro, s: Snapshot, equipo: Miembro[], hoy: string, ahora: Date, rutinas: RutinaEsperada[] = []): Reporte {
   const nombre = (id: number | null) => (id == null ? "sin responsable" : (equipo.find((m) => m.id === id)?.nombre ?? "fuera del equipo"));
   const ve = lector.veConfidencial;
   const items: Item[] = [];
@@ -385,12 +391,18 @@ export function supervision(lector: Miembro, s: Snapshot, equipo: Miembro[], hoy
       });
     }
   }
-  // Ritmo (pedido del Dr. Parra): 3 h sin avance en jornada y jornadas sin ningún registro.
-  for (const r of listaRosa(equipo, s, hoy, ahora)) {
+  // Ritmo (pedido del Dr. Parra): 3 h sin avance, compromisos vencidos, registros
+  // que su rutina pide y no hizo, y jornadas sin ningún registro.
+  for (const r of listaRosa(equipo, s, hoy, ahora, rutinas)) {
     items.push({
       texto: `${r.persona}: ${r.motivo}${r.siguiente ? ` — su siguiente tarea: ${r.siguiente}` : ""}`,
-      impacto: r.minutos != null ? 85 : 78,
-      pregunta: r.minutos != null ? `¿Qué está atendiendo ${r.persona} y qué le falta para avanzar?` : `¿Qué atendió ${r.persona} hoy que no quedó registrado?`,
+      impacto: r.minutos != null ? 85 : r.clase === "vencidos" ? 80 : 78,
+      pregunta:
+        r.minutos != null
+          ? `¿Qué está atendiendo ${r.persona} y qué le falta para avanzar?`
+          : r.clase === "vencidos"
+            ? `¿Qué fecha nueva acuerda ${r.persona} para sus compromisos vencidos?`
+            : `¿Qué atendió ${r.persona} hoy que no quedó registrado?`,
     });
   }
   const cumplimiento = cumplimientoPorPersona(equipo, s, hoy, ahora);

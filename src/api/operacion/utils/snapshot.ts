@@ -74,7 +74,8 @@ export type EstudioOp = {
   responsableId: number | null;
 };
 
-export type ActividadOp = { casoDocumentId: string; folio: string; autorId: number | null; tipo: string; fecha: string; cambios: any };
+/** casoDocumentId y folio vacíos ("") en los registros diarios sin caso (tipoRegistro). */
+export type ActividadOp = { casoDocumentId: string; folio: string; autorId: number | null; tipo: string; fecha: string; cambios: any; tipoRegistro?: string | null; dia?: string | null };
 export type EntregaOp = { tipo: string; destinatarioId: number | null; respondida: boolean; respondidaEn: string | null; fecha: string };
 export type FacturaOp = { estado: string; estadoPago: string | null; total: number; fecha: string | null };
 
@@ -121,7 +122,7 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
     }),
     strapi.db.query("api::actividad.actividad").findMany({
       where: { fecha: { $gte: desdeActividad } },
-      select: ["tipo", "fecha", "cambios"],
+      select: ["tipo", "fecha", "cambios", "tipoRegistro", "dia"],
       populate: { caso: { select: ["documentId", "caseNumber"] }, autor: { select: ["id"] } },
     }),
     strapi.db.query("api::entrega.entrega").findMany({
@@ -142,9 +143,14 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
   const ultima = new Map<string, string>();
   const acts: ActividadOp[] = [];
   for (const a of actividades) {
-    if (!a.caso?.documentId) continue;
+    const registro = { tipoRegistro: a.tipoRegistro ?? null, dia: a.dia ?? null };
+    // Registros diarios sin caso: cuentan en el ritmo de quien los hizo, no en ningún caso.
+    if (!a.caso?.documentId) {
+      if (a.tipoRegistro) acts.push({ casoDocumentId: "", folio: "", autorId: a.autor?.id ?? null, tipo: a.tipo, fecha: iso(a.fecha)!, cambios: a.cambios, ...registro });
+      continue;
+    }
     const fecha = iso(a.fecha)!;
-    acts.push({ casoDocumentId: a.caso.documentId, folio: a.caso.caseNumber, autorId: a.autor?.id ?? null, tipo: a.tipo, fecha, cambios: a.cambios });
+    acts.push({ casoDocumentId: a.caso.documentId, folio: a.caso.caseNumber, autorId: a.autor?.id ?? null, tipo: a.tipo, fecha, cambios: a.cambios, ...registro });
     if (!ultima.has(a.caso.documentId) || ultima.get(a.caso.documentId)! < fecha) ultima.set(a.caso.documentId, fecha);
   }
 

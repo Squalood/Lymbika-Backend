@@ -5,7 +5,7 @@
     "singularName": "ajuste-operacion",
     "pluralName": "ajustes-operacion",
     "displayName": "Ajustes de operación",
-    "description": "Interruptores de las rutinas del asistente que dirección cambia desde /dashboard/configuracion: envío por correo y la última vez que corrió cada rutina. OPERACION_CORREO=false en el servidor apaga el correo aunque aquí esté encendido."
+    "description": "Interruptores de las rutinas del asistente que dirección cambia desde /dashboard/configuracion: envío por correo, la última vez que corrió cada rutina y las funciones y horarios de cada integrante (documento de rutinas individuales). OPERACION_CORREO=false en el servidor apaga el correo aunque aquí esté encendido."
   },
   "options": {
     "draftAndPublish": false
@@ -17,6 +17,9 @@
       "default": true
     },
     "ultimasCorridas": {
+      "type": "json"
+    },
+    "rutinas": {
       "type": "json"
     }
   }
