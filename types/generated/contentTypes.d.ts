@@ -1822,6 +1822,73 @@ export interface ApiPrincipioActivoPrincipioActivo
   };
 }
 
+export interface ApiProcedimientoProcedimiento
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'procedimientos';
+  info: {
+    description: 'Gu\u00EDa operativa: cu\u00E1ndo aplica, c\u00F3mo resolverlo, d\u00F3nde est\u00E1 la informaci\u00F3n (con enlace a Drive o al dashboard), qui\u00E9n lo hace, a qui\u00E9n acudir y c\u00F3mo escalar. La consulta el asistente.';
+    displayName: 'Procedimiento';
+    pluralName: 'procedimientos';
+    singularName: 'procedimiento';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    activo: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
+    area: Schema.Attribute.Enumeration<
+      [
+        'seguimiento',
+        'cotizaciones',
+        'agenda',
+        'administracion',
+        'control',
+        'datos',
+        'direccion_medica',
+        'direccion',
+      ]
+    > &
+      Schema.Attribute.Required;
+    confidencial: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    cuando: Schema.Attribute.Text;
+    enlace: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 500;
+      }>;
+    escalamiento: Schema.Attribute.Enumeration<
+      ['operativo', 'clinico', 'direccion', 'urgencia']
+    >;
+    fuente: Schema.Attribute.Text;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::procedimiento.procedimiento'
+    > &
+      Schema.Attribute.Private;
+    pasos: Schema.Attribute.Text;
+    publishedAt: Schema.Attribute.DateTime;
+    respaldo: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    responsable: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    titulo: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 160;
+      }>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface ApiProductProduct extends Struct.CollectionTypeSchema {
   collectionName: 'products';
   info: {
@@ -3264,6 +3331,7 @@ declare module '@strapi/strapi' {
       'api::pharmacy-stock.pharmacy-stock': ApiPharmacyStockPharmacyStock;
       'api::pharmacy.pharmacy': ApiPharmacyPharmacy;
       'api::principio-activo.principio-activo': ApiPrincipioActivoPrincipioActivo;
+      'api::procedimiento.procedimiento': ApiProcedimientoProcedimiento;
       'api::product.product': ApiProductProduct;
       'api::proveedor.proveedor': ApiProveedorProveedor;
       'api::review.review': ApiReviewReview;

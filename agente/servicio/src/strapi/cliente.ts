@@ -20,6 +20,15 @@ export class ClienteStrapi {
   get(ruta: string, consulta?: Consulta) {
     return this.pedir("GET", ruta, consulta);
   }
+  /**
+   * Lectura sin sesión, igual que la hace lymbika.com: solo para el catálogo
+   * público (procedimientos, precios publicados, doctores, hospitales,
+   * clínicas, productos). Con el JWT, Strapi aplicaría los permisos del rol del
+   * equipo, que no incluyen esas colecciones.
+   */
+  publico(ruta: string, consulta?: Consulta) {
+    return this.pedir("GET", ruta, consulta, undefined, false);
+  }
   post(ruta: string, cuerpo: unknown) {
     return this.pedir("POST", ruta, undefined, cuerpo);
   }
@@ -27,7 +36,7 @@ export class ClienteStrapi {
     return this.pedir("PUT", ruta, undefined, cuerpo);
   }
 
-  private async pedir(metodo: string, ruta: string, consulta?: Consulta, cuerpo?: unknown) {
+  private async pedir(metodo: string, ruta: string, consulta?: Consulta, cuerpo?: unknown, conSesion = true) {
     const url = new URL(`${this.baseUrl}/api${ruta}`);
     for (const [k, v] of Object.entries(consulta ?? {})) if (v !== undefined) url.searchParams.set(k, String(v));
 
@@ -36,7 +45,7 @@ export class ClienteStrapi {
       respuesta = await fetch(url, {
         method: metodo,
         headers: {
-          Authorization: `Bearer ${this.jwt}`,
+          ...(conSesion ? { Authorization: `Bearer ${this.jwt}` } : {}),
           ...(cuerpo !== undefined ? { "Content-Type": "application/json" } : {}),
         },
         body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,

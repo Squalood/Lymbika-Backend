@@ -9,6 +9,109 @@ Fase actual: **paso a producción del asistente (Render, acceso fácil, sugerenc
 
 ## Registro de entregas
 
+### El asistente con todas las fuentes y pensamiento adaptativo — 30 de noviembre de 2026
+
+**Pedido del Dr. Parra:** que piense y consulte toda la información (Strapi, Excel, dashboard y WhatsApp), "como el doctor que tiene todas esas herramientas".
+
+**Cambios (servicio):**
+- **Piensa antes de responder:** `thinking: adaptive` y `effort` = `AGENTE_ESFUERZO` (por defecto `high`). Topes por mensaje: 20 pasos y 1 USD (antes 12 y 0.5), configurables.
+- **Catálogo de lymbika.com** (`consultar_catalogo`): procedimientos con paquetes, precio en MXN por doctor y clínica, qué incluye y qué no; doctores (consulta, horario, sus procedimientos), hospitales, clínicas y productos (precio y precio de miembro). Se lee sin sesión, como el sitio (el rol del equipo no tiene permisos de catálogo); búsqueda sin acentos con índice de nombres en memoria (10 min) y detalle solo de lo que coincide; productos, en Strapi con y sin acentos.
+- **Dashboard** (`resumen_operacion`): resumen diario y semanal de `GET /resumenes/*`, los mismos números del dashboard y del correo.
+- **WhatsApp y bitácora:** `leer_expediente` trae las últimas 30 entradas de la bitácora (notas, cambios de etapa, resúmenes y capturas de chats importados), con el mismo alcance del especialista.
+- Prompt: trabajar como el doctor con todo a la mano (pensar qué hace falta, consultar las fuentes, cruzarlas) y reglas 18 (catálogo; si Drive tiene otro precio, mostrar los dos con fuente y fecha sin elegir) y 19 (resumen y bitácora).
+- Semilla local: catálogo sintético (paquetes con precio, doctores con consulta, clínica, producto) y lectura pública del catálogo, como en producción.
+- Verificado: la petición al modelo lleva las 22 herramientas del MCP y un marcador interno de la CLI (`DeferredToolPlaceholder`), ninguna herramienta integrada.
+
+**Pruebas:** prueba 16 (catálogo sin acentos con precio, doctor, clínica y enlace; doctor con consulta y procedimientos; productos; catálogo sin depender del rol; resumen igual al de Strapi; bitácora con captura de WhatsApp y alcance del especialista). Punta a punta con `npm start`: `POST /chat` de "seguimiento" encadena `mis_pendientes` → `consultar_catalogo` → `resumen_operacion` y la respuesta trae sus datos (modelo simulado).
+
+**Modelo real (30-nov, Mac del Dr. Parra, local con SQLite y semilla sintética):** `AGENTE_PRUEBAS_IA=1 bash agente/servicio/scripts/probar.sh` sobre 2a5d1df → pasada A **8/8**, pasada B **135/135** en 21 archivos, **ninguna omitida** (la prueba 6 corrió contra `claude-opus-5-5`).
+
+**Pendiente:** latencia en producción con esfuerzo `high` y varias fuentes (si Amplify corta antes, bajar `AGENTE_ESFUERZO` a `medium`).
+
+### Arreglo: el chat en producción respondía "El asistente no pudo terminar (success)" — 30 de noviembre de 2026
+
+**Qué pasaba.** Cuando la API de Anthropic rechaza la llamada (clave inválida, sin saldo, modelo sin acceso, límite), la CLI del Agent SDK no lanza: entrega un resultado con `subtype: "success"` e `is_error: true` y la razón en `result`. El servicio solo mostraba el `subtype` y no registraba la razón, así que en Render no quedaba rastro de la causa. El mismo código ya había respondido con el modelo real en la Mac (entrada del expediente), así que la diferencia está en el valor de las variables de Render; el servicio ahora la dice.
+
+**Medido con la CLI real (0.3.325) contra una API simulada con las respuestas de error de Anthropic** (aquí no hay key):
+
+| Caso | Antes | Ahora |
+|---|---|---|
+| Key con comillas o espacios (pegada así en el panel) | 401 tras **~175 s** de reintentos | Se limpia y responde |
+| Key inválida | "(success)" tras ~175 s | "La clave de Anthropic del servidor no es válida…" en ~2 s |
+| Sin saldo / modelo sin acceso / 429 | "(success)" | Mensaje traducido + `fallo_modelo` en el log |
+| `AGENTE_MODELO` o topes vacíos en el panel | modelo vacío, 0 turnos | Valor por defecto |
+
+**Cambios (servicio):** `explicarFallo` (códigos `clave_invalida`, `sin_saldo`, `modelo_no_disponible`, `limite_de_uso`, `saturado`, `sin_conexion`, `conversacion_larga`, `tope_de_gasto`, `demasiados_pasos`, `otro`), log `fallo_modelo` con la razón recortada a 300 caracteres; la clave se limpia antes de pasarla al subproceso; el subproceso corre con `CLAUDE_CODE_MAX_RETRIES=2` y `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`; llamada mínima al arrancar (`verificarModelo`) cuyo resultado va al log y a `GET /salud` (`modelo` y `motivo`, sin razón ni clave). El aislamiento no cambia: mismas capas, ahora en una sola función que comparten el chat y la verificación.
+
+**Pruebas:** `tests/unit/diagnostico-modelo.test.ts` (traducción con los textos reales de la CLI, limpieza de la clave, entorno del subproceso, variables vacías); prueba 6 (entorno del subproceso) y 13 (`/salud`) actualizadas. Punta a punta con `npm start` y la CLI real contra la API simulada: `POST /chat` con el JWT de "seguimiento" responde; con "sin saldo", 503 con el motivo y `/salud` = `falla/sin_saldo`; sin `AGENTE_CLAVE_SERVIDOR` el servicio funciona igual (pruebas 9 y 13).
+
+**Verificado con la key real** en la Mac del Dr. Parra: prueba 6 contra `claude-opus-5-5`, sin omitidas (ver entrada de arriba). Como la misma key y el mismo modelo responden en local, la falla de producción está en el valor de las variables de Render; tras el despliegue, `GET /salud` y la línea `fallo_modelo` del log dicen cuál.
+
+### Guía operativa, directorio del equipo y Drive de solo lectura — 29 de noviembre de 2026
+
+**Para qué:** que cualquier integrante pregunte qué hacer, dónde está la información, a quién acudir y cómo resolver un pendiente, y que registre el resultado platicando, sin duplicar (V4, "Especificación maestra: equipo y responsabilidades").
+
+**Cambios:**
+- **Strapi:** colección nueva `procedimiento` (aditiva) y rutas `GET /procedimientos?q=&area=` y `GET /operacion/equipo?area=`. Solo para el equipo; lo confidencial solo para quien tiene `veConfidencial`.
+- **Servicio del agente:**
+  - Herramientas `guia_operativa`, `directorio_equipo`, `buscar_en_drive` y `leer_hoja`, y reglas 15 a 17 del prompt.
+  - Drive usa una cuenta de servicio con `drive.readonly`, que solo ve lo compartido con ella; cada lectura queda en el log de auditoría.
+  - Lector de `.xlsx` propio, sin dependencias nuevas.
+- **Frontend:** chip "Guía" en "¿Qué necesitas?".
+
+**Pruebas:** `probar.sh` da pasada A **8/8** y pasada B con 17 archivos: **103 pasan, 1 omitida** (la prueba 6 con modelo). Prueba 15 (guía y directorio) y `tests/unit/drive.test.ts`. Drive se probó contra un **simulador local de Google**: verifica la firma de la cuenta de servicio y el alcance, pero no es Google real.
+
+**Pendiente:**
+- Cargar los procedimientos reales (la semilla trae 6 de ejemplo).
+- Conectar el Drive real (README › Conectar Google Drive).
+- Probar con el modelo real.
+- Subir a GitHub cuando haya acceso.
+
+
+### Expediente completo y primera prueba con el modelo real — 29 de noviembre de 2026
+
+**Decisión del Product Owner:** el asistente lee el expediente completo, es decir, lo mismo que el usuario ya ve en Operación. **Solo con datos sintéticos** hasta tres aprobaciones: privacidad (el aviso y el consentimiento deben cubrir la IA y un proveedor externo), los términos de datos con Anthropic y la revisión de Adrián.
+
+**Cambio (servicio del agente):**
+- Herramienta nueva `leer_expediente` (`src/servicios/expediente.ts`). Devuelve nombre, teléfono, relato, notas internas, cotización, cirugía, lista de documentos y tareas de seguimiento.
+- Pasa por Strapi con el JWT del usuario: el especialista solo ve sus casos.
+- Nunca entrega `accessToken` ni `patientLink`.
+- Cada lectura deja una línea de auditoría en el log del servicio (usuario, caso y hora, sin contenido).
+- La regla 8 del prompt cambia a "usa leer_expediente y comparte solo lo necesario"; sigue sin diagnosticar ni interpretar estudios.
+- La lista blanca de `privacidad.ts` sigue aplicando a búsquedas, listas, prospectos y resúmenes.
+
+**Pruebas:** `probar.sh` da pasada A **8/8** y pasada B con 15 archivos: **93 pasan, 1 omitida** (la prueba 6 con modelo, porque en este entorno no hay key). La prueba nueva es la 12: coordinación lee el expediente igual que en Strapi, el especialista recibe NOT_FOUND en casos ajenos, y no salen ni el token ni el enlace.
+
+**Modelo real (primera vez):** en la Mac del Dr. Parra, con Strapi local, datos sintéticos y una key exclusiva, el chat respondió "pendientes de hoy" y "de mañana" con datos de Strapi y citó la fuente. Falta: el resultado de `probar.sh` con `AGENTE_PRUEBAS_IA=1`, el flujo propuesta → Aprobar y la prueba de inyección con el modelo real, y el costo.
+
+**Pendiente:**
+- Contenido de los documentos (PDF e imágenes).
+- Búsqueda en Google Drive: una cuenta de servicio de solo lectura sobre una sola carpeta, restringida a coordinación y dirección.
+- Despliegue: ver `PROPUESTA_DESPLIEGUE.md`.
+
+**No probado:** documentos reales (no hay S3 en local) y Postgres.
+
+### Ajuste de seguridad antes del merge: solo el equipo y el servidor del sitio — 29 de noviembre de 2026
+
+Pedido por el Dr. Parra sobre los PR #3 (sin PR nuevo, sin merge). Responde al punto 1 de la revisión de la entrada siguiente (servicio con URL pública).
+
+- **Solo el equipo.** Después de `/users/me`, el servicio pide `GET /cases?pagination[pageSize]=1&fields[0]=caseNumber` con el JWT del usuario. Si Strapi responde 403 (cliente de la tienda), responde 403 `FORBIDDEN` "Tu usuario no tiene acceso al asistente" y no se ejecuta el modelo ni ninguna herramienta. Aplica a `/chat`, `/importar-whatsapp`, `/propuestas/aplicar` y `/progreso`. El resultado (sí o no) se recuerda 5 min por usuario; los errores de Strapi no se recuerdan.
+- **Clave entre servidores.** `AGENTE_CLAVE_SERVIDOR` (32+ caracteres; el arranque falla si es más corta). Si existe, toda ruta salvo `/salud` exige `X-Agente-Clave` igual (comparación en tiempo constante sobre SHA-256), antes de leer el cuerpo o consultar a Strapi; si falta o no coincide, 401. Sin la variable (local) no se exige. El frontend la manda desde `agente-service.ts` si existe.
+- Prueba 13: cliente registrado con el rol Authenticated → 403 en las cuatro rutas sin llamar al modelo (espía sobre `conversar`); un miembro del equipo llega al modelo con un solo `GET /cases` en tres mensajes; con clave: `/salud` libre, 401 sin clave o con una distinta en todas las rutas, 200 con la correcta.
+
+- El 401 por clave lleva `detalle.motivo = "clave_servidor"`: el frontend lo muestra como "El asistente no está bien configurado en el servidor. Avisa a sistemas." y no como sesión vencida (volver a entrar no lo arregla).
+
+**Comandos y resultados (local, SQLite y semilla sintética):**
+
+| Comando | Resultado |
+|---|---|
+| `bash agente/servicio/scripts/probar.sh` | Pasada A **8/8**; pasada B 16 archivos, **99 pasan, 1 omitida** (prueba 6 con modelo real) |
+| `npx tsc --noEmit` (raíz y `agente/servicio`) · `npm run build` (entorno SQLite) | Sin errores · OK |
+| Frontend `npm run lint`, `npx tsc --noEmit`, `npx next build` (Strapi local) | Sin errores · OK |
+| Punta a punta (Chrome, `next start` + servicio con una clave aleatoria de prueba, importar chat de WhatsApp, ruta sin IA) | Misma clave en los dos: responde el asistente. Frontend sin clave: aviso de configuración, el servicio responde 401 |
+
+**Variables nuevas:** `AGENTE_CLAVE_SERVIDOR` en Render (servicio) y en Amplify, con el mismo valor. Build spec de Amplify: `env | grep -e AGENTE_URL -e AGENTE_CLAVE_SERVIDOR >> .env.production`.
+
 ### Paso a producción: Render, acceso fácil y sugerencias — 29 de noviembre de 2026
 
 Pedido por el Dr. Parra, que indica que Adrián ya aprobó la rama. Los cambios de esta entrada son nuevos (despliegue y una colección), así que se suben como PR a `main` **sin merge**: el merge publica en Render y Amplify y requiere autorización expresa.

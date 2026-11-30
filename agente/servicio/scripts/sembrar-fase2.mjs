@@ -89,6 +89,63 @@ const servicios = {
 };
 const laboratorio = await publicado("api::laboratorio.laboratorio", { name: "Laboratorio Sintético" });
 
+// ── Catálogo público (lo que el asistente consulta con consultar_catalogo) ──
+// En producción el rol Public ya lee estas colecciones (lymbika.com las pide sin
+// sesión); en la BD local se habilitan aquí.
+const publico = await strapi.db.query("plugin::users-permissions.role").findOne({ where: { type: "public" } });
+for (const uid of ["medical-service", "service-rate", "doctor", "hospital", "clinic", "product", "service"]) {
+  for (const accion of ["find", "findOne"]) {
+    const action = `api::${uid}.${uid}.${accion}`;
+    const ya = await strapi.db.query("plugin::users-permissions.permission").findOne({ where: { action, role: publico.id } });
+    if (!ya) await strapi.db.query("plugin::users-permissions.permission").create({ data: { action, role: publico.id } });
+  }
+}
+const doctorA = semilla.doctores.A.documentId;
+const doctorB = semilla.doctores.B.documentId;
+await strapi.documents("api::doctor.doctor").update({ documentId: doctorA, data: { priceCon: 900, location: "Consultorio sintético 101", services: [especialidad2] } });
+await strapi.documents("api::doctor.doctor").publish({ documentId: doctorA });
+await strapi.documents("api::doctor.doctor").update({ documentId: doctorB, data: { priceCon: 1100, services: [especialidad] } });
+await strapi.documents("api::doctor.doctor").publish({ documentId: doctorB });
+const clinica = await publicado("api::clinic.clinic", {
+  title: "Clínica Sintética Centro",
+  slug: "clinica-sintetica-centro",
+  contactLocation: "Av. Ficticia 123, Ciudad Juárez",
+  contactSchedule: "Lunes a viernes 9:00–18:00",
+  contactPhone: "+52 656 000 0000",
+  hospitals: [hospitales.norte],
+});
+await strapi.documents("api::medical-service.medical-service").update({ documentId: servicios.hernia, data: { hospitals: [hospitales.norte, hospitales.sur] } });
+await strapi.documents("api::medical-service.medical-service").publish({ documentId: servicios.hernia });
+const paquetes = {
+  herniaCompleto: (
+    await strapi.documents("api::service-rate.service-rate").create({
+      data: {
+        medical_service: servicios.hernia,
+        doctor: doctorA,
+        clinic: clinica,
+        price: 45900,
+        tituloTarjeta: "Hernia inguinal — paquete completo",
+        items: [{ text: "Honorarios del cirujano" }, { text: "Hospital, una noche" }],
+        noIncluye: [{ text: "Estudios preoperatorios" }],
+      },
+    })
+  ).documentId,
+  rodilla: (
+    await strapi.documents("api::service-rate.service-rate").create({
+      data: { medical_service: servicios.rodilla, doctor: doctorB, price: 120000, package_label: "Artroscopia de rodilla" },
+    })
+  ).documentId,
+};
+const producto = await publicado("api::product.product", {
+  productName: "Paracetamol Sintético 500 mg",
+  slug: "paracetamol-sintetico-500",
+  active: true,
+  price: 35,
+  priceMember: 30,
+  sal: "Paracetamol",
+});
+const catalogo = { clinica, paquetes, producto, servicios };
+
 // ── Casos (isTest), relativos a hoy ─────────────────────────────────────────
 const meta = strapi.db.metadata.get("api::case.case");
 const base = { isTest: true, consent: true, fullName: "Paciente Sintético", phone: "+520000000000", city: "Ciudad Juárez", priority: "normal" };
@@ -150,8 +207,79 @@ for (let i = 1; i <= 4; i++) {
   await tarea(`incidencia${i}`, { titulo: `Incidencia sintética ${i}: revisar sincronización`, tipoTrabajo: "incidencia", minutosEstimados: 45, responsable: equipo.datos.id, vencimiento: d(0) });
 }
 
-semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio };
+// ── Guía operativa (procedimientos sintéticos; enlaces de ejemplo) ───────────
+const procedimientos = {};
+async function procedimiento(clave, campos) {
+  const p = await strapi.documents("api::procedimiento.procedimiento").create({ data: { activo: true, confidencial: false, ...campos } });
+  procedimientos[clave] = p.documentId;
+}
+await procedimiento("cotizacion", {
+  titulo: "Preparar y enviar una cotización de cirugía",
+  area: "cotizaciones",
+  cuando: "El paciente o su médico piden el costo de una cirugía o de un paquete.",
+  pasos: "1) Revisa en el expediente el servicio, el hospital y el médico. 2) Toma el precio del catálogo vigente de paquetes; no inventes precios. 3) Llena la plantilla de cotización. 4) Envíala y registra en el caso la fecha de envío. 5) Da seguimiento a las 48 y 96 horas.",
+  fuente: "Catálogo de paquetes en el dashboard (Clínicas › Paquetes) y plantilla de cotización en Drive.",
+  enlace: "https://drive.google.com/drive/folders/EJEMPLO-cotizaciones",
+  responsable: equipo.cotizaciones.id,
+  respaldo: equipo.direccion.id,
+  escalamiento: "direccion",
+});
+await procedimiento("agenda", {
+  titulo: "Agendar una consulta de valoración",
+  area: "agenda",
+  cuando: "Un paciente necesita cita con un especialista para valoración.",
+  pasos: "1) Confirma folio y especialista en el expediente. 2) Revisa la disponibilidad en la agenda del especialista. 3) Ofrece dos horarios al paciente. 4) Registra la cita como próxima acción del caso con su fecha.",
+  fuente: "Agenda de especialistas en Drive (Agenda 2026).",
+  enlace: "https://drive.google.com/drive/folders/EJEMPLO-agenda",
+  responsable: equipo.agenda.id,
+  respaldo: equipo.seguimiento.id,
+  escalamiento: "operativo",
+});
+await procedimiento("estudios", {
+  titulo: "Dar seguimiento a estudios pendientes",
+  area: "seguimiento",
+  cuando: "Un estudio prometido no tiene resultado o ya venció la fecha.",
+  pasos: "1) Consulta los estudios pendientes del caso. 2) Llama al paciente o al laboratorio para confirmar la fecha. 3) Registra el resultado de la llamada en la bitácora. 4) No interpretes resultados: si llega uno, avisa a dirección médica.",
+  fuente: "Estudios del caso en Strapi (Operación › caso).",
+  responsable: equipo.seguimiento.id,
+  respaldo: equipo.cotizaciones.id,
+  escalamiento: "clinico",
+});
+await procedimiento("pago", {
+  titulo: "Registrar un pago o comprobante",
+  area: "administracion",
+  cuando: "Un paciente manda comprobante de anticipo o pago.",
+  pasos: "1) Verifica el depósito contra el estado de cuenta. 2) Registra el pago en la conciliación. 3) Confirma al paciente. 4) Nunca compartas datos bancarios por chat.",
+  fuente: "Conciliación de pagos en Drive (carpeta de administración, confidencial).",
+  enlace: "https://drive.google.com/drive/folders/EJEMPLO-administracion",
+  responsable: equipo.direccionmedica.id,
+  respaldo: equipo.direccion.id,
+  escalamiento: "direccion",
+  confidencial: true,
+});
+await procedimiento("sintomas", {
+  titulo: "Paciente reporta síntomas o una urgencia",
+  area: "direccion_medica",
+  cuando: "En una llamada, chat o nota el paciente menciona síntomas, dolor fuerte, fiebre o una urgencia.",
+  pasos: "1) No des indicaciones médicas. 2) Escala de inmediato como urgencia (el asistente lo hace con la herramienta escalar). 3) Si es una emergencia, indica al paciente que acuda a urgencias o llame al 911. 4) Registra en la bitácora que se escaló.",
+  fuente: "Protocolo de alarma (dirección médica).",
+  responsable: equipo.direccionmedica.id,
+  respaldo: equipo.direccion.id,
+  escalamiento: "urgencia",
+});
+await procedimiento("incidencia", {
+  titulo: "Corregir un dato equivocado o una falla del sistema",
+  area: "datos",
+  cuando: "Un dato del dashboard está mal o algo del sistema no funciona.",
+  pasos: "1) Anota qué pantalla, qué folio y qué esperabas ver. 2) Reporta la incidencia a datos. 3) Si bloquea la atención de un paciente, escala como operativo.",
+  fuente: "Dashboard de Operación.",
+  responsable: equipo.datos.id,
+  respaldo: equipo.control.id,
+  escalamiento: "operativo",
+});
+
+semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo };
 fs.writeFileSync(archivoSemilla, JSON.stringify(semilla, null, 2));
-console.log(`[sembrar-fase2] listo: ${Object.keys(equipo).length} personas, ${Object.keys(casos).length} casos, ${Object.keys(tareas).length} tareas, 3 estudios (hoy ${hoy}).`);
+console.log(`[sembrar-fase2] listo: ${Object.keys(equipo).length} personas, ${Object.keys(casos).length} casos, ${Object.keys(tareas).length} tareas, 3 estudios, ${Object.keys(procedimientos).length} procedimientos (hoy ${hoy}).`);
 await strapi.destroy();
 process.exit(0);

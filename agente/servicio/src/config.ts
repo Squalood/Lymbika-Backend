@@ -10,6 +10,22 @@ function requerida(nombre: string): string {
   return valor;
 }
 
+export const ESFUERZOS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type Esfuerzo = (typeof ESFUERZOS)[number];
+
+/**
+ * Número de una variable de entorno. Vacía, ausente o inválida → valor por
+ * defecto. Antes `Number(process.env.X ?? 12)` convertía una variable vacía en
+ * 0 (cero turnos): en un panel como el de Render basta con dejar el campo en
+ * blanco para que pase.
+ */
+function numero(nombre: string, porDefecto: number): number {
+  const valor = process.env[nombre]?.trim();
+  if (!valor) return porDefecto;
+  const n = Number(valor);
+  return Number.isFinite(n) && n > 0 ? n : porDefecto;
+}
+
 export type Config = {
   strapiUrl: string;
   secretoPropuestas: string;
@@ -19,24 +35,41 @@ export type Config = {
   modelo: string;
   maxTurnos: number;
   maxCostoUsd: number;
+  /** Cuánto razona el modelo antes de responder (pensamiento adaptativo). */
+  esfuerzo: Esfuerzo;
   dirDatos: string;
   origenesPermitidos: string[];
+  /**
+   * Clave entre servidores (AGENTE_CLAVE_SERVIDOR). Si existe, toda ruta salvo
+   * /salud exige el encabezado X-Agente-Clave con este valor: así solo el
+   * servidor del sitio (Amplify) puede llamar al servicio, aunque su URL sea
+   * pública. Sin ella (local) no se exige.
+   */
+  claveServidor?: string | null;
 };
 
 export function leerConfig(): Config {
   const strapiUrl = requerida("STRAPI_URL").replace(/\/$/, "");
   const secretoPropuestas = requerida("AGENTE_SECRETO_PROPUESTAS");
   if (secretoPropuestas.length < 32) throw new Error("[config] AGENTE_SECRETO_PROPUESTAS debe tener al menos 32 caracteres.");
+  const claveServidor = process.env.AGENTE_CLAVE_SERVIDOR?.trim() || null;
+  if (claveServidor && claveServidor.length < 32) throw new Error("[config] AGENTE_CLAVE_SERVIDOR debe tener al menos 32 caracteres.");
   return {
     strapiUrl,
     secretoPropuestas,
     host: process.env.AGENTE_HOST?.trim() || "127.0.0.1",
     // Render inyecta PORT; en local, 8787.
     puerto: Number(process.env.PORT ?? 8787),
-    modelo: process.env.AGENTE_MODELO ?? "claude-opus-5-5",
-    maxTurnos: Number(process.env.AGENTE_MAX_TURNOS ?? 12),
-    maxCostoUsd: Number(process.env.AGENTE_MAX_COSTO_USD ?? 0.5),
-    dirDatos: process.env.AGENTE_DIR_DATOS ?? ".datos",
+    // `||` y no `??`: una variable vacía también cae al modelo por defecto.
+    modelo: process.env.AGENTE_MODELO?.trim() || "claude-opus-5-5",
+    // Cruzar fuentes (caso, bitácora, catálogo, Excel) lleva más pasos que una consulta suelta.
+    maxTurnos: numero("AGENTE_MAX_TURNOS", 20),
+    maxCostoUsd: numero("AGENTE_MAX_COSTO_USD", 1),
+    esfuerzo: (ESFUERZOS as readonly string[]).includes(process.env.AGENTE_ESFUERZO?.trim() ?? "")
+      ? (process.env.AGENTE_ESFUERZO!.trim() as Esfuerzo)
+      : "high",
+    dirDatos: process.env.AGENTE_DIR_DATOS?.trim() || ".datos",
+    claveServidor,
     origenesPermitidos: (process.env.AGENTE_ORIGENES ?? "http://localhost:3000").split(",").map((s) => s.trim()).filter(Boolean),
   };
 }

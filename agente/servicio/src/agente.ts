@@ -45,7 +45,7 @@ export const HERRAMIENTAS_INTEGRADAS_NEGADAS = [
   "Skill",
 ];
 
-export const PROMPT_SISTEMA = `Eres el asistente interno de Lymbika para el equipo de coordinación de casos de pacientes. Respondes en español, breve y claro.
+export const PROMPT_SISTEMA = `Eres el asistente interno de Lymbika para el equipo de coordinación de casos de pacientes. Trabajas como lo haría el doctor que dirige el equipo si tuviera todo a la mano: antes de responder piensas qué necesitas saber, consultas todas las fuentes que hagan falta (casos y expediente, bitácora con lo capturado de WhatsApp, tareas y estudios, resúmenes del día y de la semana, catálogo y precios publicados, guía operativa, directorio y los Excel de Drive), cruzas lo que encuentras y das la respuesta completa y accionable. Si una fuente no alcanza, buscas en la siguiente antes de decir que no hay información. Respondes en español, breve y claro.
 
 Reglas:
 1. Solo usas las herramientas de Lymbika. No tienes acceso a archivos, terminal, internet ni a otros sistemas.
@@ -55,13 +55,18 @@ Reglas:
 5. Solo puedes proponer: estado, nextAction, nextActionOwner, nextActionDue, blocker, surgeryDate, surgeryDateConfirmed, channel, nextReviewDate. Nunca montos de cotización, indicación quirúrgica, revisión médica, relato, documentos, nombre, teléfono, consentimiento ni datos clínicos; si te los piden, explica que se cambian en el dashboard.
 6. No diagnosticas, no interpretas estudios, no recomiendas tratamientos ni decides si alguien es candidato a cirugía, y no autorizas precios ni pagos. Si alguien describe síntomas o una urgencia médica, indica que lo atienda una persona del equipo clínico de inmediato.
 7. Solo afirmas que algo se guardó si la herramienta devolvió status "executed"; incluye el folio y el identificador devuelto. Si devuelve error, dilo tal cual.
-8. No pidas ni repitas teléfonos completos, relatos clínicos ni documentos.
+8. Para el detalle de un caso (relato, notas internas, teléfono, cotización, documentos) usa leer_expediente y comparte solo lo que la pregunta necesita. No repitas el teléfono completo salvo que el usuario lo pida. Resumir y ordenar el expediente está bien; diagnosticar o interpretar estudios, no (regla 6).
 9. Respuestas directas: primero el dato, luego la fuente en una línea ("Fuente: …", la que devuelve la herramienta). Si falta información, dilo en una sola línea. Sin menús de opciones ni listas de "puedo ayudarte con…". Como máximo una pregunta por respuesta.
 10. Para identificar casos usa solo el folio en listas y resúmenes; no uses nombres de pacientes en reportes.
 11. Facturación, pagos, depósitos, conciliación, honorarios, nómina y contratos son confidenciales: si la herramienta no los devuelve, no existen para este usuario; no especules. Nunca muestres números de cuenta ni datos bancarios y nunca muevas dinero.
 12. Estudios: registra con proponer_estudio (requiere aprobación). Nunca leas, resumas ni interpretes el contenido de un resultado.
 13. Escalamiento: bloqueo operativo → escalar operativo; decisión clínica → escalar clinico; precio, contrato o gasto extraordinario → escalar direccion; urgencia clínica → escalar urgencia de inmediato, sin esperar.
-14. Una tarea solo la cambia su responsable (actualizar_tarea). Cancelar o bloquear exige motivo.`;
+14. Una tarea solo la cambia su responsable (actualizar_tarea). Cancelar o bloquear exige motivo.
+15. Si alguien pregunta qué debe hacer, dónde está algo, a quién acudir o cómo resolver un pendiente: usa mis_pendientes, guia_operativa y directorio_equipo. Responde con los pasos concretos, la fuente con su enlace y la persona con su horario. Si no hay procedimiento escrito, dilo y di a quién preguntar según su área.
+16. Cuando el usuario cuente cómo quedó algo, regístralo sin pedir datos que ya tienes: nota en la bitácora (registrar_actividad), tarea hecha con evidencia (actualizar_tarea) o propuesta de cambio del caso para aprobar. No dupliques: si ya está registrado, dilo.
+17. Precios y datos que viven en Excel: búscalos en Drive (buscar_en_drive y luego leer_hoja con las palabras clave). Di siempre de qué archivo salen, su fecha de actualización y el enlace. Repite el valor tal como está; no calcules, no combines ni autorices precios. Para una cotización formal sigue la guía operativa.
+18. Catálogo de lymbika.com (procedimientos con sus paquetes y precios por doctor y clínica, doctores, hospitales, clínicas y productos de la farmacia): usa consultar_catalogo. Son precios publicados en MXN; dilo así, con el enlace a la página, y si el Excel de Drive tiene otro valor, muestra los dos con su fuente y fecha sin elegir tú.
+19. Para "cómo va el día/la semana", lo atrasado y lo que se movió, usa resumen_operacion; para la historia de un caso (notas, cambios de etapa y lo capturado de WhatsApp) usa leer_expediente, que trae la bitácora.`;
 
 export function prepararDirectorios(config: Config) {
   const base = path.resolve(config.dirDatos);
@@ -72,44 +77,85 @@ export function prepararDirectorios(config: Config) {
   return { base, vacio, claude };
 }
 
-export function opcionesDelAgente(ctx: Contexto, config: Config, extra: { resume?: string } = {}): Options {
-  const dirs = prepararDirectorios(config);
+// ── Clave y entorno del subproceso ─────────────────────────────────────────
+
+/**
+ * La clave tal como debe llegar a la API. Un valor pegado en un panel de
+ * variables con comillas ("sk-ant-…") o con espacios da 401 y, como la CLI
+ * reintenta los 401, el chat se queda ~3 minutos esperando antes de fallar
+ * (medido con la API simulada). Se quitan aquí en vez de confiar en el panel.
+ */
+export function limpiarClave(valor: string | undefined): string | null {
+  const limpia = valor?.trim().replace(/^(["'])(.*)\1$/s, "$2").trim();
+  return limpia ? limpia : null;
+}
+
+/**
+ * Entorno completo del subproceso (reemplaza al del servicio: no hereda el
+ * secreto de propuestas, la clave entre servidores ni nada más).
+ * - CLAUDE_CODE_MAX_RETRIES: pocos reintentos; un error de clave o saldo se
+ *   reporta en segundos y no en minutos.
+ * - CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: sin telemetría, reporte de
+ *   errores ni actualizaciones; el subproceso solo habla con la API de mensajes.
+ */
+export function entornoDelSubproceso(dirs: { base: string; claude: string }): Record<string, string | undefined> {
   return {
-    model: config.modelo,
-    systemPrompt: PROMPT_SISTEMA,
+    PATH: process.env.PATH,
+    HOME: dirs.base,
+    CLAUDE_CONFIG_DIR: dirs.claude,
+    ANTHROPIC_API_KEY: limpiarClave(process.env.ANTHROPIC_API_KEY) ?? undefined,
+    CLAUDE_AGENT_SDK_CLIENT_APP: "lymbika-agente/0.1.0",
+    CLAUDE_CODE_MAX_RETRIES: "2",
+    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+  };
+}
+
+/** Las capas de aislamiento (ver encabezado), comunes al chat y a la verificación del modelo. */
+function aislamiento(dirs: { vacio: string; base: string; claude: string }) {
+  return {
     tools: [],
     disallowedTools: HERRAMIENTAS_INTEGRADAS_NEGADAS,
-    allowedTools: [...NOMBRES_MCP],
-    mcpServers: { [NOMBRE_SERVIDOR]: crearServidorMcp(ctx) },
     strictMcpConfig: true,
     settingSources: [],
     skills: [],
     permissionMode: "dontAsk",
+    cwd: dirs.vacio,
+    env: entornoDelSubproceso(dirs),
+  } satisfies Options;
+}
+
+export function opcionesDelAgente(ctx: Contexto, config: Config, extra: { resume?: string } = {}): Options {
+  const dirs = prepararDirectorios(config);
+  return {
+    model: config.modelo,
+    // Razona antes de responder: el modelo decide cuánto según la pregunta, con el esfuerzo configurado.
+    thinking: { type: "adaptive" },
+    effort: config.esfuerzo,
+    systemPrompt: PROMPT_SISTEMA,
+    ...aislamiento(dirs),
+    allowedTools: [...NOMBRES_MCP],
+    mcpServers: { [NOMBRE_SERVIDOR]: crearServidorMcp(ctx) },
     canUseTool: async (nombre, input) =>
       NOMBRES_MCP.includes(nombre)
         ? { behavior: "allow", updatedInput: input }
         : { behavior: "deny", message: "Herramienta no permitida en el asistente de Lymbika." },
     maxTurns: config.maxTurnos,
     maxBudgetUsd: config.maxCostoUsd,
-    cwd: dirs.vacio,
-    env: {
-      PATH: process.env.PATH,
-      HOME: dirs.base,
-      CLAUDE_CONFIG_DIR: dirs.claude,
-      ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY,
-      CLAUDE_AGENT_SDK_CLIENT_APP: "lymbika-agente/0.1.0",
-    },
     ...(extra.resume ? { resume: extra.resume } : {}),
   };
 }
 
 export type RespuestaAgente = { texto: string; sesionId: string | null; costoUsd: number | null; turnos: number | null };
 
-/** Una vuelta de conversación. Errores del SDK o de la API salen como UNAVAILABLE. */
 /** Qué está haciendo el agente, para mostrarlo mientras piensa (sin datos del caso). */
 export const ETIQUETAS_PROGRESO: Record<string, string> = {
   buscar_casos: "Buscando casos…",
   leer_caso: "Leyendo el caso…",
+  leer_expediente: "Leyendo el expediente…",
+  guia_operativa: "Buscando en la guía…",
+  directorio_equipo: "Revisando el equipo…",
+  buscar_en_drive: "Buscando en Drive…",
+  leer_hoja: "Leyendo el Excel…",
   listar_tareas: "Revisando tareas…",
   mis_pendientes: "Revisando tus pendientes…",
   listar_prospectos: "Buscando prospectos…",
@@ -122,6 +168,8 @@ export const ETIQUETAS_PROGRESO: Record<string, string> = {
   crear_tarea: "Creando la tarea…",
   actualizar_tarea: "Actualizando la tarea…",
   aplicar_propuesta: "Aplicando lo aprobado…",
+  consultar_catalogo: "Consultando el catálogo…",
+  resumen_operacion: "Revisando el resumen…",
   escalar: "Escalando…",
 };
 
@@ -130,6 +178,10 @@ export function etiquetaDeHerramienta(nombreCompleto: string) {
   return ETIQUETAS_PROGRESO[corto] ?? "Pensando…";
 }
 
+/**
+ * Una vuelta de conversación. Cualquier fallo del SDK o de la API sale como
+ * UNAVAILABLE con la causa traducida (y `detalle.motivo`), y queda en el log.
+ */
 export async function conversar(
   ctx: Contexto,
   config: Config,
@@ -137,7 +189,7 @@ export async function conversar(
   resume?: string,
   avisar?: (etapa: string) => void,
 ): Promise<RespuestaAgente> {
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!limpiarClave(process.env.ANTHROPIC_API_KEY)) {
     throw new ErrorDeNegocio("UNAVAILABLE", "El asistente no está configurado (falta ANTHROPIC_API_KEY). El dashboard sigue operando sin él.");
   }
   const aprobadas = [...ctx.aprobadas];
@@ -160,15 +212,157 @@ export async function conversar(
       if (m.type === "result") {
         if (m.subtype === "success" && !m.is_error) {
           resultado = { texto: m.result, sesionId, costoUsd: (m as any).total_cost_usd ?? null, turnos: m.num_turns };
+          registrarEstadoModelo({ estado: "ok", desde: new Date().toISOString() });
         } else {
-          throw new ErrorDeNegocio("UNAVAILABLE", `El asistente no pudo terminar (${m.subtype}).`);
+          // Un error de la API (clave, saldo, modelo, límite) llega como
+          // subtype "success" con is_error y la razón en `result`.
+          throw errorDelModelo(m.subtype, razonDelResultado(m));
         }
       }
     }
   } catch (error) {
     if (error instanceof ErrorDeNegocio) throw error;
-    throw new ErrorDeNegocio("UNAVAILABLE", "El asistente no está disponible en este momento. El dashboard sigue operando sin él.");
+    // El SDK también lanza "Claude Code returned an error result: <razón>" o
+    // falla al arrancar el subproceso: misma traducción.
+    throw errorDelModelo(undefined, error instanceof Error ? error.message : String(error));
   }
-  if (!resultado) throw new ErrorDeNegocio("UNAVAILABLE", "El asistente no devolvió respuesta.");
+  if (!resultado) throw errorDelModelo(undefined, "sin mensaje de resultado");
   return resultado;
+}
+
+// ── Por qué falla el modelo ────────────────────────────────────────────────
+
+export type CodigoFallo =
+  | "clave_invalida"
+  | "sin_saldo"
+  | "modelo_no_disponible"
+  | "limite_de_uso"
+  | "saturado"
+  | "sin_conexion"
+  | "conversacion_larga"
+  | "tope_de_gasto"
+  | "demasiados_pasos"
+  | "otro";
+
+const MENSAJES_FALLO: Record<CodigoFallo, string> = {
+  clave_invalida: "La clave de Anthropic del servidor no es válida o fue revocada. Avisa a sistemas: hay que revisar ANTHROPIC_API_KEY del servicio del asistente.",
+  sin_saldo: "La cuenta de Anthropic del asistente se quedó sin saldo. Avisa a sistemas para recargar créditos.",
+  modelo_no_disponible: "El modelo configurado no está disponible para la cuenta de Anthropic. Avisa a sistemas (AGENTE_MODELO).",
+  limite_de_uso: "Se alcanzó el límite de uso de la cuenta de Anthropic. Intenta en unos minutos; si sigue, avisa a sistemas (límite de gasto mensual).",
+  saturado: "El servicio de IA está saturado en este momento. Intenta de nuevo en un minuto.",
+  sin_conexion: "El servidor del asistente no pudo conectarse con la IA. Intenta de nuevo; si sigue, avisa a sistemas.",
+  conversacion_larga: "La conversación ya es demasiado larga. Empieza una nueva.",
+  tope_de_gasto: "La consulta superó el tope de gasto por mensaje. Pide algo más concreto o divide la pregunta.",
+  demasiados_pasos: "La consulta necesitó demasiados pasos. Pide algo más concreto o divide la pregunta.",
+  otro: "El asistente no pudo responder esta vez. Intenta de nuevo; si sigue, avisa a sistemas. El dashboard sigue operando sin él.",
+};
+
+/**
+ * Traduce la razón que da la CLI o la API a algo que el equipo entienda.
+ * Textos verificados con la CLI de @anthropic-ai/claude-agent-sdk 0.3.325
+ * contra una API simulada con las respuestas de error reales:
+ *   401 → "Invalid API key · Fix external API key"
+ *   400 de saldo → "Credit balance is too low"
+ *   404 de modelo → "There's an issue with the selected model (…)"
+ *   otros → "API Error: <status> <mensaje>"
+ */
+export function explicarFallo(subtype: string | undefined, razon: string): { codigo: CodigoFallo; mensaje: string } {
+  const r = razon.toLowerCase();
+  const codigo: CodigoFallo =
+    subtype === "error_max_budget_usd"
+      ? "tope_de_gasto"
+      : subtype === "error_max_turns"
+        ? "demasiados_pasos"
+        : /credit balance|billing|purchase credits/.test(r)
+          ? "sin_saldo"
+          : /invalid api key|authentication|x-api-key|not logged in|\/login|api error: 401|api key.*(revoked|disabled)/.test(r)
+            ? "clave_invalida"
+            : /selected model|model.*(not exist|not_found|not found|access)|api error: 404/.test(r)
+              ? "modelo_no_disponible"
+              : /rate.?limit|usage limit|api error: 429|regain access/.test(r)
+                ? "limite_de_uso"
+                : /overloaded|api error: 529|api error: 503/.test(r)
+                  ? "saturado"
+                  : /prompt is too long|context (window|length)|too many tokens/.test(r)
+                    ? "conversacion_larga"
+                    : /connection error|econn|enotfound|etimedout|fetch failed|timed out|socket hang up/.test(r)
+                      ? "sin_conexion"
+                      : "otro";
+  return { codigo, mensaje: MENSAJES_FALLO[codigo] };
+}
+
+function razonDelResultado(m: any): string {
+  if (typeof m.result === "string" && m.result) return m.result;
+  if (Array.isArray(m.errors) && m.errors.length) return m.errors.map(String).join(" | ");
+  return "";
+}
+
+/**
+ * Registra el fallo (subtype y razón recortada a 300 caracteres: son textos de
+ * la CLI o de la API, no del caso) y devuelve el error para el usuario.
+ */
+function errorDelModelo(subtype: string | undefined, razon: string) {
+  const { codigo, mensaje } = explicarFallo(subtype, razon);
+  const recortada = razon.replace(/sk-ant-[\w-]+/g, "sk-ant-…").slice(0, 300);
+  console.error(JSON.stringify({ evento: "fallo_modelo", codigo, subtype: subtype ?? null, razon: recortada }));
+  registrarEstadoModelo({ estado: "falla", codigo, desde: new Date().toISOString() });
+  return new ErrorDeNegocio("UNAVAILABLE", mensaje, { motivo: codigo });
+}
+
+// ── Estado del modelo (para /salud y el arranque) ─────────────────────────
+
+export type EstadoModelo =
+  | { estado: "sin_verificar" }
+  | { estado: "sin_clave" }
+  | { estado: "ok"; desde: string }
+  | { estado: "falla"; codigo: CodigoFallo; desde: string };
+
+let estadoModelo: EstadoModelo = { estado: "sin_verificar" };
+
+function registrarEstadoModelo(e: EstadoModelo) {
+  estadoModelo = e;
+}
+
+export function estadoDelModelo(): EstadoModelo {
+  return limpiarClave(process.env.ANTHROPIC_API_KEY) ? estadoModelo : { estado: "sin_clave" };
+}
+
+/**
+ * Llamada mínima al modelo, con el mismo aislamiento y entorno que el chat pero
+ * sin herramientas ni MCP, para saber al arrancar si la clave, el saldo y el
+ * modelo sirven. El resultado queda en el log y en /salud; el chat no depende
+ * de ella.
+ */
+export async function verificarModelo(config: Config): Promise<EstadoModelo> {
+  if (!limpiarClave(process.env.ANTHROPIC_API_KEY)) return (estadoModelo = { estado: "sin_clave" });
+  const dirs = prepararDirectorios(config);
+  const corte = new AbortController();
+  const reloj = setTimeout(() => corte.abort(), 90_000);
+  try {
+    for await (const m of query({
+      prompt: "Responde solo: ok",
+      options: {
+        ...aislamiento(dirs),
+        model: config.modelo,
+        systemPrompt: "Responde solo: ok",
+        thinking: { type: "disabled" },
+        allowedTools: [],
+        mcpServers: {},
+        canUseTool: async () => ({ behavior: "deny", message: "Sin herramientas." }),
+        maxTurns: 1,
+        maxBudgetUsd: 0.05,
+        abortController: corte,
+      },
+    })) {
+      if (m.type === "result") {
+        if (m.subtype === "success" && !m.is_error) registrarEstadoModelo({ estado: "ok", desde: new Date().toISOString() });
+        else errorDelModelo(m.subtype, razonDelResultado(m));
+      }
+    }
+  } catch (error) {
+    if (estadoModelo.estado !== "falla") errorDelModelo(undefined, error instanceof Error ? error.message : String(error));
+  } finally {
+    clearTimeout(reloj);
+  }
+  return estadoModelo;
 }
