@@ -98,12 +98,8 @@ export function normalizarEstructura(v: unknown): EstructuraFunciones & { perfil
       persona,
     } satisfies PersonaFunciones;
   });
-  const vistas = new Set<string>();
-  for (const p of personas) {
-    if (!p.persona) continue;
-    if (vistas.has(p.persona)) throw new EstructuraInvalida(`${p.nombre}: ese integrante ya está asignado a otra persona del documento.`);
-    vistas.add(p.persona);
-  }
+  // Una cuenta puede cubrir varios perfiles del documento (alguien que hace
+  // dos papeles): su rutina los junta (`rutinaDe`).
   return {
     documento: txt(o.documento, 60),
     titulo: txt(o.titulo, 120),
@@ -183,4 +179,39 @@ export function leerGuardadas(v: unknown): Guardadas | null {
   }
 }
 
-export const rutinaDe = (g: Guardadas | null, documentId: string) => g?.personas.find((p) => p.persona === documentId) ?? null;
+/** Minutos de inicio de un bloque ("08:00–09:00" → 480); sin hora, al final y en su orden. */
+const inicioDeBloque = (hora: string) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(hora.trim());
+  return m ? Number(m[1]) * 60 + Number(m[2]) : Number.POSITIVE_INFINITY;
+};
+
+/**
+ * Rutina de una cuenta. Si cubre varios perfiles del documento, se juntan: puestos,
+ * misiones y textos uno tras otro, bloques ordenados por hora y los registros de todos.
+ */
+export function rutinaDe(g: Guardadas | null, documentId: string): PersonaFunciones | null {
+  const mias = g?.personas.filter((p) => p.persona === documentId) ?? [];
+  if (mias.length <= 1) return mias[0] ?? null;
+  const unir = (k: "puesto" | "horarioTexto" | "mision" | "nota" | "registrar" | "resolver" | "semanal", sep: string) =>
+    mias
+      .map((p) => p[k])
+      .filter(Boolean)
+      .join(sep);
+  return {
+    ...mias[0],
+    nombre: mias.map((p) => p.nombre).join(" / "),
+    puesto: unir("puesto", " + "),
+    horarioTexto: unir("horarioTexto", " · "),
+    mision: unir("mision", " "),
+    nota: unir("nota", " "),
+    bloques: mias
+      .flatMap((p) => p.bloques)
+      .map((b, i) => ({ b, i }))
+      .sort((x, y) => inicioDeBloque(x.b.hora) - inicioDeBloque(y.b.hora) || x.i - y.i)
+      .map((x) => x.b),
+    registrar: unir("registrar", "\n"),
+    resolver: unir("resolver", "\n"),
+    semanal: unir("semanal", "\n"),
+    registros: [...new Set(mias.flatMap((p) => p.registros))],
+  };
+}

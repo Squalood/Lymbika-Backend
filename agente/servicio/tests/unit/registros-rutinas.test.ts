@@ -21,7 +21,7 @@ import {
   veTodoElEquipo,
 } from "../../../../src/api/operacion/utils/registros.ts";
 import { DocxInvalido, leerDocx, parsearRutinas } from "../../../../src/api/operacion/utils/rutinas-docx.ts";
-import { EstructuraInvalida, bloqueActual, coincidir, normalizarEstructura, perfilDeHorario } from "../../../../src/api/operacion/utils/funciones.ts";
+import { EstructuraInvalida, bloqueActual, coincidir, normalizarEstructura, perfilDeHorario, rutinaDe } from "../../../../src/api/operacion/utils/funciones.ts";
 import { listaRosa } from "../../../../src/api/operacion/utils/jornada.ts";
 import { documentoSintetico, zip } from "../docx-sintetico.ts";
 
@@ -138,15 +138,34 @@ describe("documento de rutinas individuales", () => {
     expect(() => leerDocx(zip({ "otro.xml": "<a/>" }))).toThrow(/word\/document.xml/);
   });
 
-  it("normaliza: registros desde el texto, horario sugerido y una cuenta por persona", () => {
+  it("normaliza: registros desde el texto y horario sugerido", () => {
     const n = normalizarEstructura(parsearRutinas(xml));
     expect(n.personas[0].registros).toEqual(["consulta", "mensajes"]);
     expect(n.personas[1].registros).toEqual(["decision", "administrativa"]);
     expect(n.perfiles[0]).toEqual({ bloqueInicio: "08:00", bloqueFin: "16:00", horasJornada: 8 });
     expect(n.perfiles[1]).toEqual({ bloqueInicio: "20:00", bloqueFin: "22:00", horasJornada: 2 });
-    const doble = { personas: [{ nombre: "A", persona: "aaaaaaaaaaaaaaaaaaaaaaaa" }, { nombre: "B", persona: "aaaaaaaaaaaaaaaaaaaaaaaa" }] };
-    expect(() => normalizarEstructura(doble)).toThrow(EstructuraInvalida);
+    expect(() => normalizarEstructura({ personas: [] })).toThrow(EstructuraInvalida);
     expect(() => normalizarEstructura({ personas: [] })).toThrow(/No hay personas/);
+  });
+
+  it("una cuenta con dos perfiles: se aceptan y su rutina los junta (bloques por hora, registros de ambos)", () => {
+    const cuenta = "aaaaaaaaaaaaaaaaaaaaaaaa";
+    const n = normalizarEstructura({
+      documento: "LOS-900",
+      personas: [
+        { nombre: "Perfil A", puesto: "Ejecución", mision: "Entrega lo asignado.", bloques: [{ hora: "12:00–14:00", que: "Ejecutar entregables" }], registros: ["entregable"], persona: cuenta },
+        { nombre: "Perfil B", puesto: "Seguimiento", mision: "Verifica compromisos.", bloques: [{ hora: "09:00–10:00", que: "Revisar compromisos" }, { hora: "Al cerrar", que: "Escalar" }], registros: ["compromiso", "entregable"], persona: cuenta },
+        { nombre: "Otra", puesto: "Otro", bloques: [], registros: [], persona: "bbbbbbbbbbbbbbbbbbbbbbbb" },
+      ],
+    });
+    const r = rutinaDe({ ...n, cargado: "" }, cuenta)!;
+    expect(r.nombre).toBe("Perfil A / Perfil B");
+    expect(r.puesto).toBe("Ejecución + Seguimiento");
+    expect(r.mision).toBe("Entrega lo asignado. Verifica compromisos.");
+    expect(r.bloques.map((b) => b.hora)).toEqual(["09:00–10:00", "12:00–14:00", "Al cerrar"]);
+    expect(r.registros).toEqual(["entregable", "compromiso"]);
+    expect(rutinaDe({ ...n, cargado: "" }, "bbbbbbbbbbbbbbbbbbbbbbbb")!.nombre).toBe("Otra");
+    expect(rutinaDe({ ...n, cargado: "" }, "cccccccccccccccccccccccc")).toBeNull();
   });
 
   it("horario sugerido y coincidencia de nombres", () => {
