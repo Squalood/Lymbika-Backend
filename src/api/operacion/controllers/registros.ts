@@ -11,7 +11,7 @@
  * lo confidencial; un especialista solo los suyos.
  */
 
-import { CAMPOS_USUARIO, FORMATO_FECHA, casoVisible, doctorDelUsuario, nombreDeUsuario } from "../../case/utils/alcance";
+import { CAMPOS_USUARIO, FORMATO_FECHA, casoVisible, esFechaValida, doctorDelUsuario, nombreDeUsuario } from "../../case/utils/alcance";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { miRutina, perfilEquipo } from "../utils/mi-rutina";
 import {
@@ -49,7 +49,115 @@ async function resolverCaso(strapi: any, valor: unknown, userId: number) {
   return caso ? { caso } : { error: `No encontré el caso ${valor}.` };
 }
 
-const norm = (s: string) => sinAcentos(s).toLowerCase().trim();
+const norm = (s: string) => sinAcentos(s).toLowerCase().trim().replace(/\s+/g, " ");
+
+const DOCTOR = "api::doctor.doctor";
+
+function conflicto(ctx: any) {
+  ctx.status = 409;
+  ctx.body = { error: { message: "El registro cambió o requiere revisión. Vuelve a preparar la consulta antes de guardarla." } };
+}
+
+/** Registra el resultado de una consulta, sin agendar ni modificar el caso. */
+async function consultaRealizada(strapi: any, ctx: any, d: any, userId: number, dryRun: boolean, campos: ReturnType<typeof validarRegistro>) {
+  const faltan: Array<{ clave: string; etiqueta: string }> = [];
+  if (!d.caso) faltan.push({ clave: "caso", etiqueta: "Folio del paciente" });
+  if (!d.fecha) faltan.push({ clave: "fecha", etiqueta: "Fecha en que se realizó la consulta" });
+  if (!campos.datos.medico) faltan.push({ clave: "medico", etiqueta: "Nombre completo del especialista" });
+  const pedir = () => {
+    if (!dryRun) return ctx.badRequest("Faltan datos para registrar la consulta.", { faltan });
+    ctx.body = { data: { ok: false, faltan } };
+  };
+  if (faltan.length) return pedir();
+  if (!esFechaValida(d.fecha) || d.fecha > hoyLocal()) return ctx.badRequest("Indica la fecha real de la consulta, sin usar una fecha futura.");
+  if (d.cantidad != null && Number(d.cantidad) !== 1) return ctx.badRequest("Registra una consulta individual a la vez.");
+
+  const r = await resolverCaso(strapi, d.caso, userId);
+  if ("error" in r || !r.caso) return ctx.badRequest("No encontré un caso visible con ese folio.");
+  const caso = r.caso;
+  const nombreMedico = norm(String(campos.datos.medico));
+  if (d.medicoId != null && (typeof d.medicoId !== "string" || !DOC_ID.test(d.medicoId))) return ctx.badRequest("Identificador de médico inválido.");
+  const doctores = await strapi.db.query(DOCTOR).findMany({
+    where: { publishedAt: { $notNull: true }, ...(d.medicoId ? { documentId: d.medicoId } : {}) },
+    select: ["documentId", "doctorName"],
+    populate: { services: { select: ["serviceName"] } },
+  });
+  const candidatos = doctores.filter((doctor: any) => norm(doctor.doctorName ?? "") === nombreMedico);
+  if (candidatos.length !== 1) {
+    faltan.push({ clave: "medico", etiqueta: candidatos.length ? "Médico inequívoco del catálogo (confirma su ficha o especialidad)" : "Nombre completo del especialista tal como aparece en el catálogo" });
+    return pedir();
+  }
+  const medico = candidatos[0];
+  const asignado = await doctorDelUsuario(strapi, userId);
+  if (asignado && asignado.documentId !== medico.documentId) return ctx.forbidden("Solo puedes registrar tus propias consultas.");
+
+  const registros = strapi.db.query(ACT);
+  const filas = await registros.findMany({
+    where: { caso: { id: caso.id }, tipoRegistro: "consulta", dia: d.fecha, cantidad: 1 },
+    populate: POPULATE,
+  });
+  const coincidencias = filas.filter((fila: any) =>
+    fila.datos?.medicoId ? fila.datos.medicoId === medico.documentId : norm(fila.datos?.medico ?? "") === nombreMedico,
+  );
+  if (coincidencias.length > 1 || coincidencias.some((fila: any) => fila.autor?.id !== userId)) return conflicto(ctx);
+  const previa = coincidencias[0];
+  const especialidades = (medico.services ?? []).map((s: any) => s.serviceName).filter(Boolean) as string[];
+  const solicitada = campos.datos.especialidad || previa?.datos?.especialidad;
+  const especialidad = solicitada
+    ? (especialidades.length ? especialidades.find((s) => norm(s) === norm(String(solicitada))) : solicitada)
+    : (especialidades.length === 1 ? especialidades[0] : null);
+  const datosCaso = await strapi.db.query("api::case.case").findOne({
+    where: { id: caso.id }, select: ["originDetail", "originType", "channel"],
+  });
+  const origen = previa?.datos?.origen || campos.datos.origen || datosCaso?.originDetail || datosCaso?.originType || datosCaso?.channel;
+  if (!especialidad) faltan.push({ clave: "especialidad", etiqueta: "Especialidad de la consulta" + (especialidades.length ? ` (${especialidades.join(", ")})` : "") });
+  if (!origen) faltan.push({ clave: "origen", etiqueta: "Origen de la consulta" });
+  if (faltan.length) return pedir();
+
+  const duplicado = previa?.datos?.estado === "realizada";
+  if (duplicado && norm(previa.datos.especialidad ?? "") !== norm(String(especialidad))) return conflicto(ctx);
+  const revision = previa ? `${previa.documentId}:${previa.updatedAt}` : "nueva";
+  const datos = { ...previa?.datos, ...campos.datos, estado: "realizada", medico: medico.doctorName, medicoId: medico.documentId, especialidad, origen };
+  if (dryRun) {
+    ctx.body = { data: { ok: true, faltan, duplicado, revision, folio: caso.caseNumber, casoDocumentId: caso.documentId, dia: d.fecha, campos: datos, actual: previa?.datos?.estado ?? null } };
+    return;
+  }
+  if (duplicado) {
+    ctx.body = { data: dtoRegistro(previa, nombreDeUsuario), meta: { duplicado: true } };
+    return;
+  }
+  if (d.revision !== revision) return conflicto(ctx);
+
+  // Igual que el resto de los registros: lo confidencial no se copia a la bitácora del caso (C2).
+  const texto = textoParaBitacora("consulta", datos, 1);
+  if (previa) {
+    const actualizado = new Date().toISOString();
+    const cambio = await registros.updateMany({
+      where: { id: previa.id, updatedAt: previa.updatedAt },
+      data: {
+        datos, texto, updatedAt: actualizado,
+        cambios: { ...previa.cambios, estadoConsulta: { de: previa.datos?.estado ?? null, a: "realizada", fecha: actualizado } },
+      },
+    });
+    if (cambio.count !== 1) return conflicto(ctx);
+  } else {
+    const opKey = `consulta:${caso.documentId}:${medico.documentId}:${d.fecha}`;
+    try {
+      const { duplicado: repetido } = await strapi.service("api::actividad.actividad").registrar({
+        casoDocumentId: caso.documentId, autorId: userId, tipo: "captura", texto, opKey,
+        tipoRegistro: "consulta", datos, cantidad: 1, dia: d.fecha,
+      });
+      const fila = await registros.findOne({ where: { opKey }, populate: POPULATE });
+      ctx.body = { data: dtoRegistro(fila, nombreDeUsuario), ...(repetido ? { meta: { duplicado: true } } : {}) };
+    } catch (error) {
+      if (await registros.findOne({ where: { opKey }, select: ["id"] })) return conflicto(ctx);
+      throw error;
+    }
+    return;
+  }
+  const fila = await registros.findOne({ where: { id: previa.id }, populate: POPULATE });
+  ctx.body = { data: dtoRegistro(fila, nombreDeUsuario) };
+}
 
 export default ({ strapi }) => ({
   async tipos(ctx) {
@@ -69,6 +177,9 @@ export default ({ strapi }) => ({
       if (e instanceof RegistroInvalido) return ctx.badRequest(e.message);
       throw e;
     }
+    if (d.tipo === "consulta" && (d.retrospectiva === true || (d.caso && validacion.datos.estado === "realizada"))) {
+      return consultaRealizada(strapi, ctx, d, user.id, dryRun, validacion);
+    }
     const cantidad = d.cantidad == null || d.cantidad === "" ? 1 : Number(d.cantidad);
     if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > 999) return ctx.badRequest("cantidad debe ser un entero de 1 a 999.");
     const hoy = hoyLocal();
@@ -83,7 +194,7 @@ export default ({ strapi }) => ({
     const opKey = opKeyRegistro(user.id, dia, d.tipo, validacion.datos, cantidad, caso?.documentId ?? null);
     const previa = await strapi.db.query(ACT).findOne({ where: { opKey }, select: ["id"] });
     if (dryRun) {
-      ctx.body = { data: { ok: validacion.faltan.length === 0, faltan: validacion.faltan, duplicado: Boolean(previa) } };
+      ctx.body = { data: { ok: validacion.faltan.length === 0, faltan: validacion.faltan, duplicado: Boolean(previa), dia, folio: caso?.caseNumber ?? null, casoDocumentId: caso?.documentId ?? null } };
       return;
     }
     if (validacion.faltan.length) {
@@ -122,7 +233,7 @@ export default ({ strapi }) => ({
     const desde = typeof q.desde === "string" && q.desde ? q.desde : sumarDias(hasta, -6);
     if (!FORMATO_FECHA.test(desde) || !FORMATO_FECHA.test(hasta) || desde > hasta) return ctx.badRequest("desde y hasta: AAAA-MM-DD, desde antes que hasta.");
     if (sumarDias(desde, 366) < hasta) return ctx.badRequest("El rango máximo es de un año.");
-    const limit = Math.min(500, Math.max(1, Number(q.limit) || 200));
+    const limit = Math.min(500, Math.max(1, Math.floor(Number(q.limit)) || 200));
 
     const [perfil, doctor] = await Promise.all([perfilEquipo(strapi, user.id), doctorDelUsuario(strapi, user.id)]);
     const todos = !doctor && veTodoElEquipo(perfil);
@@ -165,14 +276,27 @@ export default ({ strapi }) => ({
     }
     if (personaId != null) filtros.push({ autor: { id: { $eq: personaId } } });
 
-    const filas = await strapi.db.query(ACT).findMany({
-      where: { $and: filtros },
-      orderBy: [{ dia: "desc" }, { fecha: "desc" }, { id: "desc" }],
-      limit: limit + 200,
-      populate: POPULATE,
-    });
-    // Lo confidencial de otros, solo para quien ve lo confidencial (filtro en memoria: es JSON).
-    const visibles = filas.filter((f: any) => f.autor?.id === user.id || perfil.veConfidencial || f.datos?.confidencial !== true).slice(0, limit);
+    const medico = typeof q.medico === "string" ? norm(q.medico) : "";
+    const especialidad = typeof q.especialidad === "string" ? norm(q.especialidad) : "";
+    const visibles: any[] = [];
+    const lote = 500;
+    for (let offset = 0; visibles.length < limit; offset += lote) {
+      const filas = await strapi.db.query(ACT).findMany({
+        where: { $and: filtros },
+        orderBy: [{ dia: "desc" }, { fecha: "desc" }, { id: "desc" }],
+        limit: lote,
+        offset,
+        populate: POPULATE,
+      });
+      for (const f of filas) {
+        if (f.autor?.id !== user.id && !perfil.veConfidencial && f.datos?.confidencial === true) continue;
+        if (medico && norm(f.datos?.medico ?? "") !== medico && f.datos?.medicoId !== q.medico) continue;
+        if (especialidad && norm(f.datos?.especialidad ?? "") !== especialidad) continue;
+        visibles.push(f);
+        if (visibles.length === limit) break;
+      }
+      if (filas.length < lote) break;
+    }
     const data = visibles.map((f: any) => dtoRegistro(f, nombreDeUsuario));
     const porTipo: Record<string, number> = {};
     const porPersona: Record<string, number> = {};

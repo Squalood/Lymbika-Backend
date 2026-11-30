@@ -10,8 +10,10 @@
  */
 
 import { beforeAll, describe, expect, it } from "vitest";
-import { STRAPI_URL, api, exigirStrapi, semilla } from "../ayuda.ts";
+import { STRAPI_URL, api, ctxDe, exigirStrapi, semilla } from "../ayuda.ts";
 import { documentoSintetico, zip } from "../docx-sintetico.ts";
+import { AlmacenPropuestas, aplicarPropuesta, aplicarPropuestaFirmada } from "../../src/servicios/propuestas.ts";
+import { consultarRegistros, registrarTrabajo } from "../../src/servicios/registros.ts";
 
 let s: any;
 let dir: string; // nivel direccion, ve confidencial
@@ -230,4 +232,46 @@ describe("prueba 20: funciones y horarios del equipo y registros diarios", () =>
     expect((await api(dir, "GET", `/registros?caso=LYM-TEST-F01&desde=${ayer}`)).json.data.some((x: any) => x.texto?.includes(secreto))).toBe(true);
     expect((await api(control, "GET", `/registros?caso=LYM-TEST-F01&desde=${ayer}`)).json.data.some((x: any) => JSON.stringify(x).includes(secreto))).toBe(false);
   });
+});
+
+it("consulta retrospectiva: prepara, actualiza o crea tras aprobar, y se recupera por sus dimensiones", async () => {
+  const ctx = ctxDe(s, "coord1", { almacen: new AlmacenPropuestas() });
+  const otro = ctxDe(s, "coord2", { almacen: new AlmacenPropuestas() });
+  const campos = { medico: "Dr. Sintético A", especialidad: "Cirugía general (prueba)", origen: "WhatsApp" };
+  const entrada = { tipo: "consulta" as const, caso: "LYM-TEST-F01", fecha: ayer, retrospectiva: true, campos };
+  const parcial = await registrarTrabajo(ctx, { tipo: "consulta", retrospectiva: true, campos: {} });
+  expect(parcial).toMatchObject({ guardado: false, faltan: [{ clave: "caso" }, { clave: "fecha" }, { clave: "medico" }] });
+
+  expect((await api(s.usuarios.esp2.jwt, "POST", "/registros?dryRun=true", { data: entrada })).status).toBe(400);
+  expect((await api(s.usuarios.coord1.jwt, "POST", "/registros", { data: entrada })).status).toBe(409);
+
+  const programada = await api(s.usuarios.coord1.jwt, "POST", "/registros", {
+    data: { ...entrada, retrospectiva: false, campos: { ...campos, estado: "confirmada" } },
+  });
+  expect(programada.status).toBe(200);
+  const previsto = await registrarTrabajo(ctx, entrada);
+  expect(previsto).toMatchObject({ estado: "pendiente_de_aprobacion", cambios: expect.arrayContaining([{ campo: "estado", actual: "confirmada", propuesto: "realizada" }]) });
+  const propuesta = ctx.emitidas.at(-1)!;
+  await expect(aplicarPropuesta(ctx, { propuestaId: propuesta.propuestaId })).rejects.toMatchObject({ code: "APPROVAL_REQUIRED" });
+  await expect(aplicarPropuestaFirmada(otro, propuesta.token)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  await expect(registrarTrabajo(otro, entrada)).rejects.toMatchObject({ code: "CONFLICT" });
+  const actualizado = await aplicarPropuestaFirmada(ctx, propuesta.token);
+  expect(actualizado).toMatchObject({ registro: { documentId: programada.json.data.documentId, campos: { estado: "realizada" } } });
+  expect(await registrarTrabajo(ctx, entrada)).toMatchObject({ duplicado: true });
+
+  const otroCaso = { ...entrada, caso: "LYM-TEST-F13" };
+  await expect(registrarTrabajo(ctx, otroCaso)).resolves.toMatchObject({ estado: "pendiente_de_aprobacion" });
+  const token = ctx.emitidas.at(-1)!.token;
+  const creado = await aplicarPropuestaFirmada(ctx, token);
+  expect(creado).toMatchObject({ registro: { folio: otroCaso.caso, dia: ayer, campos: { estado: "realizada" } }, duplicado: false });
+  await expect(aplicarPropuestaFirmada(ctx, token)).resolves.toMatchObject({ duplicado: true, registro: { folio: otroCaso.caso } });
+
+  const filtros = { desde: ayer, hasta: ayer, tipo: "consulta" as const, medico: "Dr. Sintetico A", especialidad: "cirugia general (prueba)" };
+  const consulta = await consultarRegistros(ctx, { ...filtros, persona: "yo" });
+  expect(consulta.total).toBe(2);
+  expect(consulta.registros.map((r: any) => r.folio).sort()).toEqual([entrada.caso, otroCaso.caso]);
+  expect(consulta.porTipo).toEqual({ consulta: 2 });
+  expect((await consultarRegistros(ctx, { ...filtros, especialidad: "Cardiología" })).total).toBe(0);
+  const equipo = await api(control, "GET", "/registros?" + new URLSearchParams({ ...filtros, persona: s.usuarios.coord1.documentId }));
+  expect(equipo.json.meta).toMatchObject({ total: 2, porPersona: { "Carla Sintético": 2 } });
 });

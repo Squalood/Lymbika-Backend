@@ -4,6 +4,7 @@
  * contexto del primer mensaje salga de la sesión.
  */
 import { describe, expect, it } from "vitest";
+import { AlmacenPropuestas, aplicarPropuesta, aplicarPropuestaFirmada } from "../../src/servicios/propuestas.ts";
 import { contextoDeRutina, registrarTrabajo } from "../../src/servicios/registros.ts";
 
 function ctxCon(respuestas: Record<string, any>, llamadas: Array<{ metodo: string; ruta: string; cuerpo?: any }> = []) {
@@ -18,7 +19,7 @@ function ctxCon(respuestas: Record<string, any>, llamadas: Array<{ metodo: strin
       return respuestas[`POST ${ruta}`];
     },
   };
-  return { ctx: { strapi, usuario: { id: 1, documentId: "u", nombre: "Ana" }, ahora: () => new Date() } as any, llamadas };
+  return { ctx: { strapi, usuario: { id: 1, documentId: "u", nombre: "Ana" }, ahora: () => new Date(), emitidas: [], aprobadas: new Set(), almacen: new AlmacenPropuestas(), secretoPropuestas: "secreto-de-prueba" } as any, llamadas };
 }
 
 describe("registrar_trabajo", () => {
@@ -29,13 +30,16 @@ describe("registrar_trabajo", () => {
     expect(llamadas.map((l) => l.ruta)).toEqual(["/registros?dryRun=true"]);
   });
 
-  it("con todo, guarda; sí/no y números van como texto", async () => {
+  it("con todo, prepara una propuesta y guarda solo al aprobar", async () => {
     const { ctx, llamadas } = ctxCon({
       "POST /registros?dryRun=true": { data: { ok: true, faltan: [] } },
       "POST /registros": { data: { documentId: "r1", tipo: "prospecto" }, meta: { duplicado: true } },
     });
     const r = await registrarTrabajo(ctx, { tipo: "prospecto", campos: { medico: "Dr. Uno", especialidad: "Urología", brochure: true, siguienteAccion: "Llamar el lunes" } });
-    expect(r).toMatchObject({ guardado: true, duplicado: true, registro: { documentId: "r1" } });
+    expect(r).toMatchObject({ guardado: false, estado: "pendiente_de_aprobacion" });
+    await expect(aplicarPropuesta(ctx, { propuestaId: ctx.emitidas[0].propuestaId })).rejects.toMatchObject({ code: "APPROVAL_REQUIRED" });
+    expect(llamadas).toHaveLength(1);
+    await expect(aplicarPropuestaFirmada(ctx, ctx.emitidas[0].token)).resolves.toMatchObject({ duplicado: true, registro: { documentId: "r1" } });
     expect(llamadas[1].cuerpo.data.campos.brochure).toBe("si");
   });
 

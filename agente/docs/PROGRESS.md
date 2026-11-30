@@ -9,6 +9,23 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Registro de consultas ya realizadas y registros con aprobación — 30 de noviembre de 2026
+
+Rama `agente/consulta-realizada` (desde `agente/p0-privacidad` en `530f989`), PR sin merge. Trabajo que Codex dejó sin commit en la copia `v3-produccion`; se separó de "V3 en el contexto", que no se incluye porque va contra C6. Sin revisión de Adrián.
+
+- **`POST /registros` con `tipo: consulta` y `retrospectiva: true`** (o `estado: realizada` con caso): registra una consulta individual ya dada, sin agendar ni cambiar la etapa del caso.
+  - Pide caso (folio visible para quien escribe), fecha real (no futura) y especialista exacto del catálogo; con homónimos pide confirmar la ficha (`medicoId`). Especialidad y origen salen de la ficha y del caso si no se dicen.
+  - Si ya hay un registro compatible (mismo caso, médico y día), lo cambia a "realizada" con control de versión (`revision`; si cambió, 409). Si no, lo crea con `opKey` estable (no se duplica).
+  - Un especialista solo puede registrar sus propias consultas.
+  - Respeta C2: el texto de la bitácora del caso sale de `textoParaBitacora`.
+- **`GET /registros`**: filtros nuevos `medico` y `especialidad`, por lotes para no perder filas visibles por el filtro de lo confidencial.
+- **`registrar_trabajo` ya no guarda directo:** prepara una propuesta firmada (`k: registro`) y guarda solo al aprobar con el botón. Aplica a todos los tipos de registro. Regla 26 del prompt actualizada.
+- `consultar_catalogo` devuelve `medicoId`; `consultar_registros` acepta `medico` y `especialidad`.
+- **Pruebas** (Strapi local SQLite en :1338 con Node 22, datos sintéticos): `probar.sh` pasada A 8/8; pasada B 32 archivos, 234 aprobadas y 1 omitida. Nuevas: prueba 20 (consulta retrospectiva: faltantes, 409, aprobación, actualización, alta, duplicado y filtros) y unitaria `registros` (propuesta en lugar de guardado directo). `tsc --noEmit` raíz y servicio limpios; `strapi build` (con `strapi-local.sh build`) OK.
+- **Pendiente en el frontend:** `tipo: "registro"` no está en `TipoPropuesta` ni en `tarjeta-propuesta.tsx`; hoy se muestra como tarjeta de "caso". Funciona (se aprueba con el token), pero hay que darle su etiqueta y estilo.
+- **Archivos fuera de la zona del asistente:** ninguno.
+- **Variables:** ninguna nueva.
+
 ### P0 de privacidad de la revisión de Adrián: C2, C3 y C6 — 30 de noviembre de 2026
 
 Rama `agente/p0-privacidad` (desde `main` en `1b662d5`), PR a `main` sin merge. Sin revisión de Adrián. C4 queda pendiente de la decisión A1 del Dr. Parra.

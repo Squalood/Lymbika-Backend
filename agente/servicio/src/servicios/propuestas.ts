@@ -117,7 +117,7 @@ const VIGENCIA_MS = 24 * 3600_000;
 
 export type Cambio = { campo: CampoPermitido | string; actual: unknown; propuesto: unknown };
 
-export type TipoPropuesta = "caso" | "estudio" | "tarea" | "crear_caso" | "cita";
+export type TipoPropuesta = "caso" | "estudio" | "tarea" | "crear_caso" | "cita" | "registro";
 
 type CargaPropuesta = {
   v: 1 | 2; // 2 = acción distinta de actualizar el caso (k)
@@ -433,6 +433,9 @@ async function aplicarAccion(ctx: Contexto, p: CargaPropuesta) {
     await ctx.strapi.post("/actividades", { data: { caso: caso.documentId, tipo: "captura", texto: p.nota, cambios: { alta, ligadoAlCatalogo: ligado }, opKey } });
     ctx.almacen.borrar(p.id);
     return { folio: caso.caseNumber ?? null, aplicados: p.cambios, caso: caso.documentId, ligadoAlCatalogo: ligado, duplicado: false };
+  } else if (p.k === "registro") {
+    const r = await ctx.strapi.post("/registros", { data: p.datos });
+    resultado = { registro: r?.data ?? null, duplicado: Boolean(r?.meta?.duplicado) };
   } else if (p.k === "cita") {
     resultado = await aplicarCita(ctx, p.id, p.c, p.datos as DatosCita, opKey);
   } else {

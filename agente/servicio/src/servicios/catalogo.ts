@@ -164,6 +164,7 @@ async function doctores(ctx: Contexto, ids: string[]) {
   });
   return (r?.data ?? []).map((d: any) => ({
     doctor: d.doctorName,
+    medicoId: d.documentId,
     especialidades: (d.services ?? []).map((s: any) => s.serviceName),
     consultaMxn: d.priceCon ?? null,
     clinica: d.clinic?.title ?? null,
