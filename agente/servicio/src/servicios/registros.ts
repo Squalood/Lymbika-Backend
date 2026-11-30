@@ -19,6 +19,7 @@
 import { z } from "zod";
 import type { Contexto } from "../contexto.ts";
 import { esquemaReferencia } from "./casos.ts";
+import { emitirAccion } from "./propuestas.ts";
 
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Usa YYYY-MM-DD.");
 const FUENTE = "Registros de actividad del equipo (Strapi)";
@@ -47,6 +48,8 @@ export const esquemaRegistrar = z
     cantidad: z.number().int().min(1).max(999).optional(),
     caso: esquemaReferencia.optional(),
     fecha: FECHA.optional(),
+    medicoId: z.string().regex(/^[a-z0-9]{20,32}$/).optional().describe("Identificador de la ficha confirmada del especialista en el catálogo"),
+    retrospectiva: z.boolean().optional().describe("Consulta individual ya realizada; requiere caso, fecha y médico"),
   })
   .strict();
 
@@ -55,6 +58,8 @@ export const esquemaConsultarRegistros = z
     desde: FECHA.optional(),
     hasta: FECHA.optional(),
     persona: z.string().trim().min(1).max(80).optional(),
+    medico: z.string().trim().min(1).max(120).optional(),
+    especialidad: z.string().trim().min(1).max(120).optional(),
     tipo: z.enum(TIPOS_REGISTRO).optional(),
     caso: esquemaReferencia.optional(),
   })
@@ -75,23 +80,48 @@ export async function registrarTrabajo(ctx: Contexto, entrada: z.input<typeof es
     ...(e.cantidad ? { cantidad: e.cantidad } : {}),
     ...(e.caso ? { caso: e.caso } : {}),
     ...(e.fecha ? { fecha: e.fecha } : {}),
+    ...(e.medicoId ? { medicoId: e.medicoId } : {}),
+    ...(e.retrospectiva ? { retrospectiva: true } : {}),
   };
   // Primero qué falta, para preguntar solo eso (sin escribir nada).
   const previa = await ctx.strapi.post("/registros?dryRun=true", { data });
-  if (previa?.data?.ok === false) {
+  if (previa?.data?.ok !== true) {
     return {
       guardado: false,
-      faltan: previa.data.faltan ?? [],
+      faltan: previa?.data?.faltan ?? [],
       instruccion: "Pregunta al usuario SOLO estos datos, en una sola pregunta corta, y vuelve a llamar con todo junto.",
     };
   }
-  const r = await ctx.strapi.post("/registros", { data });
-  return { guardado: true, duplicado: Boolean(r?.meta?.duplicado), registro: r?.data ?? null, fuente: FUENTE };
+  const plan = previa.data;
+  if (plan.duplicado) return { guardado: false, duplicado: true, folio: plan.folio ?? null };
+  const camposConfirmados = { ...campos };
+  for (const clave of ["medico", "especialidad", "origen", "estado"]) {
+    if (typeof plan.campos?.[clave] === "string") camposConfirmados[clave] = plan.campos[clave];
+  }
+  const cambios = [
+    { campo: "Tipo de registro", actual: null, propuesto: e.tipo },
+    { campo: "Fecha", actual: null, propuesto: plan.dia ?? e.fecha ?? null },
+    { campo: "Cantidad", actual: null, propuesto: e.cantidad ?? 1 },
+    ...Object.entries(camposConfirmados).map(([campo, propuesto]) => ({ campo, actual: campo === "estado" ? plan.actual ?? null : null, propuesto })),
+  ].filter((cambio) => cambio.propuesto !== null);
+  const propuesta = emitirAccion(ctx, {
+    k: "registro",
+    titulo: plan.actual ? "Actualizar registro de consulta" : "Guardar registro de trabajo",
+    casoDocumentId: plan.casoDocumentId ?? null,
+    folio: plan.folio ?? e.caso ?? null,
+    nota: "Confirma los datos antes de guardar el registro.",
+    cambios,
+    datos: { ...data, campos: camposConfirmados, fecha: plan.dia ?? e.fecha, caso: plan.casoDocumentId ?? e.caso, revision: plan.revision, medicoId: plan.campos?.medicoId ?? e.medicoId },
+  });
+  return {
+    guardado: false, propuestaId: propuesta.propuestaId, folio: propuesta.folio,
+    estado: "pendiente_de_aprobacion", cambios,
+  };
 }
 
 export async function consultarRegistros(ctx: Contexto, entrada: z.input<typeof esquemaConsultarRegistros>) {
   const e = esquemaConsultarRegistros.parse(entrada);
-  const r = await ctx.strapi.get("/registros", { desde: e.desde, hasta: e.hasta, persona: e.persona, tipo: e.tipo, caso: e.caso, limit: 200 });
+  const r = await ctx.strapi.get("/registros", { desde: e.desde, hasta: e.hasta, persona: e.persona, medico: e.medico, especialidad: e.especialidad, tipo: e.tipo, caso: e.caso, limit: 200 });
   const lista = Array.isArray(r?.data) ? r.data : [];
   return {
     total: r?.meta?.total ?? lista.length,
