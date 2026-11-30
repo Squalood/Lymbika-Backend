@@ -62,4 +62,16 @@ describe("prueba 3: opKey", () => {
     const lista = (await api(jwt, "GET", `/tareas?caso=${s.casos.M01}`)).json.data.filter((t: any) => t.titulo === "Pedir resultados");
     expect(lista).toHaveLength(1);
   });
+
+  it("tarea sin caso entre el equipo: se crea para otra persona, sin duplicar; los tipos confidenciales no", async () => {
+    const ctx = ctxDe(s, "coord1");
+    const entrada = { titulo: "Preparar brochure sintético para el jueves", responsable: "Ciro", vencimiento: "2030-01-16" };
+    const a = await crearTarea(ctx, entrada);
+    const b = await crearTarea(ctx, entrada);
+    expect(a.duplicado).toBe(false);
+    expect(b.duplicado).toBe(true);
+    expect(b.tarea.documentId).toBe(a.tarea.documentId);
+    expect(a.tarea.responsable).toBe("Ciro Sintético");
+    await expect(crearTarea(ctx, { ...entrada, tipo: "nomina" } as any)).rejects.toBeTruthy();
+  });
 });

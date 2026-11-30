@@ -32,22 +32,32 @@ export async function resolverMiembro(ctx: Contexto, valor: string): Promise<{ d
   throw new ErrorDeNegocio("NOT_FOUND", `No hay nadie del equipo llamado "${valor}".`);
 }
 
+/**
+ * Tipos de tarea sin caso que el asistente puede crear (trabajo entre el
+ * equipo: "Adilene, prepara el brochure para el jueves"). Los confidenciales
+ * (pagos, nómina, contratos…) no: esos se crean desde el dashboard.
+ */
+export const TIPOS_SIN_CASO_AGENTE = ["administracion_apoyo", "administracion", "control", "datos", "incidencia", "decision_direccion"] as const;
+
 export const esquemaTarea = z
   .object({
-    caso: esquemaReferencia,
+    caso: esquemaReferencia.optional(),
     titulo: z.string().trim().min(1).max(200),
     responsable: z.string().trim().min(1).max(80).optional(),
     vencimiento: FECHA.optional(),
+    tipo: z.enum(TIPOS_SIN_CASO_AGENTE).optional(),
   })
   .strict();
 
 export async function crearTarea(ctx: Contexto, entrada: z.input<typeof esquemaTarea>) {
   const e = esquemaTarea.parse(entrada);
-  const caso = await obtenerCaso(ctx, e.caso);
+  // Con caso: tarea de seguimiento del caso, como siempre. Sin caso: trabajo
+  // entre el equipo (por defecto apoyo administrativo).
+  const caso = e.caso ? await obtenerCaso(ctx, e.caso) : null;
   const responsable = e.responsable ? await resolverMiembro(ctx, e.responsable) : null;
   const opKey = claveOperacion("tarea", [
     ctx.usuario.id,
-    caso.documentId,
+    caso?.documentId ?? null,
     e.titulo,
     responsable?.documentId ?? null,
     e.vencimiento ?? null,
@@ -55,11 +65,12 @@ export async function crearTarea(ctx: Contexto, entrada: z.input<typeof esquemaT
   ]);
   const r = await ctx.strapi.post("/tareas", {
     data: {
-      caso: caso.documentId,
+      caso: caso?.documentId ?? null,
       titulo: e.titulo,
       responsable: responsable?.documentId ?? null,
       vencimiento: e.vencimiento ?? null,
       opKey,
+      ...(caso ? {} : { tipoTrabajo: e.tipo ?? "administracion_apoyo" }),
     },
   });
   return { tarea: resumirTarea(r.data), duplicado: Boolean(r.meta?.duplicado) };

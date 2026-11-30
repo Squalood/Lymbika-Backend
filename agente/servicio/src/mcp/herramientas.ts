@@ -21,7 +21,7 @@ import { leerExpediente } from "../servicios/expediente.ts";
 import { conocimientoOrganizacional } from "../servicios/conocimiento.ts";
 import { directorioEquipo, esquemaDirectorio, esquemaGuia, guiaOperativa } from "../servicios/guia.ts";
 import { buscarEnDrive, esquemaBuscarDrive, esquemaLeerHoja, leerHoja } from "../servicios/drive.ts";
-import { crearTarea, listarTareas } from "../servicios/tareas.ts";
+import { crearTarea, esquemaTarea, listarTareas } from "../servicios/tareas.ts";
 import { aplicarPropuesta, formaCambios, proponerActualizacion } from "../servicios/propuestas.ts";
 import { esquemaResumen, reporteOrigen, resumenOperacion } from "../servicios/reportes.ts";
 import { consultarCatalogo, consultarTarifas, esquemaCatalogo, esquemaTarifas } from "../servicios/catalogo.ts";
@@ -183,13 +183,8 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "crear_tarea",
-      'Crea una tarea de seguimiento en un caso. responsable: nombre de alguien del equipo o "yo". vencimiento: YYYY-MM-DD.',
-      {
-        caso: esquemaReferencia,
-        titulo: z.string().trim().min(1).max(200),
-        responsable: z.string().trim().min(1).max(80).optional(),
-        vencimiento: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-      },
+      'Crea una tarea para alguien del equipo (o "yo"). Con caso (folio): seguimiento del caso. Sin caso: trabajo entre el equipo ("Adilene, prepara el brochure para el jueves"); tipo opcional (administracion_apoyo por defecto, administracion, control, datos, incidencia, decision_direccion). vencimiento: YYYY-MM-DD.',
+      esquemaTarea.shape,
       (args) => ejecutar(() => crearTarea(ctx, args), "executed"),
     ),
     tool(

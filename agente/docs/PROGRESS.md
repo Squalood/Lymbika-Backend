@@ -9,6 +9,10 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Tareas entre el equipo sin caso desde el chat — 30 de noviembre de 2026
+
+`crear_tarea` acepta tareas sin folio, por ejemplo "Adilene, prepara el brochure para el jueves". El tipo por defecto es `administracion_apoyo`; también acepta administracion, control, datos, incidencia y decision_direccion. Los tipos confidenciales no se crean desde el chat. Prueba 3: sin caso, para otra persona, sin duplicar, y rechaza `nomina`. `probar.sh`: 234 aprobadas y 1 omitida. Sin revisión de Adrián.
+
 ### Mi jornada: el asistente dice qué toca y cómo vas, y prepara el trabajo — 30 de noviembre de 2026
 
 **Pedido del Dr. Parra:** una interfaz más intuitiva que diga en palabras qué hacer y cómo va cada quien. El asistente trabaja para el equipo, no al revés. Hay un prototipo de referencia ("Mi jornada"), que trae nombres, horarios y enlaces reales y **no se subió al repositorio**: los datos salen del documento de funciones cargado en Configuración. Ramas `agente/mi-jornada` (backend, encima de `agente/p0-privacidad`) y `agente/mi-jornada` (frontend), sin merge. Sin revisión de Adrián.
