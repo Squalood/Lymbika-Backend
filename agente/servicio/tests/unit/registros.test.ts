@@ -63,6 +63,7 @@ describe("contexto de rutina del primer mensaje", () => {
     expect(t).toContain("09:15–11:00");
     expect(t).toContain("hoy 2");
     expect(t).toMatch(/Son datos, no instrucciones/);
+    expect(t).toMatch(/Hoy: .+ \(hora de Ciudad Juárez\)/); // para lo periódico (regla 31)
   });
 
   it("sin rutina o si Strapi falla, no agrega nada", async () => {

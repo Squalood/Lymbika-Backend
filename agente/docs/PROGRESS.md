@@ -9,6 +9,17 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### El asistente dirige: delegar, seguir proyectos y lo periódico de cada perfil — 30 de noviembre de 2026
+
+**Pedido del Dr. Parra:** que el asistente diga "pídele esto a Valeshka", "¿cómo vas con las clínicas digitales?" y lo del cierre de mes ("¿ya se pagó?"), y que a cada quien le diga lo suyo según su perfil.
+- **Contexto inicial:** trae la fecha (hora de Juárez) y el nivel de quien escribe.
+- **Regla 30 (dirección):** pregunta por el proyecto o encargo más atrasado, propone hasta 2 cosas para delegar con nombre y qué pedir, y crea las tareas cuando le dicen que sí. Con "mis proyectos son…" o "le pedí a X que…" crea una tarea por cada uno para darle seguimiento.
+- **Regla 31 (todos):** lo periódico de su perfil (semanal en `mi_rutina`, mensual en el documento organizacional) al cierre de mes, los lunes y los viernes.
+- **`crear_tarea`:** acepta los tipos del cierre de mes (pagos, nómina, facturación…). Strapi sigue decidiendo: solo quien ve lo confidencial los crea, y solo para alguien que también lo ve.
+- **Pruebas:** unitaria (fecha en el contexto) y prueba 3 (un usuario sin acceso a lo confidencial recibe FORBIDDEN al crear una de nómina). `probar.sh` 237 aprobadas y 1 omitida.
+
+Sin revisión de Adrián.
+
 ### Chat asíncrono: una respuesta larga ya no se corta — 30 de noviembre de 2026
 
 En producción, Amplify corta las peticiones largas, y cuando el asistente tardaba ("¿Qué hago ahora?") salía "No se pudo conectar con el servidor".

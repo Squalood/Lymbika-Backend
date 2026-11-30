@@ -34,10 +34,25 @@ export async function resolverMiembro(ctx: Contexto, valor: string): Promise<{ d
 
 /**
  * Tipos de tarea sin caso que el asistente puede crear (trabajo entre el
- * equipo: "Adilene, prepara el brochure para el jueves"). Los confidenciales
- * (pagos, nómina, contratos…) no: esos se crean desde el dashboard.
+ * equipo: "Adilene, prepara el brochure para el jueves"; cierre de mes:
+ * pagos, nómina, facturación). Los confidenciales los decide Strapi: solo
+ * quien ve lo confidencial los crea, y solo para alguien que también lo ve.
  */
-export const TIPOS_SIN_CASO_AGENTE = ["administracion_apoyo", "administracion", "control", "datos", "incidencia", "decision_direccion"] as const;
+export const TIPOS_SIN_CASO_AGENTE = [
+  "administracion_apoyo",
+  "administracion",
+  "control",
+  "datos",
+  "incidencia",
+  "decision_direccion",
+  "facturacion",
+  "pagos",
+  "depositos",
+  "conciliacion",
+  "honorarios",
+  "nomina",
+  "contratos",
+] as const;
 
 export const esquemaTarea = z
   .object({
