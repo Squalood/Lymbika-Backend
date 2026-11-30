@@ -26,7 +26,7 @@ let s: Semilla;
 let cliente: string;
 const servidores: Server[] = [];
 
-async function levantar(claveServidor: string | null) {
+async function levantar(claveServidor: string | null, produccion?: boolean) {
   const servidor = crearServidor({
     strapiUrl: STRAPI_URL,
     secretoPropuestas: SECRETO,
@@ -39,6 +39,7 @@ async function levantar(claveServidor: string | null) {
     dirDatos: ".datos-pruebas",
     origenesPermitidos: [],
     claveServidor,
+    ...(produccion === undefined ? {} : { produccion }),
   });
   await new Promise<void>((r) => servidor.listen(0, "127.0.0.1", () => r()));
   servidores.push(servidor);
@@ -156,5 +157,52 @@ describe("prueba 13: clave entre servidores", () => {
   it("con la clave correcta pasa (y sigue aplicando la regla del equipo)", async () => {
     expect((await pedir(url, "/chat", { jwt: s.usuarios.coord1.jwt, clave: CLAVE, cuerpo: { mensaje: "hola" } })).status).toBe(200);
     expect((await pedir(url, "/chat", { jwt: cliente, clave: CLAVE, cuerpo: { mensaje: "hola" } })).status).toBe(403);
+  });
+});
+
+describe("prueba 13: en producción sin clave configurada, falla cerrada (C3)", () => {
+  let url: string;
+  beforeAll(async () => {
+    url = await levantar(null, true);
+  });
+
+  it("/salud responde; todo lo demás 401 con motivo clave_servidor, mande o no clave, y sin llegar al modelo", async () => {
+    expect((await pedir(url, "/salud")).status).toBe(200);
+    conversar.mockClear();
+    for (const clave of [undefined, CLAVE]) {
+      for (const [ruta, cuerpo] of [
+        ["/chat", { mensaje: "hola" }],
+        ["/importar-whatsapp", { texto: "hola" }],
+        ["/propuestas/aplicar", { token: "token-de-prueba-cualquiera" }],
+        [`/progreso/${UUID}`, undefined],
+        ["/no-existe", undefined],
+      ] as Array<[string, unknown]>) {
+        const r = await pedir(url, ruta, { jwt: s.usuarios.coord1.jwt, clave, cuerpo });
+        expect(r.status, `${ruta} ${clave ? "con" : "sin"} clave`).toBe(401);
+        expect(((await r.json()) as any).error.detalle?.motivo).toBe("clave_servidor");
+      }
+    }
+    expect(conversar).not.toHaveBeenCalled();
+  });
+
+  it("en local (sin clave) sigue funcionando", async () => {
+    const local = await levantar(null, false);
+    expect((await pedir(local, "/chat", { jwt: s.usuarios.coord1.jwt, cuerpo: { mensaje: "hola" } })).status).toBe(200);
+  });
+});
+
+describe("prueba 13: la sesión se revisa antes de leer el cuerpo (C3)", () => {
+  it("sin JWT, un cuerpo inválido o enorme recibe 401 (no 400): no se leyó", async () => {
+    const url = await levantar(null, false);
+    const enorme = { texto: "x".repeat(900 * 1024) };
+    for (const [ruta, cuerpo] of [
+      ["/chat", { mensaje: "hola", campoExtra: 1 }],
+      ["/importar-whatsapp", enorme],
+      ["/propuestas/aplicar", { nada: true }],
+    ] as Array<[string, unknown]>) {
+      const r = await pedir(url, ruta, { cuerpo }).catch(() => null);
+      // Si el servidor corta la conexión antes de terminar de subir el cuerpo enorme, también cuenta como rechazo.
+      if (r) expect(r.status, ruta).toBe(401);
+    }
   });
 });

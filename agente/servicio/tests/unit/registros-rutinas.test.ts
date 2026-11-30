@@ -12,6 +12,10 @@ import {
   RegistroInvalido,
   opKeyRegistro,
   registrosDesdeTexto,
+  TEXTO_CONFIDENCIAL,
+  dtoRegistro,
+  filaBitacoraVisible,
+  textoParaBitacora,
   textoRegistro,
   validarRegistro,
   veTodoElEquipo,
@@ -77,6 +81,27 @@ describe("catálogo y validación de registros", () => {
     expect(veTodoElEquipo({ areas: ["control"], nivel: "operativo" })).toBe(true);
     expect(veTodoElEquipo({ areas: [], nivel: "direccion_medica" })).toBe(true);
     expect(veTodoElEquipo({ areas: ["agenda"], nivel: "operativo" })).toBe(false);
+  });
+
+  it("C2: lo confidencial no se copia a la bitácora y se tapa a quien no debe verlo", () => {
+    const datos = { asunto: "Honorarios sintéticos", resultado: "Acordado en 9999", confidencial: true };
+    // Lo que se guarda en actividad.texto: solo la etiqueta fija, sin contenido.
+    expect(textoParaBitacora("administrativa", datos, 1)).toBe(TEXTO_CONFIDENCIAL);
+    expect(textoParaBitacora("administrativa", { ...datos, confidencial: false }, 1)).toMatch(/Acordado en 9999/);
+
+    // Filas viejas (antes de C2) con el contenido en texto: se tapan para quien no lo ve.
+    const vieja = { texto: "Gestión administrativa: resultado: Acordado en 9999", opKey: "registro:7:2026-11-30:administrativa:abc", autor: { id: 7 }, datos };
+    const coordinacion = filaBitacoraVisible(vieja, { id: 8, veConfidencial: false });
+    expect(coordinacion).toMatchObject({ texto: TEXTO_CONFIDENCIAL, opKey: null });
+    expect(JSON.stringify(coordinacion.texto)).not.toMatch(/9999/);
+    expect(filaBitacoraVisible(vieja, { id: 7, veConfidencial: false }).texto).toMatch(/9999/); // su autor
+    expect(filaBitacoraVisible(vieja, { id: 9, veConfidencial: true }).texto).toMatch(/9999/); // dirección
+    const normal = { ...vieja, datos: { asunto: "x", resultado: "y" } };
+    expect(filaBitacoraVisible(normal, { id: 8, veConfidencial: false })).toBe(normal);
+
+    // GET /registros (que ya filtra quién lo ve) sigue dando el detalle desde datos.
+    const fila = { tipoRegistro: "administrativa", datos, cantidad: 1, texto: TEXTO_CONFIDENCIAL };
+    expect(dtoRegistro(fila, () => "").texto).toMatch(/Acordado en 9999/);
   });
 });
 

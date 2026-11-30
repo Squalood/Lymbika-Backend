@@ -205,4 +205,29 @@ describe("prueba 20: funciones y horarios del equipo y registros diarios", () =>
     ]);
     expect((await api(paulina.jwt, "GET", "/operacion/mi-rutina")).json.data.registradoHoy).toEqual({ total: 2, porTipo: { mensajes: 1, administrativa: 1 } });
   });
+
+  it("C2: un registro confidencial de un caso no deja su contenido en la bitácora del caso", async () => {
+    const secreto = `Honorario sintético ${marca}`;
+    // De ayer, para no mover los conteos de hoy de las pruebas anteriores.
+    const r = await api(paulina.jwt, "POST", "/registros", {
+      data: { tipo: "administrativa", caso: "LYM-TEST-F01", fecha: ayer, campos: { asunto: "Contrato sintético", resultado: secreto, confidencial: true } },
+    });
+    expect(r.status).toBe(200);
+    expect(r.json.data.texto).toContain(secreto); // su autor sí lo ve en GET/POST /registros
+
+    // La bitácora del caso: quien ve el caso (coordinación, sin veConfidencial) no ve el contenido.
+    const casoId = s.casos.F01;
+    expect(casoId).toBeTruthy();
+    const leer = async (jwt: string) => (await api(jwt, "GET", `/actividades?caso=${casoId}&tipo=captura&pageSize=100`)).json.data as any[];
+    for (const jwt of [control, dir, paulina.jwt]) {
+      const fila = (await leer(jwt)).find((a: any) => a.documentId === r.json.data.documentId);
+      expect(fila).toBeTruthy();
+      expect(fila.texto).toBe("Registro confidencial");
+      expect(JSON.stringify(fila)).not.toContain(secreto);
+    }
+
+    // El detalle queda solo en GET /registros, con su alcance.
+    expect((await api(dir, "GET", `/registros?caso=LYM-TEST-F01&desde=${ayer}`)).json.data.some((x: any) => x.texto?.includes(secreto))).toBe(true);
+    expect((await api(control, "GET", `/registros?caso=LYM-TEST-F01&desde=${ayer}`)).json.data.some((x: any) => JSON.stringify(x).includes(secreto))).toBe(false);
+  });
 });

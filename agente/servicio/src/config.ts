@@ -43,10 +43,32 @@ export type Config = {
    * Clave entre servidores (AGENTE_CLAVE_SERVIDOR). Si existe, toda ruta salvo
    * /salud exige el encabezado X-Agente-Clave con este valor: así solo el
    * servidor del sitio (Amplify) puede llamar al servicio, aunque su URL sea
-   * pública. Sin ella (local) no se exige.
+   * pública. En producción es obligatoria: sin ella el servicio rechaza todo
+   * (C3). Solo en local se puede trabajar sin ella.
    */
   claveServidor?: string | null;
+  /**
+   * ¿Despliegue alcanzable desde fuera? NODE_ENV=production, Render (que
+   * define RENDER) o escuchar fuera de loopback. Si no se indica, se deduce de
+   * `host`: solo 127.x / ::1 / localhost cuentan como local.
+   */
+  produccion?: boolean;
 };
+
+/** 127.x, ::1 y localhost: nadie de fuera de la máquina puede conectarse. */
+export function esLoopback(host: string) {
+  const h = host.trim().toLowerCase();
+  return h === "localhost" || h === "::1" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
+}
+
+/**
+ * Producción para efectos de la clave entre servidores. Ante la duda cuenta
+ * como producción: basta una señal (NODE_ENV, RENDER o un host que no sea
+ * loopback) para exigir la clave.
+ */
+export function esProduccion(host: string, env: NodeJS.ProcessEnv = process.env) {
+  return env.NODE_ENV?.trim() === "production" || Boolean(env.RENDER?.trim()) || !esLoopback(host);
+}
 
 export function leerConfig(): Config {
   const strapiUrl = requerida("STRAPI_URL").replace(/\/$/, "");
@@ -54,10 +76,12 @@ export function leerConfig(): Config {
   if (secretoPropuestas.length < 32) throw new Error("[config] AGENTE_SECRETO_PROPUESTAS debe tener al menos 32 caracteres.");
   const claveServidor = process.env.AGENTE_CLAVE_SERVIDOR?.trim() || null;
   if (claveServidor && claveServidor.length < 32) throw new Error("[config] AGENTE_CLAVE_SERVIDOR debe tener al menos 32 caracteres.");
+  const host = process.env.AGENTE_HOST?.trim() || "127.0.0.1";
   return {
     strapiUrl,
     secretoPropuestas,
-    host: process.env.AGENTE_HOST?.trim() || "127.0.0.1",
+    host,
+    produccion: esProduccion(host),
     // Render inyecta PORT; en local, 8787.
     puerto: Number(process.env.PORT ?? 8787),
     // `||` y no `??`: una variable vacía también cae al modelo por defecto.

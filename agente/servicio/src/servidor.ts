@@ -16,8 +16,11 @@
  *   GET  /progreso/:peticionId  → { etapa }  (qué está haciendo; solo para quien la pidió)
  *
  * Con AGENTE_CLAVE_SERVIDOR, todo salvo /salud exige X-Agente-Clave (solo el
- * servidor del sitio lo conoce). Después, solo el equipo: quien no puede leer
- * casos recibe 403 antes de llegar al modelo.
+ * servidor del sitio lo conoce). En producción la clave es obligatoria: si
+ * falta, todo salvo /salud responde 401 (falla cerrada, C3); solo en local
+ * (escuchando en loopback) se trabaja sin ella. Después, solo el equipo: quien
+ * no puede leer casos recibe 403 antes de llegar al modelo. Clave, sesión y
+ * equipo se revisan antes de leer el cuerpo de la petición.
  *
  * La identidad sale del JWT (GET /users/me en Strapi). `aprobar` lo manda la
  * interfaz cuando el usuario pulsa el botón de una propuesta; el modelo no
@@ -31,7 +34,7 @@ import { conversar, estadoDelModelo, limpiarClave, verificarModelo } from "./age
 import { buscarCasos } from "./servicios/casos.ts";
 import { esquemaEntrante, escalarEntranteConAlarma, revisarMensaje, type Entrante } from "./servicios/triage.ts";
 import { terminacionTelefono } from "./servicios/privacidad.ts";
-import { leerConfig, type Config } from "./config.ts";
+import { esLoopback, leerConfig, type Config } from "./config.ts";
 import { resolverUsuario, verificarEquipo, type Contexto } from "./contexto.ts";
 import { ErrorDeNegocio, fallo } from "./errores.ts";
 import { AlmacenPropuestas, aplicarPropuestaFirmada } from "./servicios/propuestas.ts";
@@ -107,6 +110,8 @@ function leerCuerpo(req: http.IncomingMessage, maximo = MAX_CUERPO): Promise<unk
 }
 
 export function crearServidor(config: Config = leerConfig()) {
+  // Sin `produccion` explícito (pruebas, usos directos) se deduce del host.
+  const exigeClave = config.produccion ?? !esLoopback(config.host);
   const almacen = new AlmacenPropuestas();
   // Una sesión del SDK solo la puede continuar quien la abrió.
   const duenoDeSesion = new Map<string, number>();
@@ -152,7 +157,7 @@ export function crearServidor(config: Config = leerConfig()) {
     esDelEquipo.set(usuarioId, { ok: true, hasta: ahora + CACHE_EQUIPO_MS });
   }
 
-  async function contexto(req: http.IncomingMessage, aprobadas: string[] = [], sinLimite = false): Promise<Contexto> {
+  async function contexto(req: http.IncomingMessage, sinLimite = false): Promise<Contexto> {
     const auth = req.headers.authorization ?? "";
     const jwt = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
     const { usuario, strapi } = await resolverUsuario(config.strapiUrl, jwt);
@@ -163,7 +168,7 @@ export function crearServidor(config: Config = leerConfig()) {
       strapi,
       secretoPropuestas: config.secretoPropuestas,
       almacen,
-      aprobadas: new Set(aprobadas),
+      aprobadas: new Set(),
       emitidas: [],
       ahora: () => new Date(),
     };
@@ -180,15 +185,23 @@ export function crearServidor(config: Config = leerConfig()) {
       }
 
       // Clave entre servidores: antes de leer el cuerpo o consultar a Strapi.
-      if (config.claveServidor && !claveCoincide(req.headers["x-agente-clave"], config.claveServidor)) {
-        // `motivo` deja al frontend distinguirlo de una sesión vencida: es un
-        // problema de configuración, no algo que el usuario pueda resolver.
-        throw new ErrorDeNegocio("UNAUTHENTICATED", "Falta la clave del servidor o no coincide.", { motivo: "clave_servidor" });
+      // `motivo` deja al frontend distinguirlo de una sesión vencida: es un
+      // problema de configuración, no algo que el usuario pueda resolver.
+      if (config.claveServidor) {
+        if (!claveCoincide(req.headers["x-agente-clave"], config.claveServidor)) {
+          throw new ErrorDeNegocio("UNAUTHENTICATED", "Falta la clave del servidor o no coincide.", { motivo: "clave_servidor" });
+        }
+      } else if (exigeClave) {
+        // Falla cerrada (C3): en producción, sin clave configurada no pasa nada.
+        throw new ErrorDeNegocio("UNAUTHENTICATED", "El servicio no tiene configurada la clave entre servidores.", { motivo: "clave_servidor" });
       }
 
+      // En cada ruta: primero la sesión y el equipo (contexto), después el cuerpo.
       if (req.method === "POST" && req.url === "/chat") {
+        const ctx = await contexto(req);
         const e = esquemaChat.parse(await leerCuerpo(req));
-        const ctx = await contexto(req, e.aprobar);
+        // `aprobar` lo manda la interfaz al pulsar Aprobar; vale solo para esta petición.
+        ctx.aprobadas = new Set(e.aprobar ?? []);
         if (e.sesionId && duenoDeSesion.get(e.sesionId) !== ctx.usuario.id) {
           throw new ErrorDeNegocio("NOT_FOUND", "Sesión no encontrada; empieza una conversación nueva.");
         }
@@ -236,14 +249,14 @@ export function crearServidor(config: Config = leerConfig()) {
       if (req.method === "GET" && req.url?.startsWith("/progreso/")) {
         const id = req.url.slice("/progreso/".length);
         if (!UUID.test(id)) throw new ErrorDeNegocio("VALIDATION", "Petición inválida.");
-        const ctx = await contexto(req, [], true);
+        const ctx = await contexto(req, true);
         const p = progreso.get(id);
         return responder(res, 200, { etapa: p && p.u === ctx.usuario.id ? p.etapa : null });
       }
 
       if (req.method === "POST" && req.url === "/importar-whatsapp") {
-        const e = esquemaImportarHttp.parse(await leerCuerpo(req, MAX_CUERPO_CHAT));
         const ctx = await contexto(req);
+        const e = esquemaImportarHttp.parse(await leerCuerpo(req, MAX_CUERPO_CHAT));
         const avisar = avisador(e.peticionId, ctx.usuario.id);
         try {
           const r = await importarChat(ctx, { texto: e.texto, caso: e.caso }, avisar);
@@ -254,8 +267,8 @@ export function crearServidor(config: Config = leerConfig()) {
       }
 
       if (req.method === "POST" && req.url === "/propuestas/aplicar") {
-        const e = esquemaAplicar.parse(await leerCuerpo(req));
         const ctx = await contexto(req);
+        const e = esquemaAplicar.parse(await leerCuerpo(req));
         const data = await aplicarPropuestaFirmada(ctx, e.token);
         return responder(res, 200, { status: "executed", data, error: null });
       }
@@ -325,6 +338,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   crearServidor(config).listen(config.puerto, config.host, () => {
     console.log(`[agente] escuchando en http://${config.host}:${config.puerto} (Strapi: ${config.strapiUrl}, modelo: ${config.modelo}, esfuerzo: ${config.esfuerzo})`);
     console.log(`[agente] ${describirClave(process.env.ANTHROPIC_API_KEY)}`);
+    if (config.produccion && !config.claveServidor) {
+      console.error("[agente] FALTA AGENTE_CLAVE_SERVIDOR en producción: el servicio rechaza todas las peticiones (salvo /salud) hasta configurarla aquí y en Amplify.");
+    }
     // Una llamada mínima al arrancar dice en el log (y en /salud) si la clave,
     // el saldo y el modelo sirven, sin esperar a que alguien use el chat.
     // AGENTE_VERIFICAR_MODELO=0 la apaga.

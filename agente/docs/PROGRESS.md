@@ -9,6 +9,31 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### P0 de privacidad de la revisión de Adrián: C2, C3 y C6 — 30 de noviembre de 2026
+
+Rama `agente/p0-privacidad` (desde `main` en `1b662d5`), PR a `main` sin merge. Sin revisión de Adrián. C4 queda pendiente de la decisión A1 del Dr. Parra.
+
+- **C2. Registros confidenciales fuera de la bitácora del caso.**
+  - `POST /registros`: si el registro trae `confidencial: true`, `actividad.texto` guarda solo "Registro confidencial". El contenido queda únicamente en `datos`, que solo devuelve `GET /registros` con su regla de siempre (autor, o quien tiene `veConfidencial`).
+  - `GET /actividades`: las filas confidenciales escritas antes de este cambio (con el contenido en `texto`) se tapan para quien no es su autor ni tiene `veConfidencial`: `texto` = "Registro confidencial" y `opKey` vacía (deja ver el tipo). No se migró ni se tocó ninguna fila existente.
+  - `GET /registros` arma el texto del registro confidencial desde `datos`, así quien sí puede verlo no pierde el detalle.
+  - Funciones puras en `operacion/utils/registros.ts` (`textoParaBitacora`, `filaBitacoraVisible`).
+- **C3. La clave entre servidores falla cerrada.**
+  - Producción = `NODE_ENV=production`, Render (`RENDER`) o `AGENTE_HOST` fuera de loopback; basta una señal. Ahí, sin `AGENTE_CLAVE_SERVIDOR`, todo salvo `/salud` responde 401 con `motivo: clave_servidor` (el frontend ya lo muestra como problema de configuración) y el arranque lo avisa en el log. En local (127.0.0.1) se sigue trabajando sin clave.
+  - Se decidió rechazar en lugar de no arrancar: `/salud` sigue respondiendo para que Render no entre en ciclo de reinicios, y el dashboard sigue operando sin IA.
+  - Clave, sesión (JWT) y equipo se revisan antes de leer el cuerpo en `/chat`, `/importar-whatsapp` y `/propuestas/aplicar`.
+- **C6. `conocimiento_organizacional` por nivel y con registro de lecturas.**
+  - Ruta fija (`/etc/secrets/lymbika-conocimiento-organizacional-v3.txt`); se quitó `AGENTE_CONOCIMIENTO_ARCHIVO`.
+  - Antes de entregar el texto, el servicio llama `POST /operacion/conocimiento/lectura` con el JWT de quien pregunta. Strapi decide: equipo con nivel asignado en Configuración, no bloqueado y que no sea especialista. Tener `case.find` no basta (B1).
+  - Cada consulta, permitida o negada, queda como `actividad` tipo `sistema`, sin caso, con autor y fecha. Si no se puede registrar, el documento no se entrega. Dirección lo consulta en `GET /operacion/conocimiento/lecturas`.
+  - Regla 28 del prompt: si responde sin acceso, no rodearlo. Documentada en `MCP_TOOLS.md`.
+  - Commit `8a6a81d` (origen de C6): fue directo a `main` y no tenía entrada aquí; queda registrado con esta.
+- **Pruebas** (Strapi local SQLite, datos sintéticos; el documento V3 se simula con texto sintético):
+  - `probar.sh` sobre BD recién sembrada: pasada A 8/8; pasada B 32 archivos, 233 aprobadas y 1 omitida. Nuevas: prueba 13 (falla cerrada en producción y sesión antes del cuerpo), 20 (C2 en la bitácora del caso), 21 (C6 por nivel y registro), unitarias `clave-servidor`, `conocimiento` y C2 en `registros-rutinas`.
+  - `tsc --noEmit` del servicio y de Strapi limpios; `strapi build` (con `strapi-local.sh build`) OK.
+- **Archivos fuera de la zona del asistente:** ninguno (`src/api/actividad` y `src/api/operacion` están en la zona).
+- **Variables:** ninguna nueva. Antes de desplegar, confirmar que `AGENTE_CLAVE_SERVIDOR` está en Render y en Amplify (B2): con este cambio, si falta en Render el asistente deja de responder.
+
 ### Rutinas individuales (LOS-002) como base del asistente y registros diarios por tipo — 30 de noviembre de 2026
 
 **Pedido del Dr. Parra:** incorporar el documento de rutinas individuales al asistente existente, sin otro asistente ni sistemas paralelos. Rama `agente/rutinas-los002`, sin merge.

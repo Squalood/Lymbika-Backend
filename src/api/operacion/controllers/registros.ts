@@ -21,7 +21,7 @@ import {
   dtoRegistro,
   opKeyRegistro,
   sinAcentos,
-  textoRegistro,
+  textoParaBitacora,
   validarRegistro,
   veTodoElEquipo,
 } from "../utils/registros";
@@ -100,7 +100,8 @@ export default ({ strapi }) => ({
       casoDocumentId: caso?.documentId ?? null,
       autorId: user.id,
       tipo: "captura",
-      texto: textoRegistro(d.tipo, validacion.datos, cantidad),
+      // Si es confidencial, la bitácora del caso solo dice "Registro confidencial" (C2).
+      texto: textoParaBitacora(d.tipo, validacion.datos, cantidad),
       cambios: null,
       opKey,
       tipoRegistro: d.tipo,
