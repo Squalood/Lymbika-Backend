@@ -63,7 +63,7 @@ describe("prueba 3: opKey", () => {
     expect(lista).toHaveLength(1);
   });
 
-  it("tarea sin caso entre el equipo: se crea para otra persona, sin duplicar; los tipos confidenciales no", async () => {
+  it("tarea sin caso entre el equipo: se crea para otra persona, sin duplicar; lo confidencial solo quien lo ve", async () => {
     const ctx = ctxDe(s, "coord1");
     const entrada = { titulo: "Preparar brochure sintético para el jueves", responsable: "Ciro", vencimiento: "2030-01-16" };
     const a = await crearTarea(ctx, entrada);
@@ -72,6 +72,7 @@ describe("prueba 3: opKey", () => {
     expect(b.duplicado).toBe(true);
     expect(b.tarea.documentId).toBe(a.tarea.documentId);
     expect(a.tarea.responsable).toBe("Ciro Sintético");
-    await expect(crearTarea(ctx, { ...entrada, tipo: "nomina" } as any)).rejects.toBeTruthy();
+    // coord1 no ve lo confidencial: Strapi le niega crear una tarea de nómina.
+    await expect(crearTarea(ctx, { ...entrada, tipo: "nomina" })).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });

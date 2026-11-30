@@ -183,7 +183,7 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "crear_tarea",
-      'Crea una tarea para alguien del equipo (o "yo"). Con caso (folio): seguimiento del caso. Sin caso: trabajo entre el equipo ("Adilene, prepara el brochure para el jueves"); tipo opcional (administracion_apoyo por defecto, administracion, control, datos, incidencia, decision_direccion). vencimiento: YYYY-MM-DD.',
+      'Crea una tarea para alguien del equipo (o "yo"). Con caso (folio): seguimiento del caso. Sin caso: trabajo entre el equipo ("Adilene, prepara el brochure para el jueves"); tipo opcional (administracion_apoyo por defecto; administracion, control, datos, incidencia, decision_direccion; y del cierre de mes: facturacion, pagos, depositos, conciliacion, honorarios, nomina, contratos, que solo crea y recibe quien ve lo confidencial). vencimiento: YYYY-MM-DD.',
       esquemaTarea.shape,
       (args) => ejecutar(() => crearTarea(ctx, args), "executed"),
     ),
