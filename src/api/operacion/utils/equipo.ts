@@ -58,6 +58,16 @@ export const horaLocal = (ahora: Date) => formatoHora.format(ahora);
 export const diaSemanaLocal = (ahora: Date) =>
   ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(formatoDiaSemana.format(ahora));
 
+/**
+ * Contacto con pacientes (agenda, citas, seguimiento) es del equipo operativo:
+ * dirección y dirección médica no lo reciben aunque su perfil lo tenga. Así ni
+ * el reparto, ni el brief, ni las herramientas le mandan citas o consultas de
+ * especialidad a la Dra. o al Dr. Parra (eso es de Marco y agenda). Lo
+ * capturado en Configuración no se toca; solo no cuenta para repartir.
+ */
+const AREAS_OPERATIVAS_DE_PACIENTE = ["agenda", "seguimiento"];
+const esDireccion = (nivel: unknown) => nivel === "direccion" || nivel === "direccion_medica";
+
 export function aMiembro(u: any): Miembro | null {
   const horas = u?.horasJornada == null ? null : Number(u.horasJornada);
   if (horas == null || Number.isNaN(horas)) return null;
@@ -73,7 +83,7 @@ export function aMiembro(u: any): Miembro | null {
     inicio,
     fin,
     bloque,
-    areas: Array.isArray(u.areasTrabajo) ? u.areasTrabajo : [],
+    areas: (Array.isArray(u.areasTrabajo) ? u.areasTrabajo : []).filter((a: string) => !(esDireccion(u.nivelEquipo) && AREAS_OPERATIVAS_DE_PACIENTE.includes(a))),
     nivel: u.nivelEquipo ?? "operativo",
     veConfidencial: Boolean(u.veConfidencial),
     whatsapp: u.whatsapp ?? null,

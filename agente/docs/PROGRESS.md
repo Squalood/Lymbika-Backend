@@ -9,6 +9,27 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Una cosa a la vez y "Tu día" — 2 de diciembre de 2026
+
+Pedido: "aún hay parálisis de análisis, la versión móvil está apretada; la parte de abajo, lo burocrático, asusta a las nuevas generaciones; que sea digerible y dé ganas de trabajar: tareas del día, llamadas, mensajes, lo nuevo". Es solo frontend ([Lymbika-Frontend#31](https://github.com/Squalood/Lymbika-Frontend/pull/31)).
+- Al entrar sale una tarjeta grande con lo siguiente: el paciente, qué falta, la clase de trabajo (llamada, mensaje, cita, cotización, estudio, seguimiento o sin responsable) sacada del tipo y del título, "Nuevo" si se creó en las últimas 24 h, y un solo botón. Lleva "Después" y "Ver la lista completa", y arriba una barra de "llevas / faltan". Si coordinación tiene 3 o más pendientes sin dueño, la primera tarjeta propone "Repartir por mí".
+- "Tu día": anillo de avance con una frase que anima y atajos de un toque. El horario y los reportes quedan plegados.
+- Teléfono: el chat es un botón flotante que abre a pantalla completa. Cada fila lleva un solo botón a lo ancho y se ocultan los datos secundarios.
+- Pruebas: `tsc`, `eslint` y `next build` sin errores. Playwright con Strapi simulado, entrando como Carla (oferta de reparto, uno por uno, Después) y como Omar (tarjeta con Empezar). En iPhone 13 no hay desborde horizontal y el chat abre a pantalla completa.
+- Sin revisión de Adrián.
+
+### Cada perfil ve y recibe lo suyo: la Dra. sin citas de especialidad — 2 de diciembre de 2026
+
+Pedido: "la Dra. ve consultas médicas de especialidades que realmente debería ver Marco; analiza cada perfil". Había dos causas:
+1. En la bandeja, una cuenta ligada a un médico tomaba la vista "médico" (todas las tareas de sus pacientes, incluidas agenda y citas) antes que la de dirección.
+2. Si un perfil de dirección tenía agenda o seguimiento entre sus áreas, el reparto y el brief podían mandarle citas o seguimientos.
+
+Cambios:
+- Strapi (`aMiembro`): para dirección y dirección médica, agenda y seguimiento no cuentan al repartir, ni en el brief, ni en las herramientas. Lo capturado en Configuración no se toca.
+- Frontend: dirección gana sobre médico. Dirección médica supervisa en Equipo solo cotizaciones, estudios, logística quirúrgica, administración y decisiones clínicas. Médico: lo suyo y lo clínico de sus pacientes.
+
+- Pruebas: `probar.sh`, 248 pasan y 1 omitida. La prueba 19 nueva pone a la Dra. con agenda y seguimiento en su perfil, comprueba que el reparto no se los sugiere y que Configuración los conserva. Playwright como la Dra. (ligada a médico): Equipo muestra solo la cirugía en riesgo y la cotización.
+- Pendiente de operación: las tareas de citas que ya tenga asignadas la Dra. se pasan a Marco con "Delegar"; configurar Citas de especialidad → Marco.
 ### Tareas con nombre del paciente, no solo folio — 2 de diciembre de 2026
 
 Pedido: "mejorar eso de las tareas, poner el LYM-00…; habíamos quedado en darle más identidad". `/operacion/hoy` (en cada `caso`) y `/operacion/avisos` mandan el nombre corto del paciente (nombre e inicial) y, en el panel, el procedimiento. En Tu rutina, Lo siguiente, Te traspasaron y la bandeja, el título muestra el nombre en lugar del folio ("Asignar responsable a María G.") y el folio queda chico como enlace al caso. El aviso por WhatsApp a quien recibe la tarea dice "María (LYM-…)". Los títulos guardados siguen con folio (los correos de rutinas van solo con folio, regla 10) y las notificaciones del sistema tampoco llevan nombres (se ven con la pantalla bloqueada). `nombreCorto` pasa a `operacion/utils/pacientes.ts`, compartido por la bandeja, el panel y los avisos.
