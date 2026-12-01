@@ -9,6 +9,8 @@ import type { Contexto } from "../contexto.ts";
 import { ErrorDeNegocio } from "../errores.ts";
 import { esquemaReferencia, obtenerCaso } from "./casos.ts";
 import { claveOperacion, diaJuarez } from "./claves.ts";
+import { nombreDePila } from "./privacidad.ts";
+import { enlaceWhatsapp } from "./triage.ts";
 
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Usa YYYY-MM-DD.");
 
@@ -88,7 +90,38 @@ export async function crearTarea(ctx: Contexto, entrada: z.input<typeof esquemaT
       ...(caso ? {} : { tipoTrabajo: e.tipo ?? "administracion_apoyo" }),
     },
   });
-  return { tarea: resumirTarea(r.data), duplicado: Boolean(r.meta?.duplicado) };
+  const tarea = resumirTarea(r.data);
+  // Para otra persona: botón para avisarle por WhatsApp con el mensaje listo (todo el equipo se coordina por ahí).
+  if (responsable && responsable.documentId !== ctx.usuario.documentId) {
+    await avisarResponsable(ctx, responsable, tarea, caso?.documentId ?? null);
+  }
+  return { tarea, duplicado: Boolean(r.meta?.duplicado) };
+}
+
+async function avisarResponsable(
+  ctx: Contexto,
+  responsable: { documentId: string; nombre: string },
+  tarea: ReturnType<typeof resumirTarea>,
+  casoDocumentId: string | null,
+) {
+  let whatsapp: string | null = null;
+  try {
+    const r = await ctx.strapi.get("/operacion/equipo");
+    whatsapp = (r?.data ?? []).find((m: any) => m.documentId === responsable.documentId)?.whatsapp ?? null;
+  } catch {
+    whatsapp = null; // sin directorio, el mensaje queda para copiar
+  }
+  const fecha = tarea.vencimiento ? `, para el ${tarea.vencimiento.split("-").reverse().join("/")}` : "";
+  const texto = `Hola ${nombreDePila(responsable.nombre)}, te dejé una tarea en el asistente: ${tarea.titulo}${tarea.folio ? ` (${tarea.folio})` : ""}${fecha}. La ves en lymbika.com/asistente.`;
+  (ctx.tarjetas ??= []).push({
+    tipo: "aviso_tarea",
+    id: `A-${tarea.documentId}`,
+    para: responsable.nombre,
+    enlace: whatsapp ? enlaceWhatsapp(whatsapp, texto) : null,
+    texto,
+    folio: tarea.folio,
+    casoDocumentId,
+  });
 }
 
 export const esquemaListarTareas = z

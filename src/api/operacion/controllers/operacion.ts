@@ -65,6 +65,7 @@ export default {
     const equipo = todos.filter((m) => !area || (m.areas as string[]).includes(area));
     ctx.body = {
       data: equipo.map((m) => ({
+        documentId: m.documentId,
         nombre: m.nombre,
         email: m.email,
         areas: m.areas,
