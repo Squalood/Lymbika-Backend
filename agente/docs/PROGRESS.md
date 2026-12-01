@@ -9,6 +9,10 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### El asistente ayuda a terminar lo que falta registrar — 1 de diciembre de 2026
+
+Regla 36: si a alguien le falta registrar algo que pide su perfil, el asistente le ofrece registrarlo en un solo paso (una pregunta con todo), también fuera de horario y sin presión; si no hubo, no insiste. Frontend: "Lo siguiente" muestra "Registrar lo de hoy: …" con "Ayúdame" y "Hoy no hubo", y "Mi jornada" fuera de horario dice qué faltó en lugar de solo "descansa". Sin revisión de Adrián.
+
 ### Más fluido: menos preguntas, pacientes por nombre y respuestas con un toque — 1 de diciembre de 2026
 
 - Regla 35: el asistente supone lo razonable (fecha, responsable, caso), lo hace y dice qué supuso; solo pregunta si hay ambigüedad real. Cuando pregunta, cierra con "Opciones: A · B · C", que la interfaz muestra como botones.
