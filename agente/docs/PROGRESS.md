@@ -9,6 +9,10 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Correo de las rutinas sin datos crudos — 1 de diciembre de 2026
+
+El correo del cierre del día (y las demás rutinas) traía al final el JSON del reporte (`datos`). Ahora el correo lleva solo título, notas y puntos; `datos` sigue en el panel. `nombreDeUsuario` quita espacios dobles ("Omar  Aldama"). Archivo compartido: `src/api/case/utils/alcance.ts` (un cambio de una línea en el formato del nombre). Prueba unitaria nueva; `probar.sh` 243 aprobadas y 1 omitida. Sin revisión de Adrián.
+
 ### Foto al paciente, aviso por WhatsApp, entrega de turno y equipo de un vistazo — 1 de diciembre de 2026
 
 - **Aviso por WhatsApp:** al dejarle una tarea a otra persona, el asistente emite la tarjeta `aviso_tarea` con el mensaje listo y el botón a su WhatsApp (de `GET /operacion/equipo`, que ahora trae `documentId`; `directorio_equipo` se lo quita antes de dárselo al modelo).
