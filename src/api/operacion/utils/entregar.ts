@@ -40,8 +40,7 @@ export function aHtml(r: Reporte) {
     })
     .join("");
   const notas = (r.notas ?? []).map((n) => `<p>${escapar(n)}</p>`).join("");
-  const datos = r.datos ? `<pre style="font-size:12px;background:#f5f5f5;padding:8px">${escapar(JSON.stringify(r.datos, null, 2))}</pre>` : "";
-  return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111;max-width:640px"><h2 style="margin:0 0 8px">${escapar(r.titulo)}</h2>${notas}<ol style="padding-left:18px">${items}</ol>${datos}<p style="color:#888;font-size:12px">También está en el asistente del dashboard.</p></div>`;
+  return `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111;max-width:640px"><h2 style="margin:0 0 8px">${escapar(r.titulo)}</h2>${notas}<ol style="padding-left:18px">${items}</ol><p style="color:#888;font-size:12px">También está en el asistente del dashboard.</p></div>`;
 }
 
 /** ¿Se manda por correo esta entrega? Pura, para probarla sin SMTP. */

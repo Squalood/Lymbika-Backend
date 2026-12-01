@@ -9,6 +9,14 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### El asistente pregunta para llenar los casos — 1 de diciembre de 2026
+
+Regla 38: con "pregúntame por mis casos", el asistente toma hasta 5 casos de quien escribe con información vieja o incompleta. Primero busca la respuesta en la bitácora, lo capturado de WhatsApp, los registros, la conversación y Drive. Solo pregunta lo que no pudo saber: un caso a la vez, con nombre de pila y botones de respuesta típicos. Con cada respuesta deja la propuesta del caso, que se aprueba con "Aprobar todas". Frontend: herramienta "Pregúntame por mis casos". Sin revisión de Adrián.
+
+### Correo de las rutinas sin datos crudos — 1 de diciembre de 2026
+
+El correo del cierre del día (y las demás rutinas) traía al final el JSON del reporte (`datos`). Ahora el correo lleva solo título, notas y puntos; `datos` sigue en el panel. `nombreDeUsuario` quita espacios dobles ("Omar  Aldama"). Archivo compartido: `src/api/case/utils/alcance.ts` (un cambio de una línea en el formato del nombre). Prueba unitaria nueva; `probar.sh` 243 aprobadas y 1 omitida. Sin revisión de Adrián.
+
 ### Foto al paciente, aviso por WhatsApp, entrega de turno y equipo de un vistazo — 1 de diciembre de 2026
 
 - **Aviso por WhatsApp:** al dejarle una tarea a otra persona, el asistente emite la tarjeta `aviso_tarea` con el mensaje listo y el botón a su WhatsApp (de `GET /operacion/equipo`, que ahora trae `documentId`; `directorio_equipo` se lo quita antes de dárselo al modelo).

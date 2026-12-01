@@ -558,6 +558,6 @@ export function aTexto(r: Reporte) {
     if (i.siguientePaso) lineas.push(`   Siguiente paso: ${i.siguientePaso}`);
     if (i.pregunta) lineas.push(`   Pregunta sugerida: ${i.pregunta}`);
   });
-  if (r.datos) lineas.push("", JSON.stringify(r.datos, null, 2));
+  // `datos` es para el panel y el asistente, no para leerse en un correo.
   return lineas.join("\n");
 }
