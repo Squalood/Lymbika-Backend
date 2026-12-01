@@ -113,3 +113,30 @@ describe("bandeja: GET /tareas?detalle=caso", () => {
     expect(sin.json.data[0]).not.toHaveProperty("detalleCaso");
   });
 });
+
+describe("bandeja: asignar desde la fila (lo mismo que hace el frontend)", () => {
+  it("asignar el caso guarda el responsable y deja la tarea en resueltas de hoy; delegar deja un traspaso", async () => {
+    const jwt = s.usuarios.coord1.jwt;
+    const otra = s.usuarios.coord2;
+    const op = `prueba-bandeja-${Date.now()}`;
+    const creada = await api(jwt, "POST", "/tareas", { data: { caso: s.casos.F02, titulo: "Asignar responsable a LYM-TEST-F02", opKey: `${op}-a` } });
+    expect([200, 201]).toContain(creada.status);
+    const id = creada.json.data.documentId;
+    // "Asignar caso": responsable de todo el caso y cierre de la tarea.
+    expect((await api(jwt, "PUT", `/cases/${s.casos.F02}`, { data: { nextActionOwner: otra.documentId } })).status).toBe(200);
+    expect((await api(jwt, "PUT", `/tareas/${id}`, { data: { estado: "hecha", evidencia: "Responsable del caso: coord2" } })).status).toBe(200);
+    // Tras "recargar": sale en resueltas de hoy con el responsable del caso.
+    const hoy = await api(jwt, "GET", "/tareas?estado=hecha&completadasHoy=true&detalle=caso&pageSize=100");
+    const fila = hoy.json.data.find((t: any) => t.documentId === id);
+    expect(fila?.evidencia).toBe("Responsable del caso: coord2");
+    expect(fila?.detalleCaso?.responsableCaso?.documentId).toBe(otra.documentId);
+    // "Asignar seguimiento": solo la tarea, como traspaso por aceptar.
+    const otraTarea = await api(jwt, "POST", "/tareas", { data: { caso: s.casos.F02, titulo: "Pedir resultados de LYM-TEST-F02", opKey: `${op}-b` } });
+    const id2 = otraTarea.json.data.documentId;
+    expect((await api(jwt, "PUT", `/tareas/${id2}`, { data: { responsable: otra.documentId } })).status).toBe(200);
+    const abiertas = await api(jwt, "GET", "/tareas?estado=abiertas&detalle=caso&pageSize=200");
+    const t2 = abiertas.json.data.find((t: any) => t.documentId === id2);
+    expect(t2?.responsable?.documentId).toBe(otra.documentId);
+    expect(t2?.aceptacion).toBe("pendiente_aceptacion");
+  });
+});

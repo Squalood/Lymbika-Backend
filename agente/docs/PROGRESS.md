@@ -9,6 +9,16 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Bandeja de trabajo en /dashboard/asistente — 1 de diciembre de 2026
+
+Rediseño de la pantalla del asistente alrededor del trabajo del día (pedido para Carla, coordinación). Cada pendiente muestra paciente (nombre y una inicial) y procedimiento, qué pasó y qué falta, y un verbo que corresponde a lo que guarda el sistema: **Asignar caso** pone a la persona como responsable de todo el caso (`nextActionOwner`, igual que Operación) y cierra la tarea de detección con la evidencia; **Asignar seguimiento / Delegar / Reasignar** pasa solo esa tarea como traspaso por aceptar. El selector de persona se abre en la fila; si falla el guardado, el pendiente se queda con "Reintentar". El nombre del paciente abre el detalle (datos del caso, historial de la bitácora, "Preguntar al asistente: ¿qué falta?", que deja el chat con el contexto del caso). Pestañas "Para decidir tú", "Equipo" (por persona, con el semáforo de control) y "Resuelto hoy". En escritorio, bandeja y chat fijo en dos columnas; rutina, indicadores y herramientas plegados debajo. Avisos a varias personas agrupados por destinatario.
+
+- Strapi: `GET /tareas` acepta `?detalle=caso` (2 consultas: casos y último movimiento no confidencial) y `?completadasHoy=true`. Sin los parámetros la respuesta no cambia.
+- Pruebas: `probar.sh` con 2 pruebas nuevas en `02-alcance` (detalle sin casos ajenos; asignar caso y delegar persisten y se ven al volver a consultar). Frontend: `tsc`, `eslint .` y `next build` sin errores. Recorrido en escritorio (1440 px) y móvil (iPhone 13) con Playwright contra un Strapi simulado con datos sintéticos: asignar, recargar y ver lo resuelto, detalle, caso sin nombre, error de guardado y reintento, fuera de horario.
+- Límites: el texto solo afirma lo que hay en la tarea, el caso y su bitácora (no existe un evento "el hospital envió la cotización"; si alguien lo registró, aparece como "Último: …"). "Enviado" en los avisos lo confirma la persona, porque abrir WhatsApp no prueba el envío. "Resuelto hoy" usa medianoche de Juárez en -07:00 (en horario de verano se corre 1 h).
+- Archivos compartidos tocados: ninguno (todo en la zona del asistente).
+- Sin revisión de Adrián.
+
 ### El asistente pregunta para llenar los casos — 1 de diciembre de 2026
 
 Regla 38: con "pregúntame por mis casos", el asistente toma hasta 5 casos de quien escribe con información vieja o incompleta. Primero busca la respuesta en la bitácora, lo capturado de WhatsApp, los registros, la conversación y Drive. Solo pregunta lo que no pudo saber: un caso a la vez, con nombre de pila y botones de respuesta típicos. Con cada respuesta deja la propuesta del caso, que se aprueba con "Aprobar todas". Frontend: herramienta "Pregúntame por mis casos". Sin revisión de Adrián.
