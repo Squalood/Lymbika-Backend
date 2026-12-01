@@ -74,7 +74,7 @@ Flujo de un mensaje: navegador → Server Action (Amplify) → servicio del asis
 
 ## 10. Siguiente trabajo sugerido
 
+0. **Rehacer el avance de "Mi jornada" (prioridad).** Las palomitas por bloque no sirven: se marcan sin leer. El porcentaje debe salir de evidencia, no de autodeclaración: lo que su perfil pide registrar y ya registró, tareas cerradas con evidencia y casos que se movieron en cada bloque. Si se pide una confirmación, que sea el resultado concreto del bloque ("¿cuántas citas confirmaste?") que el asistente registra, no una casilla. Guardarlo en el servidor para verlo por persona en el indicador de dirección.
 1. Regla para especialistas: "¿Qué hago?" con sus consultas de hoy, cirugías próximas con lo que falta y estudios pendientes de sus pacientes.
 2. Botón "Avisar a <persona> por WhatsApp" al crear una tarea para alguien (con `user.whatsapp`).
 3. Revisión de Adrián: C1, C5, C7–C18 (C2, C3 y C6 hechos).
-4. Opcional: porcentaje de bloques de "Mi jornada" guardado en el servidor para verlo por persona en el indicador de dirección.
