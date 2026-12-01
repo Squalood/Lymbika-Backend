@@ -9,6 +9,14 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Bandeja: asignar varios a la vez y "Repartir por mí" — 1 de diciembre de 2026
+
+Pedido: "seleccionar todos los pendientes a uno", "poco manual estaría bien". La bandeja tiene casillas y "Asignar N a…" (los casos sin responsable quedan a cargo de la persona; las demás tareas pasan como traspaso). Además está **Repartir por mí**: `POST /tareas/reparto` solo sugiere, sin escribir y sin IA. Primero quien ya lleva el caso; si no, quien tiene el área del trabajo y más espacio en su jornada hoy ("Asignar responsable…" cuenta como seguimiento). Cada sugerencia suma a la carga para repartir sin apilar. También respeta el alcance y lo confidencial. Carla revisa, cambia o quita lo que quiera y aplica con un botón; cada fila queda con Deshacer.
+
+- Pruebas: `probar.sh`, 246 pasan y 1 omitida. La prueba nueva en 02-alcance cubre tres cosas: sugiere a alguien de seguimiento, no escribe y el especialista no recibe tareas ajenas. Frontend: `tsc`, `eslint` y `next build` sin errores. Recorrido con Playwright contra un Strapi simulado: repartir, cambiar uno, quitar otro, aplicar y recargar.
+- Archivos compartidos tocados: ninguno.
+- Sin revisión de Adrián.
+
 ### Bandeja de trabajo en /dashboard/asistente — 1 de diciembre de 2026
 
 Rediseño de la pantalla del asistente alrededor del trabajo del día (pedido para Carla, coordinación). Cada pendiente muestra paciente (nombre y una inicial) y procedimiento, qué pasó y qué falta, y un verbo que corresponde a lo que guarda el sistema: **Asignar caso** pone a la persona como responsable de todo el caso (`nextActionOwner`, igual que Operación) y cierra la tarea de detección con la evidencia; **Asignar seguimiento / Delegar / Reasignar** pasa solo esa tarea como traspaso por aceptar. El selector de persona se abre en la fila; si falla el guardado, el pendiente se queda con "Reintentar". El nombre del paciente abre el detalle (datos del caso, historial de la bitácora, "Preguntar al asistente: ¿qué falta?", que deja el chat con el contexto del caso). Pestañas "Para decidir tú", "Equipo" (por persona, con el semáforo de control) y "Resuelto hoy". En escritorio, bandeja y chat fijo en dos columnas; rutina, indicadores y herramientas plegados debajo. Avisos a varias personas agrupados por destinatario.
