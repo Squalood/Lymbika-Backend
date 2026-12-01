@@ -9,6 +9,19 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Bandeja según el rol de cada quien — 2 de diciembre de 2026
+
+Pedido: "se ve la misma vista de todos; Omar ve hasta abajo sus pendientes y casos de otros; igual el Dr. Parra". Ahora la bandeja depende del nivel y las áreas del perfil:
+- Coordinación (control): sigue igual, decide y reparte todo.
+- Dirección: abre en "Lo tuyo" y supervisa en "Equipo".
+- Operativo y técnico: solo lo suyo, con Aceptar, Empezar y Hecha en la fila; no ve casos ajenos, ni reparto, ni delegar.
+- Médico: sus pacientes.
+
+Se corrigió además que una tarea sin responsable rompiera la pestaña Equipo fuera de coordinación. Es solo frontend ([Lymbika-Frontend#28](https://github.com/Squalood/Lymbika-Frontend/pull/28)). Es un filtro de la vista, no un permiso: el alcance de los datos sigue siendo el de Strapi.
+
+- Pruebas: `tsc`, `eslint` y `next build` sin errores. Playwright contra un Strapi simulado como Omar, el Dr. Parra y Carla.
+- Sin revisión de Adrián.
+
 ### Bandeja sin pacientes duplicados — 1 de diciembre de 2026
 
 Pedido: "hay algunos duplicados, se pueden omitir… me refiero de pacientes". La bandeja muestra una fila por paciente. Sus pendientes, y los de un caso duplicado con el mismo teléfono (o el mismo nombre completo si no hay teléfono), se juntan bajo el más urgente, con "Mismo paciente en N casos" y "También: …". Asignar, repartir y deshacer aplican a todo lo del paciente; lo que ya tiene otra persona no se mueve. Strapi manda `pacienteClave`, un hash del teléfono o nombre (nunca el dato). Además, `POST /tareas` ya no crea una tarea igual (mismo caso y título) a otra abierta: devuelve la existente.
