@@ -11,7 +11,7 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ### El asistente llena el dashboard por el equipo — 30 de noviembre de 2026
 
-**Pedido del Dr. Parra:** que el equipo no tenga que llenar el dashboard de operación. Regla 32: con los casos sin siguiente paso o sin responsable, el asistente lee hasta 5 y deja las propuestas (próxima acción, responsable, fecha) para aprobarlas con "Aprobar todas". Lo mismo cuando pegan un chat o cuentan cómo quedó algo. Frontend: el botón "Casos sin siguiente paso" ahora pide eso en lugar de solo los folios. `tsc` y pruebas unitarias limpios. Sin revisión de Adrián.
+**Pedido del Dr. Parra:** que el equipo no tenga que llenar el dashboard de operación. Regla 32: con los casos sin siguiente paso o sin responsable, el asistente lee hasta 5 y deja las propuestas (próxima acción, responsable, fecha) para aprobarlas con "Aprobar todas". Lo mismo cuando pegan un chat o cuentan cómo quedó algo. Frontend: el botón "Casos sin siguiente paso" ahora pide eso en lugar de solo los folios. Además, respuestas más cortas (regla 22: máximo 5 puntos en 2 o 3 secciones, el detalle si lo pide) y, en el frontend, cada sección con su color según el emoji del título. `tsc` y pruebas unitarias limpios. Sin revisión de Adrián.
 
 ### Una cuenta con varios perfiles y porcentaje del día por bloques — 30 de noviembre de 2026
 
