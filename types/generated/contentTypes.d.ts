@@ -2787,6 +2787,7 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
         'estudio',
         'logistica_quirurgica',
         'agenda',
+        'cita_especialidad',
         'farmacia',
         'comunidades',
         'facturacion',

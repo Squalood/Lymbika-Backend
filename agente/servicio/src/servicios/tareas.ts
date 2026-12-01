@@ -54,6 +54,8 @@ export const TIPOS_SIN_CASO_AGENTE = [
   "honorarios",
   "nomina",
   "contratos",
+  // Con o sin caso: la asigna Strapi a quien coordina las citas de especialidad.
+  "cita_especialidad",
 ] as const;
 
 export const esquemaTarea = z
@@ -71,7 +73,9 @@ export async function crearTarea(ctx: Contexto, entrada: z.input<typeof esquemaT
   // Con caso: tarea de seguimiento del caso, como siempre. Sin caso: trabajo
   // entre el equipo (por defecto apoyo administrativo).
   const caso = e.caso ? await obtenerCaso(ctx, e.caso) : null;
-  const responsable = e.responsable ? await resolverMiembro(ctx, e.responsable) : null;
+  // Cita de especialidad: el dueño lo fija Configuración (Strapi), no el modelo.
+  const esCita = e.tipo === "cita_especialidad";
+  const responsable = e.responsable && !esCita ? await resolverMiembro(ctx, e.responsable) : null;
   const opKey = claveOperacion("tarea", [
     ctx.usuario.id,
     caso?.documentId ?? null,
@@ -87,13 +91,14 @@ export async function crearTarea(ctx: Contexto, entrada: z.input<typeof esquemaT
       responsable: responsable?.documentId ?? null,
       vencimiento: e.vencimiento ?? null,
       opKey,
-      ...(caso ? {} : { tipoTrabajo: e.tipo ?? "administracion_apoyo" }),
+      ...(caso ? (esCita ? { tipoTrabajo: "cita_especialidad" } : {}) : { tipoTrabajo: e.tipo ?? "administracion_apoyo" }),
     },
   });
   const tarea = resumirTarea(r.data);
   // Para otra persona: botón para avisarle por WhatsApp con el mensaje listo (todo el equipo se coordina por ahí).
-  if (responsable && responsable.documentId !== ctx.usuario.documentId) {
-    await avisarResponsable(ctx, responsable, tarea, caso?.documentId ?? null);
+  const destino = responsable ?? (esCita && r.data?.responsable?.documentId ? { documentId: r.data.responsable.documentId, nombre: r.data.responsable.nombre } : null);
+  if (destino && destino.documentId !== ctx.usuario.documentId) {
+    await avisarResponsable(ctx, destino, tarea, caso?.documentId ?? null);
   }
   return { tarea, duplicado: Boolean(r.meta?.duplicado) };
 }

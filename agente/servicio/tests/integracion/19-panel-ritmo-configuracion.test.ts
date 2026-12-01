@@ -175,3 +175,20 @@ describe("prueba 19: configuración, panel Hoy, ritmo y avisos", () => {
     expect(t.json.data).toEqual({ responsable: c.triage.responsable, respaldo: c.triage.respaldo });
   });
 });
+
+describe("citas de especialidad: dueño fijo desde Configuración", () => {
+  it("toda tarea cita_especialidad sin responsable le llega a quien coordina las citas, aunque no sea de agenda", async () => {
+    const c = (await api(dir, "GET", "/operacion/configuracion")).json.data;
+    const mario = c.equipo.find((p: any) => p.email === "seguimiento@prueba.invalid");
+    expect(c.citas).toBeTruthy();
+    expect((await api(s.fase2.equipo.seguimiento.jwt, "PUT", "/operacion/configuracion/citas", { data: { responsable: mario.documentId } })).status).toBe(403);
+    const g = await api(dir, "PUT", "/operacion/configuracion/citas", { data: { responsable: mario.documentId } });
+    expect(g.json.data).toEqual({ responsable: mario.documentId, respaldo: null });
+    expect((await api(dir, "GET", "/operacion/configuracion")).json.data.citas.responsable).toBe(mario.documentId);
+    // Mario es de seguimiento, no de agenda: aun así la cita es suya.
+    const t = await api(dir, "POST", "/tareas", { data: { titulo: "Confirmar consulta con el ortopedista", tipoTrabajo: "cita_especialidad", opKey: `cita-esp-${marca}` } });
+    expect([200, 201]).toContain(t.status);
+    expect(t.json.data.responsable?.documentId).toBe(mario.documentId);
+    expect(t.json.data.tipoTrabajo).toBe("cita_especialidad");
+  });
+});
