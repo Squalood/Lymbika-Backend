@@ -9,6 +9,17 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Avisos más digeribles y perfil de Adilene (project manager) — 2 de diciembre de 2026
+
+Pedido: a Adilene le llegaban 6 correos al día (brief, excepciones, dos preguntas, supervisión y reporte), difíciles de digerir y con cosas que son de Marco. Ella es project manager y experta en regulación sanitaria, y puede llevar prospectos y visitas a médicos. Se pidió uno en la mañana, otro a las 5 para ver cómo va el equipo y un recordatorio ocasional para que entre.
+- **Correo:** solo sale "Tu día" (brief, en la mañana, máximo 5 puntos, saludo con nombre y botón "Abrir mi día"), "Así va el equipo" (supervisión, ahora a las 17:00) y el recordatorio. Lo semanal de dirección, el cierre y las alertas clínicas siguen igual. Excepciones, preguntas y reporte del día quedan solo en el panel (`correo: solo_panel`, valor nuevo del enum).
+- **Recordatorio (rutina nueva):** sale 2 h después de que empieza su jornada, solo si la persona tiene pendientes y no ha registrado ningún avance hoy (`ultimoAvance`). No va a dirección ni a bloques de menos de 3 h. Entrega tipo `recordatorio` (valor nuevo del enum).
+- **Áreas nuevas:** `comercial` (médicos y clientes prospecto, visitas) y `regulatorio` (regulación sanitaria), con tipos de tarea del mismo nombre, sin caso. Tienen atajos en Tu día y el asistente puede crear esas tareas. Control suma "Mis proyectos". Con varias áreas, los atajos se intercalan.
+- Pruebas: `probar.sh`, 251 pasan y 1 omitida (nuevas: supervisión a las 17:00, recordatorio sin bloques cortos, lo que queda solo en el panel, correo con 5 puntos y botón). Unitarias del servicio, 126. Frontend: `tsc` y `eslint` sin errores.
+- Pendiente de operación: en Configuración › Equipo, a Adilene ponerle control, comercial y regulatorio, y quitarle seguimiento y agenda si los tiene.
+- Archivos compartidos tocados: ninguno; los cambios de schema (`tarea`, `entrega`) son aditivos y de la zona del asistente.
+- Sin revisión de Adrián.
+
 ### Una cosa a la vez y "Tu día" — 2 de diciembre de 2026
 
 Pedido: "aún hay parálisis de análisis, la versión móvil está apretada; la parte de abajo, lo burocrático, asusta a las nuevas generaciones; que sea digerible y dé ganas de trabajar: tareas del día, llamadas, mensajes, lo nuevo". Es solo frontend ([Lymbika-Frontend#31](https://github.com/Squalood/Lymbika-Frontend/pull/31)).

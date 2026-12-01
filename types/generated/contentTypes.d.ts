@@ -1092,7 +1092,7 @@ export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
   attributes: {
     contenido: Schema.Attribute.JSON;
     correo: Schema.Attribute.Enumeration<
-      ['enviado', 'sin_smtp', 'sin_correo', 'fallido', 'apagado']
+      ['enviado', 'sin_smtp', 'sin_correo', 'fallido', 'apagado', 'solo_panel']
     > &
       Schema.Attribute.DefaultTo<'sin_smtp'>;
     createdAt: Schema.Attribute.DateTime;
@@ -1130,6 +1130,7 @@ export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
         'wbr',
         'alerta',
         'cierre',
+        'recordatorio',
       ]
     > &
       Schema.Attribute.Required;
@@ -2804,6 +2805,8 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
         'incidencia',
         'decision_clinica',
         'decision_direccion',
+        'comercial',
+        'regulatorio',
       ]
     > &
       Schema.Attribute.DefaultTo<'seguimiento'>;

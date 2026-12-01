@@ -9,6 +9,7 @@
  */
 
 import { diaLocal, sumarDias } from "../../case/utils/fechas";
+import { ultimoAvance } from "./jornada";
 import { cargaMinutos, capacidadMinutos, esOperativo, type Miembro } from "./equipo";
 import { casosSinMovimiento, contactosDelDia, cumplimientoPorPersona, listaRosa, type RutinaEsperada } from "./jornada";
 import type { CasoOp, EstudioOp, Snapshot, TareaOp } from "./snapshot";
@@ -276,6 +277,26 @@ export function excepciones(m: Miembro, s: Snapshot, hoy: string): Reporte | nul
   }
   if (!items.length) return null;
   return { titulo: `Excepciones · ${hoy}`, items: ordenar(dedupe(items)) };
+}
+
+// ── Recordatorio para entrar (2 h después de empezar, solo si no hay avance) ─
+
+/**
+ * Un empujón amable, no un reporte: si a las 2 h de su jornada la persona no
+ * ha registrado ningún avance (empezar o cerrar una tarea, un registro, una
+ * respuesta) y tiene pendientes, le llega un correo corto con lo primero que
+ * toca. Si ya avanzó o no tiene pendientes, no sale nada.
+ */
+export function recordatorio(m: Miembro, s: Snapshot, hoy: string): Reporte | null {
+  if (ultimoAvance(m, s, hoy)) return null;
+  const pendientes = s.tareas
+    .filter((t) => t.responsableId === m.id && abierta(t) && (!t.vencimiento || t.vencimiento <= hoy))
+    .sort((a, b) => (a.vencimiento ?? "9").localeCompare(b.vencimiento ?? "9"));
+  if (!pendientes.length) return null;
+  return {
+    titulo: `Tienes ${pendientes.length} ${pendientes.length === 1 ? "pendiente" : "pendientes"} hoy`,
+    items: pendientes.slice(0, 3).map((t) => ({ texto: textoTarea(t, true), folio: t.folio, caso: t.casoDocumentId, tarea: t.documentId, impacto: 50 })),
+  };
 }
 
 // ── Pregunta de seguimiento (13:30 y 17:00, dentro del horario) ─────────────

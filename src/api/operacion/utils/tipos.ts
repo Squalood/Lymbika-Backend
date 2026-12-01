@@ -13,6 +13,8 @@ export const AREAS = [
   "administracion", // facturación, pagos, depósitos, conciliación, administración general
   "control", // control de pendientes
   "datos", // datos e incidencias técnicas
+  "comercial", // médicos y clientes prospecto, visitas a médicos
+  "regulatorio", // regulación sanitaria (COFEPRIS, avisos, licencias)
   "direccion_medica", // decisiones clínicas y escalamiento clínico
   "direccion", // precio, contrato, gasto extraordinario
 ] as const;
@@ -41,6 +43,8 @@ export const TIPOS_TRABAJO = [
   "incidencia",
   "decision_clinica",
   "decision_direccion",
+  "comercial",
+  "regulatorio",
 ] as const;
 export type TipoTrabajo = (typeof TIPOS_TRABAJO)[number];
 
@@ -68,6 +72,8 @@ export const AREA_POR_TIPO: Record<TipoTrabajo, Area> = {
   incidencia: "datos",
   decision_clinica: "direccion_medica",
   decision_direccion: "direccion",
+  comercial: "comercial",
+  regulatorio: "regulatorio",
 };
 
 /** Punto 18: solo las ven quienes tienen `veConfidencial` en su perfil. */
@@ -87,6 +93,8 @@ export const esConfidencial = (tipo: string | null | undefined) =>
 /** Tipos que no necesitan un caso (trabajo administrativo o técnico). */
 export const TIPOS_SIN_CASO: readonly TipoTrabajo[] = [
   ...TIPOS_CONFIDENCIALES,
+  "comercial",
+  "regulatorio",
   "administracion",
   "administracion_apoyo",
   "control",
@@ -111,6 +119,8 @@ export const MINUTOS_POR_TIPO: Partial<Record<TipoTrabajo, number>> = {
   incidencia: 45,
   decision_clinica: 15,
   decision_direccion: 15,
+  comercial: 60,
+  regulatorio: 45,
 };
 
 export const ESTADOS_ABIERTOS = ["pendiente", "en_curso", "bloqueada"] as const;

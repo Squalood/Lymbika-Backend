@@ -76,7 +76,9 @@
         "datos",
         "incidencia",
         "decision_clinica",
-        "decision_direccion"
+        "decision_direccion",
+        "comercial",
+        "regulatorio"
       ],
       "default": "seguimiento"
     },

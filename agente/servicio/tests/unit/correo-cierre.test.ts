@@ -3,7 +3,7 @@
  * teléfono: lleva título, notas y puntos, nunca los datos crudos del reporte.
  * Los nombres salen sin espacios dobles.
  */
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { aTexto } from "../../../../src/api/operacion/utils/rutinas.ts";
 import { aHtml } from "../../../../src/api/operacion/utils/entregar.ts";
 import { nombreDeUsuario } from "../../../../src/api/case/utils/alcance.ts";
@@ -27,4 +27,22 @@ it("el correo no trae los datos crudos (JSON), solo lo legible", () => {
 it("nombres sin espacios dobles", () => {
   expect(nombreDeUsuario({ firstName: "Omar ", lastName: " Aldama" })).toBe("Omar Aldama");
   expect(nombreDeUsuario({ firstName: "Omar  ", lastName: "" , username: "x" })).toBe("Omar");
+});
+
+describe("correos digeribles (dic-2026)", () => {
+  it("excepciones, preguntas y reporte del día se quedan en el panel; brief y supervisión salen", async () => {
+    const { SOLO_PANEL } = await import("../../../../src/api/operacion/utils/entregar.ts");
+    expect([...SOLO_PANEL].sort()).toEqual(["excepciones", "pregunta", "reporte_dia"]);
+    expect(SOLO_PANEL.includes("brief")).toBe(false);
+    expect(SOLO_PANEL.includes("supervision")).toBe(false);
+  });
+  it("Tu día: saludo con nombre, máximo 5 puntos y botón para entrar", () => {
+    const items = Array.from({ length: 8 }, (_, n) => ({ texto: `Punto ${n + 1}`, impacto: 10 }));
+    const html = aHtml({ titulo: "Brief", items }, "brief", "Adilene");
+    expect(html).toContain("Buenos días, Adilene");
+    expect(html).toContain("Punto 5");
+    expect(html).not.toContain("Punto 6");
+    expect(html).toContain("Y 3 más en el asistente");
+    expect(html).toContain("/dashboard/asistente");
+  });
 });
