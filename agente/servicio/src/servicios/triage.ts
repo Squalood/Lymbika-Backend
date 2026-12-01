@@ -59,7 +59,9 @@ export type Tarjeta =
       folio: string | null;
       casoDocumentId: string | null;
       automatico: boolean;
-    };
+    }
+  /** Tarea que alguien le dejó a otra persona: botón para avisarle por WhatsApp. */
+  | { tipo: "aviso_tarea"; id: string; para: string; enlace: string | null; texto: string; folio: string | null; casoDocumentId: string | null };
 
 function emitir(ctx: Contexto, t: Tarjeta) {
   (ctx.tarjetas ??= []).push(t);

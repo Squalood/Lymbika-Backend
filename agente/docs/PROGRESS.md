@@ -9,6 +9,19 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Foto al paciente, aviso por WhatsApp, entrega de turno y equipo de un vistazo — 1 de diciembre de 2026
+
+- **Aviso por WhatsApp:** al dejarle una tarea a otra persona, el asistente emite la tarjeta `aviso_tarea` con el mensaje listo y el botón a su WhatsApp (de `GET /operacion/equipo`, que ahora trae `documentId`; `directorio_equipo` se lo quita antes de dárselo al modelo).
+- **Regla 37, entrega de turno:** arma el relevo para quien sigue (lo abierto, contactos esperando y citas de mañana), se lo deja como tarea, con aviso por WhatsApp, y da el resumen para copiar.
+- **Frontend:**
+  - foto al paciente: búsqueda por nombre o folio, se toma o elige la foto, se comprime en el teléfono y sube a los documentos del caso por la misma ruta de Operación; el asistente no la lee (A1);
+  - "Empieza por…" cuando no hay nada urgente;
+  - entrega de turno al terminar el día;
+  - "El equipo de un vistazo" para dirección y control.
+- **Pruebas:** prueba 3 (aviso con número de WhatsApp; sin aviso para uno mismo). `probar.sh` 241 aprobadas y 1 omitida. La búsqueda de pacientes se probó contra el Strapi local: respeta el alcance (un médico solo ve a los suyos). La subida real a S3 no se puede probar en local.
+
+Sin revisión de Adrián.
+
 ### El asistente ayuda a terminar lo que falta registrar — 1 de diciembre de 2026
 
 Regla 36: si a alguien le falta registrar algo que pide su perfil, el asistente le ofrece registrarlo en un solo paso (una pregunta con todo), también fuera de horario y sin presión; si no hubo, no insiste. Frontend: "Lo siguiente" muestra "Registrar lo de hoy: …" con "Ayúdame" y "Hoy no hubo", y "Mi jornada" fuera de horario dice qué faltó en lugar de solo "descansa". Sin revisión de Adrián.
