@@ -9,6 +9,15 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Bandeja sin pacientes duplicados — 1 de diciembre de 2026
+
+Pedido: "hay algunos duplicados, se pueden omitir… me refiero de pacientes". La bandeja muestra una fila por paciente. Sus pendientes, y los de un caso duplicado con el mismo teléfono (o el mismo nombre completo si no hay teléfono), se juntan bajo el más urgente, con "Mismo paciente en N casos" y "También: …". Asignar, repartir y deshacer aplican a todo lo del paciente; lo que ya tiene otra persona no se mueve. Strapi manda `pacienteClave`, un hash del teléfono o nombre (nunca el dato). Además, `POST /tareas` ya no crea una tarea igual (mismo caso y título) a otra abierta: devuelve la existente.
+
+- Pruebas: `probar.sh`, 247 pasan y 1 omitida (02-alcance: la clave es un hash y la tarea repetida no se crea). Frontend: `tsc`, `eslint` y `next build` sin errores. Recorrido con Playwright contra un Strapi simulado (María en 2 casos con 3 pendientes): una sola fila, y al asignar quedan los 2 casos y la tarea con Marco.
+- No une ni cierra casos duplicados (eso sigue en Operación); solo los junta en la vista.
+- Archivos compartidos tocados: ninguno.
+- Sin revisión de Adrián.
+
 ### Bandeja: asignar varios a la vez y "Repartir por mí" — 1 de diciembre de 2026
 
 Pedido: "seleccionar todos los pendientes a uno", "poco manual estaría bien". La bandeja tiene casillas y "Asignar N a…" (los casos sin responsable quedan a cargo de la persona; las demás tareas pasan como traspaso). Además está **Repartir por mí**: `POST /tareas/reparto` solo sugiere, sin escribir y sin IA. Primero quien ya lleva el caso; si no, quien tiene el área del trabajo y más espacio en su jornada hoy ("Asignar responsable…" cuenta como seguimiento). Cada sugerencia suma a la carga para repartir sin apilar. También respeta el alcance y lo confidencial. Carla revisa, cambia o quita lo que quiera y aplica con un botón; cada fila queda con Deshacer.

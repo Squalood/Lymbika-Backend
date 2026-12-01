@@ -106,6 +106,8 @@ describe("bandeja: GET /tareas?detalle=caso", () => {
     expect(fila?.detalleCaso).toBeTruthy();
     expect(typeof fila.detalleCaso.paciente).toBe("string");
     expect(fila.detalleCaso.paciente.split(" ").length).toBeLessThanOrEqual(2); // nombre + inicial, nunca completo
+    // Clave del paciente para agrupar duplicados: un hash, nunca el teléfono.
+    expect(fila.detalleCaso.pacienteClave).toMatch(/^[0-9a-f]{16}$/);
     // Nada de casos del doctor B en la bandeja del especialista.
     expect(r.json.data.some((t: any) => ["LYM-TEST-F04", "LYM-TEST-F07", "LYM-TEST-M04"].includes(t.caso?.caseNumber))).toBe(false);
     // Sin el parámetro, la respuesta no cambia.
@@ -125,6 +127,11 @@ describe("bandeja: asignar desde la fila (lo mismo que hace el frontend)", () =>
     // "Asignar caso": responsable de todo el caso y cierre de la tarea.
     expect((await api(jwt, "PUT", `/cases/${s.casos.F02}`, { data: { nextActionOwner: otra.documentId } })).status).toBe(200);
     expect((await api(jwt, "PUT", `/tareas/${id}`, { data: { estado: "hecha", evidencia: "Responsable del caso: coord2" } })).status).toBe(200);
+    // La misma tarea abierta no se duplica aunque se pida con otra clave.
+    const repetida1 = await api(jwt, "POST", "/tareas", { data: { caso: s.casos.F02, titulo: "Llamar para confirmar estudios", opKey: `${op}-r1` } });
+    const repetida2 = await api(jwt, "POST", "/tareas", { data: { caso: s.casos.F02, titulo: "llamar para confirmar estudios", opKey: `${op}-r2` } });
+    expect(repetida2.json.data.documentId).toBe(repetida1.json.data.documentId);
+    expect(repetida2.json.meta?.duplicado).toBe(true);
     // Tras "recargar": sale en resueltas de hoy con el responsable del caso.
     const hoy = await api(jwt, "GET", "/tareas?estado=hecha&completadasHoy=true&detalle=caso&pageSize=100");
     const fila = hoy.json.data.find((t: any) => t.documentId === id);

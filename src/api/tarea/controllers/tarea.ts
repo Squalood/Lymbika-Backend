@@ -17,6 +17,7 @@
  */
 
 import { asignarSiguiente } from "../../operacion/utils/captura";
+import { createHash } from "node:crypto";
 import { factories } from "@strapi/strapi";
 import {
   CAMPOS_USUARIO,
@@ -56,6 +57,18 @@ function nombreCorto(n: unknown) {
   return p.length > 2 ? `${p[0]} ${p[p.length - 2][0]}.` : p.length === 2 ? `${p[0]} ${p[1][0]}.` : p[0];
 }
 
+/**
+ * Clave para reconocer al mismo paciente en casos distintos (duplicados): los
+ * últimos 10 dígitos del teléfono o, sin teléfono, el nombre normalizado. Va
+ * cifrada (hash) para no mandar el teléfono ni el nombre completo al navegador.
+ */
+function clavePaciente(telefono: unknown, nombre: unknown) {
+  const digitos = String(telefono ?? "").replace(/\D/g, "").slice(-10);
+  const limpio = String(nombre ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const base = digitos.length === 10 ? `t:${digitos}` : limpio.split(" ").length >= 2 ? `n:${limpio}` : null;
+  return base ? createHash("sha256").update(base).digest("hex").slice(0, 16) : null;
+}
+
 /** Datos de los casos para la bandeja, en 2 consultas (casos y su último movimiento). */
 async function detallesDeCasos(ids: string[]) {
   const mapa = new Map<string, any>();
@@ -63,7 +76,7 @@ async function detallesDeCasos(ids: string[]) {
   if (!unicos.length) return mapa;
   const casos = await strapi.db.query("api::case.case").findMany({
     where: { documentId: { $in: unicos } },
-    select: ["documentId", "caseNumber", "fullName", "estado", "nextAction", "nextActionDue", "quoteAmount", "quotePresented", "surgeryDate"],
+    select: ["documentId", "caseNumber", "fullName", "phone", "estado", "nextAction", "nextActionDue", "quoteAmount", "quotePresented", "surgeryDate"],
     populate: {
       medical_service: { select: ["name"] },
       hospital: { select: ["hospitalName"] },
@@ -88,6 +101,7 @@ async function detallesDeCasos(ids: string[]) {
   for (const c of casos) {
     mapa.set(c.documentId, {
       paciente: nombreCorto(c.fullName),
+      pacienteClave: clavePaciente(c.phone, c.fullName),
       servicio: c.medical_service?.name ?? null,
       hospital: c.hospital?.hospitalName ?? null,
       doctor: c.selected_doctor?.doctorName ?? null,
@@ -368,6 +382,17 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       if (previa) {
         if (!mismaTarea(previa)) return conflicto(ctx, "La clave de operación ya se usó con otra tarea.");
         ctx.body = { data: aCiegas ? { documentId: previa.documentId, confidencial: true } : dtoTarea(previa), meta: { duplicado: true } };
+        return;
+      }
+      // La misma tarea ya abierta (mismo caso y mismo título, sin importar
+      // mayúsculas) no se duplica aunque se pida otro día o con otra clave:
+      // se devuelve la que ya existe.
+      const igual = await strapi.db.query(UID).findOne({
+        where: { titulo: { $eqi: titulo }, estado: { $in: ABIERTOS }, caso: caso ? { id: caso.id } : { id: { $null: true } } },
+        populate: POPULATE,
+      });
+      if (igual) {
+        ctx.body = { data: aCiegas ? { documentId: igual.documentId, confidencial: true } : dtoTarea(igual), meta: { duplicado: true, yaAbierta: true } };
         return;
       }
 
