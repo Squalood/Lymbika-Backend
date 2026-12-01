@@ -9,6 +9,14 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Herramientas por puesto y médicos en el asistente — 1 de diciembre de 2026
+
+- `GET /operacion/hoy` trae `especialista`; `mi-rutina` y el contexto inicial dicen si quien escribe es médico.
+- Regla 34: a un médico, "¿Qué hago?" le habla de sus pacientes (citas, cirugías con lo que falta, casos sin siguiente paso) y le ofrece dejar indicaciones o pedirle algo al equipo; nunca opina de diagnóstico ni tratamiento.
+- Frontend: botones de herramientas según el área de cada quien (agenda, seguimiento, cotizaciones, control, administración, dirección o médico) e isotipo de Lymbika en lugar de la estrella.
+
+Sin revisión de Adrián.
+
 ### Propuestas para crecer (dirección) — 1 de diciembre de 2026
 
 Regla 33: con "¿qué propones?" (o los lunes, dentro de "¿qué hago?"), el asistente propone a dirección 2 o 3 acciones para la semana, cada una con el dato que la justifica, quién la ejecuta según su perfil y para cuándo, y las deja como tareas si le dicen que sí. Frontend: botón "¿Qué propones esta semana?". `tsc` y unitarias limpios. Sin revisión de Adrián.

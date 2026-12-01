@@ -198,6 +198,8 @@ export default {
         fecha: hoy,
         // Para que lo guardado en el navegador (palomitas de "Tu día") sea de esta cuenta.
         yo: user.documentId ?? null,
+        // Médico (usuario ligado a un doctor): la interfaz le muestra sus herramientas.
+        especialista: Boolean(doctor),
         persona: m ? { nombre: m.nombre, horario: `${m.inicio}–${m.fin}`, areas: m.areas, nivel: m.nivel, veConfidencial: ve, enJornada } : null,
         // Función y rutina del documento de rutinas individuales: qué toca ahora y qué registrar.
         rutina,
