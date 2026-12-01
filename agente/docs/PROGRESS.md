@@ -9,6 +9,15 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Más fluido: menos preguntas, pacientes por nombre y respuestas con un toque — 1 de diciembre de 2026
+
+- Regla 35: el asistente supone lo razonable (fecha, responsable, caso), lo hace y dice qué supuso; solo pregunta si hay ambigüedad real. Cuando pregunta, cierra con "Opciones: A · B · C", que la interfaz muestra como botones.
+- Regla 10: los pacientes se buscan por nombre o descripción ("la señora Lupita de la hernia"). En el chat se nombran con nombre de pila y folio; en reportes, resúmenes, correos y avisos, solo el folio.
+- Presentación: asistente virtual del consultorio, sin diagnosticar.
+- Frontend: botones de opciones al final de la respuesta y plantillas sin "LYM-" obligatorio.
+
+Sin revisión de Adrián.
+
 ### Herramientas por puesto y médicos en el asistente — 1 de diciembre de 2026
 
 - `GET /operacion/hoy` trae `especialista`; `mi-rutina` y el contexto inicial dicen si quien escribe es médico.
