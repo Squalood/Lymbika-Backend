@@ -95,3 +95,21 @@ describe("prueba 2: por los resúmenes", () => {
     expect([401, 403]).toContain(r2.status);
   });
 });
+
+describe("bandeja: GET /tareas?detalle=caso", () => {
+  it("trae nombre corto, procedimiento y último movimiento solo de casos propios", async () => {
+    const ctx = ctxDe(s, "esp1");
+    await crearTarea(ctx, { titulo: "Bandeja: revisar cotización", caso: "LYM-TEST-F01" });
+    const r = await api(s.usuarios.esp1.jwt, "GET", "/tareas?estado=abiertas&detalle=caso&pageSize=100");
+    expect(r.status).toBe(200);
+    const fila = r.json.data.find((t: any) => t.caso?.caseNumber === "LYM-TEST-F01");
+    expect(fila?.detalleCaso).toBeTruthy();
+    expect(typeof fila.detalleCaso.paciente).toBe("string");
+    expect(fila.detalleCaso.paciente.split(" ").length).toBeLessThanOrEqual(2); // nombre + inicial, nunca completo
+    // Nada de casos del doctor B en la bandeja del especialista.
+    expect(r.json.data.some((t: any) => ["LYM-TEST-F04", "LYM-TEST-F07", "LYM-TEST-M04"].includes(t.caso?.caseNumber))).toBe(false);
+    // Sin el parámetro, la respuesta no cambia.
+    const sin = await api(s.usuarios.esp1.jwt, "GET", "/tareas?estado=abiertas&pageSize=1");
+    expect(sin.json.data[0]).not.toHaveProperty("detalleCaso");
+  });
+});
