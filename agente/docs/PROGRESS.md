@@ -9,6 +9,15 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Una cosa a la vez y "Tu día" — 2 de diciembre de 2026
+
+Pedido: "aún hay parálisis de análisis, la versión móvil está apretada; la parte de abajo, lo burocrático, asusta a las nuevas generaciones; que sea digerible y dé ganas de trabajar: tareas del día, llamadas, mensajes, lo nuevo". Es solo frontend ([Lymbika-Frontend#31](https://github.com/Squalood/Lymbika-Frontend/pull/31)).
+- Al entrar sale una tarjeta grande con lo siguiente: el paciente, qué falta, la clase de trabajo (llamada, mensaje, cita, cotización, estudio, seguimiento o sin responsable) sacada del tipo y del título, "Nuevo" si se creó en las últimas 24 h, y un solo botón. Lleva "Después" y "Ver la lista completa", y arriba una barra de "llevas / faltan". Si coordinación tiene 3 o más pendientes sin dueño, la primera tarjeta propone "Repartir por mí".
+- "Tu día": anillo de avance con una frase que anima y atajos de un toque. El horario y los reportes quedan plegados.
+- Teléfono: el chat es un botón flotante que abre a pantalla completa. Cada fila lleva un solo botón a lo ancho y se ocultan los datos secundarios.
+- Pruebas: `tsc`, `eslint` y `next build` sin errores. Playwright con Strapi simulado, entrando como Carla (oferta de reparto, uno por uno, Después) y como Omar (tarjeta con Empezar). En iPhone 13 no hay desborde horizontal y el chat abre a pantalla completa.
+- Sin revisión de Adrián.
+
 ### Cada perfil ve y recibe lo suyo: la Dra. sin citas de especialidad — 2 de diciembre de 2026
 
 Pedido: "la Dra. ve consultas médicas de especialidades que realmente debería ver Marco; analiza cada perfil". Había dos causas:
