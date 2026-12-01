@@ -35,6 +35,7 @@ export const RUTINAS = [
   "planeacion",
   "wbr",
   "cierre",
+  "recordatorio",
   "deteccion",
 ] as const;
 export type Rutina = (typeof RUTINAS)[number];
@@ -49,6 +50,7 @@ const TIPO: Record<Exclude<Rutina, "deteccion">, TipoEntrega> = {
   planeacion: "planeacion",
   wbr: "wbr",
   cierre: "cierre",
+  recordatorio: "recordatorio",
 };
 
 export function diasHabiles(): number[] {
@@ -77,8 +79,13 @@ export function momentoRutina(m: Miembro, rutina: Rutina, diaSemana: number): nu
       if (m.nivel === "direccion" && !["brief", "excepciones"].includes(rutina)) return null;
       return momentoDe(m, rutina);
     case "supervision":
+      // "A las 5 para ver cómo andan los chavos" (si su horario no llega, al final de él).
       if (!m.areas.includes("control")) return null;
-      return aMinutos("17:30") >= ini && aMinutos("17:30") <= fin ? aMinutos("17:30") : Math.max(ini, fin - 30);
+      return aMinutos("17:00") >= ini && aMinutos("17:00") <= fin ? aMinutos("17:00") : Math.max(ini, fin - 30);
+    case "recordatorio":
+      // Dos horas después de empezar su jornada; solo sale si no ha registrado avance (ver calcular).
+      if (m.nivel === "direccion" || m.horasJornada <= 0 || fin - ini < 180) return null;
+      return ini + 120;
     case "planeacion":
       if (diaSemana !== 1) return null;
       if (!(m.areas.includes("control") || m.nivel === "direccion" || m.nivel === "direccion_medica")) return null;
@@ -135,6 +142,8 @@ export function calcular(
       return R.planeacion(equipo, s, hoy);
     case "wbr":
       return R.wbr(m, s, hoy, ahora);
+    case "recordatorio":
+      return R.recordatorio(m, s, hoy);
   }
 }
 

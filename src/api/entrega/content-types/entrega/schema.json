@@ -23,7 +23,8 @@
         "planeacion",
         "wbr",
         "alerta",
-        "cierre"
+        "cierre",
+        "recordatorio"
       ],
       "required": true
     },
@@ -53,7 +54,8 @@
         "sin_smtp",
         "sin_correo",
         "fallido",
-        "apagado"
+        "apagado",
+        "solo_panel"
       ],
       "default": "sin_smtp"
     },

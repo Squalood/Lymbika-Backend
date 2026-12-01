@@ -56,6 +56,9 @@ export const TIPOS_SIN_CASO_AGENTE = [
   "contratos",
   // Con o sin caso: la asigna Strapi a quien coordina las citas de especialidad.
   "cita_especialidad",
+  // Prospectos y visitas a médicos; trámites de regulación sanitaria.
+  "comercial",
+  "regulatorio",
 ] as const;
 
 export const esquemaTarea = z

@@ -133,7 +133,12 @@ describe("horarios (regla 12)", () => {
     expect(momentoDe(control, "excepciones")).toBeNull();
     expect(momentoDe(control, "pregunta_mediodia")).toBeNull();
     expect(momentoDe(control, "pregunta_tarde")).toBe(17 * 60);
-    expect(momentoRutina(control, "supervision", 3)).toBe(17 * 60 + 30);
+    // "A las 5 para ver cómo andan los chavos".
+    expect(momentoRutina(control, "supervision", 3)).toBe(17 * 60);
+  });
+  it("recordatorio: 2 h después de empezar; no a dirección ni a bloques cortos", () => {
+    expect(momentoRutina(datos, "recordatorio", 3)).toBeNull(); // bloque de 2 h
+    expect(momentoRutina(control, "recordatorio", 3)).toBeNull(); // bloque de 2 h
   });
   it("datos (9–11) recibe pregunta y reporte dentro de su bloque", () => {
     expect(momentoDe(datos, "brief")).toBe(9 * 60);

@@ -12,6 +12,13 @@
  * (`correo: apagado`). Las alertas de urgencia clínica sí salen: no son rutinas
  * y no se silencian.
  * Contenido con folios, sin nombres de pacientes ni datos clínicos (regla 12).
+ *
+ * Menos correos (dic-2026, pedido de dirección: "muchos avisos no tan fáciles
+ * de digerir"): por correo solo sale lo que se lee una vez al día — "Tu día"
+ * en la mañana (brief), "Así va el equipo" a las 5 (supervisión), el
+ * recordatorio si alguien no ha entrado, lo semanal de dirección y las alertas
+ * clínicas. Excepciones, preguntas de seguimiento y reporte del día quedan en
+ * el panel (`correo: solo_panel`). Cada correo trae máximo 5 puntos y un botón.
  */
 
 import type { Miembro } from "./equipo";
@@ -20,7 +27,21 @@ import { aTexto, type Reporte } from "./rutinas";
 
 const UID = "api::entrega.entrega";
 
-export type TipoEntrega = "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre";
+export type TipoEntrega = "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio";
+
+/** Lo que se queda solo en el panel: se ve al entrar, no llena la bandeja de correo. */
+export const SOLO_PANEL: readonly TipoEntrega[] = ["excepciones", "pregunta", "reporte_dia"];
+const MAX_PUNTOS_CORREO = 5;
+const urlAsistente = () => `${(process.env.CLIENT_URL ?? "").replace(/\/$/, "")}/dashboard/asistente`;
+
+/** Saludo corto según el tipo: el correo se entiende en dos segundos. */
+function saludo(tipo: TipoEntrega, nombre: string | null) {
+  const n = nombre ? `, ${nombre}` : "";
+  if (tipo === "brief") return `Buenos días${n}. Esto es lo que te toca hoy:`;
+  if (tipo === "supervision") return `Hola${n}. Así va el equipo hoy:`;
+  if (tipo === "recordatorio") return `Hola${n}, hoy todavía no registras avances. Entra dos minutos y empieza por aquí:`;
+  return null;
+}
 
 function escapar(t: unknown) {
   return String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -28,7 +49,16 @@ function escapar(t: unknown) {
 
 const urlCaso = (documentId: string) => `${(process.env.CLIENT_URL ?? "").replace(/\/$/, "")}/dashboard/operations/${documentId}`;
 
-export function aHtml(r: Reporte) {
+export function aHtml(r: Reporte, tipo?: TipoEntrega, nombre: string | null = null) {
+  const hola = tipo ? saludo(tipo, nombre) : null;
+  const visibles = hola ? r.items.slice(0, MAX_PUNTOS_CORREO) : r.items;
+  const resto = r.items.length - visibles.length;
+  if (hola) {
+    const puntos = visibles
+      .map((i) => `<li style="margin:0 0 10px;line-height:1.4">${escapar(i.texto)}${i.siguientePaso ? `<div style="color:#64748b;font-size:13px">→ ${escapar(i.siguientePaso)}</div>` : ""}</li>`)
+      .join("");
+    return `<div style="font-family:Arial,sans-serif;font-size:15px;color:#0f172a;max-width:560px"><p style="font-size:17px;margin:0 0 14px">${escapar(hola)}</p><ul style="padding-left:18px;margin:0 0 16px">${puntos}</ul>${resto > 0 ? `<p style="color:#64748b;margin:0 0 16px">Y ${resto} más en el asistente.</p>` : ""}<a href="${urlAsistente()}" style="display:inline-block;background:#1d4ed8;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px">Abrir mi día</a></div>`;
+  }
   const items = r.items
     .map((i) => {
       const texto = i.caso ? `<a href="${urlCaso(i.caso)}">${escapar(i.texto)}</a>` : escapar(i.texto);
@@ -64,12 +94,14 @@ export async function entregar(
   try {
     if (await yaEntregada(strapi, opKey)) return { creada: false, correo: "duplicada" };
     let correo = "sin_smtp";
-    if (!correoActivo(tipo, process.env.OPERACION_CORREO, tipo === "alerta" || (await leerAjustes(strapi)).correoRutinas)) correo = "apagado";
+    if (SOLO_PANEL.includes(tipo)) correo = "solo_panel";
+    else if (!correoActivo(tipo, process.env.OPERACION_CORREO, tipo === "alerta" || (await leerAjustes(strapi)).correoRutinas)) correo = "apagado";
     else if (process.env.SMTP_HOST) {
       if (!m?.email) correo = "sin_correo";
       else {
         try {
-          await strapi.plugin("email").service("email").send({ to: [m.email], subject: reporte.titulo, text: aTexto(reporte), html: aHtml(reporte) });
+          const nombre = m.nombre ? m.nombre.trim().split(/\s+/)[0] : null;
+          await strapi.plugin("email").service("email").send({ to: [m.email], subject: reporte.titulo, text: aTexto(reporte), html: aHtml(reporte, tipo, nombre) });
           correo = "enviado";
         } catch (error: any) {
           correo = "fallido";
