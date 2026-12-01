@@ -31,6 +31,7 @@ export default {
     { method: 'POST', path: '/operacion/configuracion/agendas', handler: 'configuracion.crearAgenda', config: escribir },
     { method: 'PUT', path: '/operacion/configuracion/agendas/:documentId', handler: 'configuracion.guardarAgenda', config: escribir },
     { method: 'PUT', path: '/operacion/configuracion/triage', handler: 'configuracion.guardarTriage', config: escribir },
+    { method: 'PUT', path: '/operacion/configuracion/citas', handler: 'configuracion.guardarCitas', config: escribir },
     // Correo de las rutinas ({ correoRutinas }) o funciones y horarios del equipo ({ personas: [...] }).
     { method: 'PUT', path: '/operacion/configuracion/rutinas', handler: 'configuracion.guardarRutinas', config: escribir },
     { method: 'POST', path: '/operacion/configuracion/rutinas/vista-previa', handler: 'configuracion.vistaPreviaRutinas', config: escribir },
