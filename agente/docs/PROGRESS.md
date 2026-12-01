@@ -9,6 +9,15 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Citas de especialidad con dueño fijo — 1 de diciembre de 2026
+
+Pedido: "todas las citas de especialidad son de Marco". Nuevo tipo de tarea `cita_especialidad` (agendar, confirmar o reprogramar una consulta con un especialista, con o sin caso). Toda tarea de ese tipo sin responsable explícito le llega a quien se elija en Configuración › Citas de especialidad (procedimiento `citas-especialidad`), aunque no sea del área de agenda; fuera de su horario, al respaldo. Sin configurar, se reparte como agenda. El asistente crea estas tareas sin responsable (regla 39) y prepara el aviso por WhatsApp para quien la recibe. Se puede reasignar después desde la bandeja.
+
+- Archivos compartidos tocados: ninguno. El schema de `tarea` (zona del asistente) suma un valor al enum, es un cambio aditivo; `types/generated` se actualizó a mano con ese valor.
+- Pruebas: `probar.sh`, 246 pasan y 1 omitida. Es nueva la prueba 19 (solo dirección configura; la cita llega a Mario, que es de seguimiento). Frontend: `tsc` y `eslint` sin errores.
+- Pendiente de operación: en Configuración › Citas de especialidad, elegir a Marco.
+- Sin revisión de Adrián.
+
 ### Bandeja de trabajo en /dashboard/asistente — 1 de diciembre de 2026
 
 Rediseño de la pantalla del asistente alrededor del trabajo del día (pedido para Carla, coordinación). Cada pendiente muestra paciente (nombre y una inicial) y procedimiento, qué pasó y qué falta, y un verbo que corresponde a lo que guarda el sistema: **Asignar caso** pone a la persona como responsable de todo el caso (`nextActionOwner`, igual que Operación) y cierra la tarea de detección con la evidencia; **Asignar seguimiento / Delegar / Reasignar** pasa solo esa tarea como traspaso por aceptar. El selector de persona se abre en la fila; si falla el guardado, el pendiente se queda con "Reintentar". El nombre del paciente abre el detalle (datos del caso, historial de la bitácora, "Preguntar al asistente: ¿qué falta?", que deja el chat con el contexto del caso). Pestañas "Para decidir tú", "Equipo" (por persona, con el semáforo de control) y "Resuelto hoy". En escritorio, bandeja y chat fijo en dos columnas; rutina, indicadores y herramientas plegados debajo. Avisos a varias personas agrupados por destinatario.

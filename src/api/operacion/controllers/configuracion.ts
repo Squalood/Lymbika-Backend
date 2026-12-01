@@ -11,6 +11,7 @@
  * - POST /operacion/configuracion/agendas            agenda de un médico
  * - PUT  /operacion/configuracion/agendas/:documentId
  * - PUT  /operacion/configuracion/triage             responsable, respaldo y sus bloques
+ * - PUT  /operacion/configuracion/citas              quién coordina las citas de especialidad (y respaldo)
  * - PUT  /operacion/configuracion/rutinas            correo encendido/apagado ({ correoRutinas }),
  *                                                    o funciones y horarios del equipo ({ personas: [...] })
  * - POST /operacion/configuracion/rutinas/vista-previa lee el documento de rutinas (.docx o .json) sin guardar
@@ -22,6 +23,7 @@
 import crypto from "node:crypto";
 import { CAMPOS_USUARIO, nombreDeUsuario } from "../../case/utils/alcance";
 import { CLAVE_TRIAGE } from "../utils/alertas";
+import { CLAVE_CITAS } from "../utils/citas";
 import { correoApagadoEnServidor, guardarAjustes, leerAjustes, leerFunciones } from "../utils/ajustes";
 import { EstructuraInvalida, coincidir, normalizarEstructura, type PerfilSugerido } from "../utils/funciones";
 import { CATALOGO_REGISTROS } from "../utils/registros";
@@ -359,6 +361,10 @@ export default ({ strapi }) => {
           })),
           doctores: doctores.map((d: any) => ({ documentId: d.documentId, nombre: d.doctorName })),
           triage: { responsable: proc?.responsable?.documentId ?? null, respaldo: proc?.respaldo?.documentId ?? null, configurado: Boolean(proc) },
+          citas: await (async () => {
+            const c = await strapi.db.query(PROC).findOne({ where: { clave: CLAVE_CITAS }, populate: { responsable: { select: ["documentId"] }, respaldo: { select: ["documentId"] } } });
+            return { responsable: c?.responsable?.documentId ?? null, respaldo: c?.respaldo?.documentId ?? null, configurado: Boolean(c) };
+          })(),
           rutinas: {
             correoRutinas: ajustes.correoRutinas,
             correoApagadoEnServidor: correoApagadoEnServidor(),
@@ -478,6 +484,43 @@ export default ({ strapi }) => {
         const cambios = soloCambios(antes, datos);
         if (Object.keys(cambios).length) await registrar(ctx.state.user.id, "Agenda", fila.documentId, `${fila.doctor?.doctorName ?? "médico"}: ${Object.keys(cambios).join(", ")}`, cambios);
         return { documentId: fila.documentId };
+      });
+    },
+
+    /** Quién coordina las citas de especialidad: toda tarea `cita_especialidad` le llega (utils/citas.ts). */
+    async guardarCitas(ctx) {
+      return conDireccion(ctx, async () => {
+        const d = ctx.request.body?.data ?? {};
+        const resp = await personaDelEquipo(String(d.responsable ?? ""));
+        if (!resp || resp.blocked) throw new Invalido("El responsable debe ser alguien activo del equipo.");
+        const resp2 = d.respaldo ? await personaDelEquipo(String(d.respaldo)) : null;
+        if (d.respaldo && (!resp2 || resp2.blocked)) throw new Invalido("El respaldo debe ser alguien activo del equipo.");
+        if (resp2 && resp2.id === resp.id) throw new Invalido("El respaldo debe ser otra persona.");
+        const proc = await strapi.db.query(PROC).findOne({ where: { clave: CLAVE_CITAS }, populate: { responsable: { select: ["documentId"] }, respaldo: { select: ["documentId"] } } });
+        const datos = { responsable: resp.id, respaldo: resp2?.id ?? null };
+        if (proc) {
+          await strapi.documents(PROC).update({ documentId: proc.documentId, data: datos as any });
+        } else {
+          await strapi.documents(PROC).create({
+            data: {
+              clave: CLAVE_CITAS,
+              titulo: "Coordinar citas de especialidad",
+              area: "agenda",
+              cuando: "Un paciente o contacto necesita agendar, confirmar o reprogramar una consulta con un especialista.",
+              pasos: "1) Revisa la agenda del médico. 2) Confirma el horario con el paciente. 3) Deja la cita y el estado en el caso.",
+              fuente: "Tareas del dashboard (tipo cita de especialidad).",
+              escalamiento: "operativo",
+              activo: true,
+              confidencial: false,
+              ...datos,
+            } as any,
+          });
+        }
+        await registrar(ctx.state.user.id, "Citas de especialidad", CLAVE_CITAS, `responsable ${nombreDeUsuario(resp)}${resp2 ? `, respaldo ${nombreDeUsuario(resp2)}` : ", sin respaldo"}`, {
+          responsable: { de: proc?.responsable?.documentId ?? null, a: resp.documentId },
+          respaldo: { de: proc?.respaldo?.documentId ?? null, a: resp2?.documentId ?? null },
+        });
+        return { responsable: resp.documentId, respaldo: resp2?.documentId ?? null };
       });
     },
 

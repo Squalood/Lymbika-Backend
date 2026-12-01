@@ -30,6 +30,7 @@ import {
   paginacion,
 } from "../../case/utils/alcance";
 import { hoyLocal } from "../../case/utils/fechas";
+import { responsableDeCitas } from "../../operacion/utils/citas";
 import { cargarEquipo, cargarTareasAbiertas, elegirResponsable, miembroPorId } from "../../operacion/utils/equipo";
 import { MINUTOS_POR_TIPO, TIPOS_SIN_CASO, TIPOS_TRABAJO, esConfidencial } from "../../operacion/utils/tipos";
 
@@ -270,13 +271,23 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       const responsable = await resolverResponsable(data.responsable, user.documentId);
       if ("error" in responsable) return ctx.badRequest(responsable.error);
       let responsableId = "id" in responsable ? responsable.id : null;
+      // Citas de especialidad sin responsable explícito: a su dueño configurado
+      // (Configuración › Citas de especialidad), sin pasar por el reparto por carga.
+      let deCitas = false;
+      if (tipo === "cita_especialidad" && responsableId == null) {
+        const r = await responsableDeCitas(strapi);
+        if (r) {
+          responsableId = r.id;
+          deCitas = true;
+        }
+      }
       if (confidencial && responsableId && !("veConfidencial" in responsable && responsable.veConfidencial)) {
         return ctx.badRequest("Una tarea confidencial solo se asigna a quien ve lo confidencial.");
       }
 
       // Capacidad: el agente no asigna más de lo que cabe en la jornada.
       let sugeridoId: number | null = null;
-      if (origen !== "manual") {
+      if (origen !== "manual" && !deCitas) {
         const [equipo, tareas] = await Promise.all([cargarEquipo(strapi), cargarTareasAbiertas(strapi)]);
         const e = elegirResponsable(equipo, tareas, tipo, minutos, { preferidoId: responsableId });
         if (e.responsable) responsableId = e.responsable.id;
