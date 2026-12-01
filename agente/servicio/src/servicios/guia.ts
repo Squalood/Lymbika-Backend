@@ -35,5 +35,7 @@ export const esquemaDirectorio = z.object({ area: z.enum(AREAS).optional() }).st
 export async function directorioEquipo(ctx: Contexto, entrada: z.input<typeof esquemaDirectorio>) {
   const e = esquemaDirectorio.parse(entrada);
   const r = await ctx.strapi.get("/operacion/equipo", e.area ? { area: e.area } : {});
-  return { equipo: r?.data ?? [], fuente: r?.meta?.fuente ?? "Perfiles del equipo (Strapi)." };
+  // El identificador interno (lo usa el aviso de WhatsApp) no le sirve al modelo: fuera.
+  const equipo = (r?.data ?? []).map(({ documentId: _id, ...resto }: any) => resto);
+  return { equipo, fuente: r?.meta?.fuente ?? "Perfiles del equipo (Strapi)." };
 }

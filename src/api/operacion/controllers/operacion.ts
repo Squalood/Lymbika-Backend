@@ -65,6 +65,7 @@ export default {
     const equipo = todos.filter((m) => !area || (m.areas as string[]).includes(area));
     ctx.body = {
       data: equipo.map((m) => ({
+        documentId: m.documentId,
         nombre: m.nombre,
         email: m.email,
         areas: m.areas,
@@ -198,6 +199,8 @@ export default {
         fecha: hoy,
         // Para que lo guardado en el navegador (palomitas de "Tu día") sea de esta cuenta.
         yo: user.documentId ?? null,
+        // Médico (usuario ligado a un doctor): la interfaz le muestra sus herramientas.
+        especialista: Boolean(doctor),
         persona: m ? { nombre: m.nombre, horario: `${m.inicio}–${m.fin}`, areas: m.areas, nivel: m.nivel, veConfidencial: ve, enJornada } : null,
         // Función y rutina del documento de rutinas individuales: qué toca ahora y qué registrar.
         rutina,

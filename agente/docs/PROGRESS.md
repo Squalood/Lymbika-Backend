@@ -9,6 +9,48 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### El asistente pregunta para llenar los casos — 1 de diciembre de 2026
+
+Regla 38: con "pregúntame por mis casos", el asistente toma hasta 5 casos de quien escribe con información vieja o incompleta. Primero busca la respuesta en la bitácora, lo capturado de WhatsApp, los registros, la conversación y Drive. Solo pregunta lo que no pudo saber: un caso a la vez, con nombre de pila y botones de respuesta típicos. Con cada respuesta deja la propuesta del caso, que se aprueba con "Aprobar todas". Frontend: herramienta "Pregúntame por mis casos". Sin revisión de Adrián.
+
+### Correo de las rutinas sin datos crudos — 1 de diciembre de 2026
+
+El correo del cierre del día (y las demás rutinas) traía al final el JSON del reporte (`datos`). Ahora el correo lleva solo título, notas y puntos; `datos` sigue en el panel. `nombreDeUsuario` quita espacios dobles ("Omar  Aldama"). Archivo compartido: `src/api/case/utils/alcance.ts` (un cambio de una línea en el formato del nombre). Prueba unitaria nueva; `probar.sh` 243 aprobadas y 1 omitida. Sin revisión de Adrián.
+
+### Foto al paciente, aviso por WhatsApp, entrega de turno y equipo de un vistazo — 1 de diciembre de 2026
+
+- **Aviso por WhatsApp:** al dejarle una tarea a otra persona, el asistente emite la tarjeta `aviso_tarea` con el mensaje listo y el botón a su WhatsApp (de `GET /operacion/equipo`, que ahora trae `documentId`; `directorio_equipo` se lo quita antes de dárselo al modelo).
+- **Regla 37, entrega de turno:** arma el relevo para quien sigue (lo abierto, contactos esperando y citas de mañana), se lo deja como tarea, con aviso por WhatsApp, y da el resumen para copiar.
+- **Frontend:**
+  - foto al paciente: búsqueda por nombre o folio, se toma o elige la foto, se comprime en el teléfono y sube a los documentos del caso por la misma ruta de Operación; el asistente no la lee (A1);
+  - "Empieza por…" cuando no hay nada urgente;
+  - entrega de turno al terminar el día;
+  - "El equipo de un vistazo" para dirección y control.
+- **Pruebas:** prueba 3 (aviso con número de WhatsApp; sin aviso para uno mismo). `probar.sh` 241 aprobadas y 1 omitida. La búsqueda de pacientes se probó contra el Strapi local: respeta el alcance (un médico solo ve a los suyos). La subida real a S3 no se puede probar en local.
+
+Sin revisión de Adrián.
+
+### El asistente ayuda a terminar lo que falta registrar — 1 de diciembre de 2026
+
+Regla 36: si a alguien le falta registrar algo que pide su perfil, el asistente le ofrece registrarlo en un solo paso (una pregunta con todo), también fuera de horario y sin presión; si no hubo, no insiste. Frontend: "Lo siguiente" muestra "Registrar lo de hoy: …" con "Ayúdame" y "Hoy no hubo", y "Mi jornada" fuera de horario dice qué faltó en lugar de solo "descansa". Sin revisión de Adrián.
+
+### Más fluido: menos preguntas, pacientes por nombre y respuestas con un toque — 1 de diciembre de 2026
+
+- Regla 35: el asistente supone lo razonable (fecha, responsable, caso), lo hace y dice qué supuso; solo pregunta si hay ambigüedad real. Cuando pregunta, cierra con "Opciones: A · B · C", que la interfaz muestra como botones.
+- Regla 10: los pacientes se buscan por nombre o descripción ("la señora Lupita de la hernia"). En el chat se nombran con nombre de pila y folio; en reportes, resúmenes, correos y avisos, solo el folio.
+- Presentación: asistente virtual del consultorio, sin diagnosticar.
+- Frontend: botones de opciones al final de la respuesta y plantillas sin "LYM-" obligatorio.
+
+Sin revisión de Adrián.
+
+### Herramientas por puesto y médicos en el asistente — 1 de diciembre de 2026
+
+- `GET /operacion/hoy` trae `especialista`; `mi-rutina` y el contexto inicial dicen si quien escribe es médico.
+- Regla 34: a un médico, "¿Qué hago?" le habla de sus pacientes (citas, cirugías con lo que falta, casos sin siguiente paso) y le ofrece dejar indicaciones o pedirle algo al equipo; nunca opina de diagnóstico ni tratamiento.
+- Frontend: botones de herramientas según el área de cada quien (agenda, seguimiento, cotizaciones, control, administración, dirección o médico) e isotipo de Lymbika en lugar de la estrella.
+
+Sin revisión de Adrián.
+
 ### Propuestas para crecer (dirección) — 1 de diciembre de 2026
 
 Regla 33: con "¿qué propones?" (o los lunes, dentro de "¿qué hago?"), el asistente propone a dirección 2 o 3 acciones para la semana, cada una con el dato que la justifica, quién la ejecuta según su perfil y para cuándo, y las deja como tareas si le dicen que sí. Frontend: botón "¿Qué propones esta semana?". `tsc` y unitarias limpios. Sin revisión de Adrián.

@@ -63,6 +63,23 @@ describe("prueba 3: opKey", () => {
     expect(lista).toHaveLength(1);
   });
 
+  it("tarea para otra persona: tarjeta para avisarle por WhatsApp con el mensaje listo", async () => {
+    const ctx = ctxDe(s, "coord1");
+    // "Mario" (fase 2) tiene WhatsApp y jornada: aparece en el directorio.
+    const r = await crearTarea(ctx, { titulo: "Revisar brochure sintético", responsable: "Mario", vencimiento: "2030-01-20" });
+    const aviso = (ctx.tarjetas ?? []).find((t: any) => t.tipo === "aviso_tarea") as any;
+    expect(aviso).toBeTruthy();
+    expect(aviso.para).toMatch(/Mario/);
+    expect(aviso.texto).toContain("Revisar brochure sintético");
+    expect(aviso.texto).toContain("20/01/2030");
+    expect(aviso.enlace).toMatch(/^https:\/\/wa\.me\/526560000102\?text=/);
+    expect(r.tarea.responsable).toMatch(/Mario/);
+    // Para uno mismo no hay aviso.
+    const propio = ctxDe(s, "coord1");
+    await crearTarea(propio, { titulo: "Nota para mí sintética", responsable: "yo" });
+    expect((propio.tarjetas ?? []).some((t: any) => t.tipo === "aviso_tarea")).toBe(false);
+  });
+
   it("tarea sin caso entre el equipo: se crea para otra persona, sin duplicar; lo confidencial solo quien lo ve", async () => {
     const ctx = ctxDe(s, "coord1");
     const entrada = { titulo: "Preparar brochure sintético para el jueves", responsable: "Ciro", vencimiento: "2030-01-16" };

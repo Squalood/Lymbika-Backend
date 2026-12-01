@@ -6,6 +6,7 @@
  * del JWT; nunca de un argumento del modelo.
  */
 
+import { doctorDelUsuario } from "../../case/utils/alcance";
 import { hoyLocal } from "../../case/utils/fechas";
 import { leerFunciones } from "./ajustes";
 import { dentroDeHorario, miembroPorId } from "./equipo";
@@ -45,11 +46,12 @@ export async function registradoDelDia(strapi: any, userId: number, dia: string)
 
 export async function miRutina(strapi: any, userId: number, ahora = new Date()) {
   const hoy = hoyLocal(ahora);
-  const [perfil, m, guardadas, registrado] = await Promise.all([
+  const [perfil, m, guardadas, registrado, doctor] = await Promise.all([
     perfilEquipo(strapi, userId),
     miembroPorId(strapi, userId),
     leerFunciones(strapi),
     registradoDelDia(strapi, userId, hoy),
+    doctorDelUsuario(strapi, userId),
   ]);
   const r = perfil.documentId ? rutinaDe(guardadas, perfil.documentId) : null;
   const b = r ? bloqueActual(r.bloques, ahora) : { ahora: null, siguiente: null };
@@ -65,6 +67,7 @@ export async function miRutina(strapi: any, userId: number, ahora = new Date()) 
       nivel: perfil.nivel,
       horario: m && m.horasJornada > 0 ? `${m.inicio}–${m.fin}` : null,
       enJornada: Boolean(m && m.horasJornada > 0 && dentroDeHorario(m, ahora)),
+      especialista: Boolean(doctor),
     },
     rutina: r
       ? {

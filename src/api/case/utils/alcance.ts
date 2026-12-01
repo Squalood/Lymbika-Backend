@@ -14,7 +14,8 @@ export type MiembroEquipo = { documentId: string; nombre: string };
 export const CAMPOS_USUARIO = ["id", "documentId", "firstName", "lastName", "username"];
 
 export function nombreDeUsuario(u: any): string {
-  const completo = [u?.firstName, u?.lastName].filter(Boolean).join(" ").trim();
+  // Sin espacios dobles: hay nombres capturados con espacios de más ("Omar  Aldama").
+  const completo = [u?.firstName, u?.lastName].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
   return completo || u?.username || "";
 }
 
