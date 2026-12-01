@@ -817,6 +817,7 @@ export interface ApiCatalogoCirugiaCatalogoCirugia
     fuente: Schema.Attribute.Enumeration<
       ['catalogo_web', 'selector_sede', 'master_v2', 'equipo']
     > &
+      Schema.Attribute.Private &
       Schema.Attribute.DefaultTo<'equipo'>;
     grupo: Schema.Attribute.String;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
