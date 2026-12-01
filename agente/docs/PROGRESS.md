@@ -9,6 +9,12 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Bandeja: asignar varios a la vez y "Repartir por mí" — 1 de diciembre de 2026
+
+Pedido: "seleccionar todos los pendientes a uno", "poco manual estaría bien". La bandeja tiene casillas y "Asignar N a…" (los casos sin responsable quedan a cargo de la persona; las demás tareas pasan como traspaso). Además está **Repartir por mí**: `POST /tareas/reparto` solo sugiere, sin escribir y sin IA. Primero quien ya lleva el caso; si no, quien tiene el área del trabajo y más espacio en su jornada hoy ("Asignar responsable…" cuenta como seguimiento). Cada sugerencia suma a la carga para repartir sin apilar. También respeta el alcance y lo confidencial. Carla revisa, cambia o quita lo que quiera y aplica con un botón; cada fila queda con Deshacer.
+
+- Pruebas: `probar.sh`, 246 pasan y 1 omitida. La prueba nueva en 02-alcance cubre tres cosas: sugiere a alguien de seguimiento, no escribe y el especialista no recibe tareas ajenas. Frontend: `tsc`, `eslint` y `next build` sin errores. Recorrido con Playwright contra un Strapi simulado: repartir, cambiar uno, quitar otro, aplicar y recargar.
+- Archivos compartidos tocados: ninguno.
 ### Deshacer una asignación en la bandeja — 1 de diciembre de 2026
 
 Pedido: el doctor asignó mal un caso. Después de asignar, la fila muestra **Deshacer**, que regresa todo como estaba: el responsable anterior del caso (o ninguno) con la tarea reabierta, o la tarea con quien la tenía. Después de recargar, "Resuelto hoy" tiene **Cambiar responsable** para corregir quién quedó a cargo del caso. Para una tarea delegada sigue sirviendo "Reasignar" en Equipo. Solo cambia el frontend; la prueba nueva confirma contra Strapi local que el regreso persiste.

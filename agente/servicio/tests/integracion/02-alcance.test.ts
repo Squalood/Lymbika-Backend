@@ -154,3 +154,27 @@ describe("bandeja: asignar desde la fila (lo mismo que hace el frontend)", () =>
     expect(hoy2.json.data.some((t: any) => t.documentId === id)).toBe(false);
   });
 });
+
+describe("bandeja: repartir por mí (POST /tareas/reparto)", () => {
+  it("sugiere a alguien de seguimiento para un caso sin responsable, no escribe y respeta el alcance", async () => {
+    const jwt = s.usuarios.coord1.jwt;
+    const op = `prueba-reparto-${Date.now()}`;
+    const t = await api(jwt, "POST", "/tareas", { data: { caso: s.casos.F03, titulo: "Asignar responsable a LYM-TEST-F03", opKey: `${op}-a` } });
+    const id = t.json.data.documentId;
+    const antes = t.json.data.responsable?.documentId ?? null;
+    const r = await api(jwt, "POST", "/tareas/reparto", { data: { tareas: [id] } });
+    expect(r.status).toBe(200);
+    const sug = r.json.data.find((x: any) => x.tarea === id);
+    expect(sug?.persona?.documentId).toBeTruthy();
+    expect(sug.motivo).toMatch(/seguimiento|ya la tiene/);
+    // Solo sugiere: la tarea sigue igual.
+    const despues = await api(jwt, "GET", `/tareas?estado=abiertas&pageSize=200`);
+    expect(despues.json.data.find((x: any) => x.documentId === id)?.responsable?.documentId ?? null).toBe(antes);
+    // Un especialista no recibe sugerencias de tareas que no ve.
+    const ajena = await api(jwt, "POST", "/tareas", { data: { caso: s.casos.F04, titulo: "Tarea de B para reparto", opKey: `${op}-b` } });
+    const e = await api(s.usuarios.esp1.jwt, "POST", "/tareas/reparto", { data: { tareas: [ajena.json.data.documentId] } });
+    expect(e.status).toBe(200);
+    expect(e.json.data).toEqual([]);
+    expect((await api(jwt, "POST", "/tareas/reparto", { data: { tareas: [] } })).status).toBe(400);
+  });
+});

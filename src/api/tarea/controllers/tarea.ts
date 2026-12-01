@@ -31,8 +31,8 @@ import {
 } from "../../case/utils/alcance";
 import { hoyLocal } from "../../case/utils/fechas";
 import { responsableDeCitas } from "../../operacion/utils/citas";
-import { cargarEquipo, cargarTareasAbiertas, elegirResponsable, miembroPorId } from "../../operacion/utils/equipo";
-import { MINUTOS_POR_TIPO, TIPOS_SIN_CASO, TIPOS_TRABAJO, esConfidencial } from "../../operacion/utils/tipos";
+import { cargarEquipo, cargarTareasAbiertas, elegirResponsable, esOperativo, miembroPorId } from "../../operacion/utils/equipo";
+import { AREA_POR_TIPO, MINUTOS_POR_TIPO, TIPOS_SIN_CASO, TIPOS_TRABAJO, esConfidencial, type TipoTrabajo } from "../../operacion/utils/tipos";
 
 const UID = "api::tarea.tarea";
 const ESTADOS = ["pendiente", "en_curso", "bloqueada", "hecha", "cancelada"] as const;
@@ -176,6 +176,62 @@ export default factories.createCoreController(UID, ({ strapi }) => {
 
   return {
     // GET /tareas?estado=&responsable=yo|ninguno|<documentId>&caso=&vencidas=true&hoy=true&aceptacion=&page=&pageSize=
+    /**
+     * POST /tareas/reparto — { data: { tareas: [documentId] } }. Solo sugiere,
+     * no escribe: a quién pasar cada pendiente, con reglas fijas (sin IA):
+     * 1) quien ya lleva el caso; 2) si no, quien tiene el área del trabajo y más
+     * espacio en su jornada hoy ("Asignar responsable…" cuenta como seguimiento).
+     * Cada sugerencia suma a la carga de esa persona, para repartir y no apilar.
+     */
+    async reparto(ctx) {
+      const user = ctx.state.user;
+      if (!user) return ctx.unauthorized();
+      const ids = ctx.request.body?.data?.tareas;
+      if (!Array.isArray(ids) || ids.length === 0 || ids.length > 100 || !ids.every((x) => typeof x === "string")) {
+        return ctx.badRequest("tareas: lista de 1 a 100 documentId.");
+      }
+      const a = await alcance(user);
+      const filas = await strapi.db.query(UID).findMany({
+        where: { $and: [...filtrosDeAlcance(a), { documentId: { $in: ids } }, { estado: { $in: ABIERTOS } }] },
+        select: ["documentId", "titulo", "tipoTrabajo", "minutosEstimados", "confidencial"],
+        populate: { responsable: { select: ["id"] }, caso: { select: ["documentId"], populate: { nextActionOwner: { select: ["id"] } } } },
+      });
+      const [equipo, carga, citas] = await Promise.all([cargarEquipo(strapi), cargarTareasAbiertas(strapi), responsableDeCitas(strapi)]);
+      const hoy = hoyLocal();
+      const data = filas.map((f: any) => {
+        const asignarCaso = /^Asignar responsable/i.test(f.titulo ?? "");
+        const tipo = (asignarCaso ? "seguimiento" : f.tipoTrabajo) as TipoTrabajo;
+        const minutos = f.minutosEstimados ?? MINUTOS_POR_TIPO[tipo] ?? 30;
+        const duenoCaso = asignarCaso ? undefined : equipo.find((m) => m.id === f.caso?.nextActionOwner?.id);
+        let elegido = null;
+        let motivo = "Nadie del área tiene su jornada capturada.";
+        const deCitas = tipo === "cita_especialidad" ? citas : null;
+        if (deCitas) {
+          elegido = equipo.find((m) => m.id === deCitas.id) ?? { id: deCitas.id, documentId: deCitas.documentId, nombre: deCitas.nombre, veConfidencial: false };
+          motivo = "coordina las citas de especialidad";
+        } else if (duenoCaso && esOperativo(duenoCaso)) {
+          elegido = duenoCaso;
+          motivo = "ya lleva el caso";
+        } else {
+          const e = elegirResponsable(equipo, carga, tipo, minutos, { hoy });
+          elegido = e.responsable ?? e.sugerido ?? null;
+          if (elegido) motivo = e.responsable ? `${AREA_POR_TIPO[tipo]}, con espacio hoy` : `${AREA_POR_TIPO[tipo]}; todos llenos, es quien tiene más espacio`;
+        }
+        if (elegido && f.confidencial && !elegido.veConfidencial) {
+          elegido = null;
+          motivo = "Nadie con acceso a lo confidencial en esa área.";
+        }
+        const mismo = Boolean(elegido && elegido.id === f.responsable?.id);
+        if (elegido && !mismo) carga.push({ responsableId: elegido.id, minutos, vencimiento: hoy, estado: "pendiente" });
+        return {
+          tarea: f.documentId,
+          persona: elegido ? { documentId: elegido.documentId, nombre: elegido.nombre } : null,
+          motivo: mismo ? "ya la tiene" : motivo,
+        };
+      });
+      ctx.body = { data };
+    },
+
     async find(ctx) {
       const user = ctx.state.user;
       if (!user) return ctx.unauthorized();

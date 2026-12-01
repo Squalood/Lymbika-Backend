@@ -19,6 +19,13 @@ export default {
       config: { auth: { scope: ['api::case.case.update'] }, policies: [], middlewares: [] },
     },
     {
+      // Solo sugiere (no escribe): basta con poder ver casos.
+      method: 'POST',
+      path: '/tareas/reparto',
+      handler: 'tarea.reparto',
+      config: { auth: { scope: ['api::case.case.find'] }, policies: [], middlewares: [] },
+    },
+    {
       method: 'PUT',
       path: '/tareas/:id/aceptar',
       handler: 'tarea.aceptar',
