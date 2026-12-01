@@ -31,6 +31,7 @@ import {
   paginacion,
 } from "../../case/utils/alcance";
 import { hoyLocal } from "../../case/utils/fechas";
+import { nombreCorto } from "../../operacion/utils/pacientes";
 import { responsableDeCitas } from "../../operacion/utils/citas";
 import { cargarEquipo, cargarTareasAbiertas, elegirResponsable, esOperativo, miembroPorId } from "../../operacion/utils/equipo";
 import { AREA_POR_TIPO, MINUTOS_POR_TIPO, TIPOS_SIN_CASO, TIPOS_TRABAJO, esConfidencial, type TipoTrabajo } from "../../operacion/utils/tipos";
@@ -50,12 +51,6 @@ const POPULATE = {
   autor: { select: CAMPOS_USUARIO },
 };
 
-/** "María Guadalupe Pérez" → "María P." (lo justo para reconocer a la persona). */
-function nombreCorto(n: unknown) {
-  const p = String(n ?? "").trim().split(/\s+/).filter(Boolean);
-  if (!p.length) return null;
-  return p.length > 2 ? `${p[0]} ${p[p.length - 2][0]}.` : p.length === 2 ? `${p[0]} ${p[1][0]}.` : p[0];
-}
 
 /**
  * Clave para reconocer al mismo paciente en casos distintos (duplicados): los
