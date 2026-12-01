@@ -9,6 +9,16 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### La bandeja sigue las etapas de Operación; Tu día pregunta — 2 de diciembre de 2026
+
+Pedido: textos encimados; el porcentaje y el checklist de lo que hay que anotar, mejor como pregunta; la secuencia de la bandeja basada en el dashboard de casos; los pendientes sin dueño, fáciles de identificar. Es solo frontend ([Lymbika-Frontend#34](https://github.com/Squalood/Lymbika-Frontend/pull/34)).
+- **Orden por etapas:** primero lo urgente y luego las mismas etapas de Operación (valoración y plan → opciones y decisión → programación y atención → seguimiento). La lista lleva encabezados por etapa y la tarjeta muestra la etapa con las barritas de Operación.
+- **Sin dueño:** la tarjeta lista quiénes son, con la clase de trabajo, el paciente, el procedimiento y la etapa.
+- **Tu día:** una pregunta rápida a la vez, sacada de la captura del panel y de los registros esperados, con "Anotar" o "Después", en lugar del anillo y el checklist.
+- **Textos encimados:** se corrigió la barra superior en el teléfono, el buscador en pantallas medianas y el botón flotante, que ahora es una barra fija abajo. Revisado con un script que busca textos encimados en 360, 390, 768, 1024, 1280 y 1440 px, en las dos vistas.
+- Pruebas: `tsc`, `eslint` y `next build` sin errores, más Playwright con Strapi simulado.
+- Sin revisión de Adrián.
+
 ### Avisos más digeribles y perfil de Adilene (project manager) — 2 de diciembre de 2026
 
 Pedido: a Adilene le llegaban 6 correos al día (brief, excepciones, dos preguntas, supervisión y reporte), difíciles de digerir y con cosas que son de Marco. Ella es project manager y experta en regulación sanitaria, y puede llevar prospectos y visitas a médicos. Se pidió uno en la mañana, otro a las 5 para ver cómo va el equipo y un recordatorio ocasional para que entre.
