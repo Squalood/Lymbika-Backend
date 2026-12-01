@@ -48,6 +48,60 @@ const POPULATE = {
   autor: { select: CAMPOS_USUARIO },
 };
 
+/** "María Guadalupe Pérez" → "María P." (lo justo para reconocer a la persona). */
+function nombreCorto(n: unknown) {
+  const p = String(n ?? "").trim().split(/\s+/).filter(Boolean);
+  if (!p.length) return null;
+  return p.length > 2 ? `${p[0]} ${p[p.length - 2][0]}.` : p.length === 2 ? `${p[0]} ${p[1][0]}.` : p[0];
+}
+
+/** Datos de los casos para la bandeja, en 2 consultas (casos y su último movimiento). */
+async function detallesDeCasos(ids: string[]) {
+  const mapa = new Map<string, any>();
+  const unicos = [...new Set(ids)];
+  if (!unicos.length) return mapa;
+  const casos = await strapi.db.query("api::case.case").findMany({
+    where: { documentId: { $in: unicos } },
+    select: ["documentId", "caseNumber", "fullName", "estado", "nextAction", "nextActionDue", "quoteAmount", "quotePresented", "surgeryDate"],
+    populate: {
+      medical_service: { select: ["name"] },
+      hospital: { select: ["hospitalName"] },
+      selected_doctor: { select: ["doctorName"] },
+      nextActionOwner: { select: CAMPOS_USUARIO },
+    },
+  });
+  const actividades = await strapi.db.query("api::actividad.actividad").findMany({
+    where: { caso: { documentId: { $in: unicos } }, tipo: { $in: ["nota", "captura", "cambio_etapa", "resumen"] } },
+    select: ["texto", "tipo", "fecha", "datos"],
+    populate: { caso: { select: ["documentId"] } },
+    orderBy: [{ fecha: "desc" }],
+    limit: unicos.length * 5,
+  });
+  const ultimo = new Map<string, any>();
+  for (const a of actividades) {
+    const id = a.caso?.documentId;
+    // Un registro confidencial no se muestra (C2).
+    if (!id || ultimo.has(id) || (a.datos as any)?.confidencial === true) continue;
+    ultimo.set(id, { texto: String(a.texto ?? "").replace(/\s+/g, " ").slice(0, 140), fecha: a.fecha });
+  }
+  for (const c of casos) {
+    mapa.set(c.documentId, {
+      paciente: nombreCorto(c.fullName),
+      servicio: c.medical_service?.name ?? null,
+      hospital: c.hospital?.hospitalName ?? null,
+      doctor: c.selected_doctor?.doctorName ?? null,
+      estado: c.estado ?? null,
+      siguientePaso: c.nextAction ?? null,
+      fechaSiguiente: c.nextActionDue ?? null,
+      responsableCaso: miembro(c.nextActionOwner),
+      cotizacion: c.quoteAmount != null ? { monto: Number(c.quoteAmount), presentada: Boolean(c.quotePresented) } : null,
+      cirugia: c.surgeryDate ?? null,
+      ultimoMovimiento: ultimo.get(c.documentId) ?? null,
+    });
+  }
+  return mapa;
+}
+
 export function dtoTarea(fila) {
   if (!fila) return null;
   return {
@@ -143,6 +197,9 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       if (q.hoy === "true") filtros.push({ vencimiento: { $lte: hoy } });
       if (q.aceptacion === "pendiente_aceptacion") filtros.push({ aceptacion: { $eq: "pendiente_aceptacion" } });
       if (typeof q.tipo === "string") filtros.push({ tipoTrabajo: { $in: q.tipo.split(",") } });
+      // "Resuelto hoy" de la bandeja: lo cerrado desde la medianoche de Juárez
+      // (MST, -07:00; en horario de verano queda 1 h corrido, suficiente para la vista).
+      if (q.completadasHoy === "true") filtros.push({ completadaEn: { $gte: new Date(`${hoy}T00:00:00-07:00`).toISOString() } });
       const where = { $and: filtros };
 
       const [filas, total] = await Promise.all([
@@ -155,8 +212,13 @@ export default factories.createCoreController(UID, ({ strapi }) => {
         }),
         strapi.db.query(UID).count({ where }),
       ]);
+      // ?detalle=caso: lo necesario para reconocer el caso sin memorizar el folio
+      // (bandeja del asistente). Nombre corto del paciente, procedimiento,
+      // hospital, médico, responsable del caso, cotización y el último
+      // movimiento real de la bitácora. El alcance ya lo filtró `filtrosDeAlcance`.
+      const detalles = q.detalle === "caso" ? await detallesDeCasos(filas.map((f: any) => f.caso?.documentId).filter(Boolean)) : null;
       ctx.body = {
-        data: filas.map(dtoTarea),
+        data: filas.map((f: any) => ({ ...dtoTarea(f), ...(detalles ? { detalleCaso: f.caso?.documentId ? detalles.get(f.caso.documentId) ?? null : null } : {}) })),
         meta: { pagination: { page, pageSize, total, pageCount: Math.ceil(total / pageSize) } },
       };
     },

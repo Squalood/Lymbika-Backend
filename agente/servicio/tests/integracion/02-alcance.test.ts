@@ -95,3 +95,48 @@ describe("prueba 2: por los resúmenes", () => {
     expect([401, 403]).toContain(r2.status);
   });
 });
+
+describe("bandeja: GET /tareas?detalle=caso", () => {
+  it("trae nombre corto, procedimiento y último movimiento solo de casos propios", async () => {
+    const ctx = ctxDe(s, "esp1");
+    await crearTarea(ctx, { titulo: "Bandeja: revisar cotización", caso: "LYM-TEST-F01" });
+    const r = await api(s.usuarios.esp1.jwt, "GET", "/tareas?estado=abiertas&detalle=caso&pageSize=100");
+    expect(r.status).toBe(200);
+    const fila = r.json.data.find((t: any) => t.caso?.caseNumber === "LYM-TEST-F01");
+    expect(fila?.detalleCaso).toBeTruthy();
+    expect(typeof fila.detalleCaso.paciente).toBe("string");
+    expect(fila.detalleCaso.paciente.split(" ").length).toBeLessThanOrEqual(2); // nombre + inicial, nunca completo
+    // Nada de casos del doctor B en la bandeja del especialista.
+    expect(r.json.data.some((t: any) => ["LYM-TEST-F04", "LYM-TEST-F07", "LYM-TEST-M04"].includes(t.caso?.caseNumber))).toBe(false);
+    // Sin el parámetro, la respuesta no cambia.
+    const sin = await api(s.usuarios.esp1.jwt, "GET", "/tareas?estado=abiertas&pageSize=1");
+    expect(sin.json.data[0]).not.toHaveProperty("detalleCaso");
+  });
+});
+
+describe("bandeja: asignar desde la fila (lo mismo que hace el frontend)", () => {
+  it("asignar el caso guarda el responsable y deja la tarea en resueltas de hoy; delegar deja un traspaso", async () => {
+    const jwt = s.usuarios.coord1.jwt;
+    const otra = s.usuarios.coord2;
+    const op = `prueba-bandeja-${Date.now()}`;
+    const creada = await api(jwt, "POST", "/tareas", { data: { caso: s.casos.F02, titulo: "Asignar responsable a LYM-TEST-F02", opKey: `${op}-a` } });
+    expect([200, 201]).toContain(creada.status);
+    const id = creada.json.data.documentId;
+    // "Asignar caso": responsable de todo el caso y cierre de la tarea.
+    expect((await api(jwt, "PUT", `/cases/${s.casos.F02}`, { data: { nextActionOwner: otra.documentId } })).status).toBe(200);
+    expect((await api(jwt, "PUT", `/tareas/${id}`, { data: { estado: "hecha", evidencia: "Responsable del caso: coord2" } })).status).toBe(200);
+    // Tras "recargar": sale en resueltas de hoy con el responsable del caso.
+    const hoy = await api(jwt, "GET", "/tareas?estado=hecha&completadasHoy=true&detalle=caso&pageSize=100");
+    const fila = hoy.json.data.find((t: any) => t.documentId === id);
+    expect(fila?.evidencia).toBe("Responsable del caso: coord2");
+    expect(fila?.detalleCaso?.responsableCaso?.documentId).toBe(otra.documentId);
+    // "Asignar seguimiento": solo la tarea, como traspaso por aceptar.
+    const otraTarea = await api(jwt, "POST", "/tareas", { data: { caso: s.casos.F02, titulo: "Pedir resultados de LYM-TEST-F02", opKey: `${op}-b` } });
+    const id2 = otraTarea.json.data.documentId;
+    expect((await api(jwt, "PUT", `/tareas/${id2}`, { data: { responsable: otra.documentId } })).status).toBe(200);
+    const abiertas = await api(jwt, "GET", "/tareas?estado=abiertas&detalle=caso&pageSize=200");
+    const t2 = abiertas.json.data.find((t: any) => t.documentId === id2);
+    expect(t2?.responsable?.documentId).toBe(otra.documentId);
+    expect(t2?.aceptacion).toBe("pendiente_aceptacion");
+  });
+});
