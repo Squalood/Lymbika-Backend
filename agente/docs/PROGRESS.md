@@ -9,6 +9,10 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Propuestas para crecer (dirección) — 1 de diciembre de 2026
+
+Regla 33: con "¿qué propones?" (o los lunes, dentro de "¿qué hago?"), el asistente propone a dirección 2 o 3 acciones para la semana, cada una con el dato que la justifica, quién la ejecuta según su perfil y para cuándo, y las deja como tareas si le dicen que sí. Frontend: botón "¿Qué propones esta semana?". `tsc` y unitarias limpios. Sin revisión de Adrián.
+
 ### El asistente llena el dashboard por el equipo — 30 de noviembre de 2026
 
 **Pedido del Dr. Parra:** que el equipo no tenga que llenar el dashboard de operación. Regla 32: con los casos sin siguiente paso o sin responsable, el asistente lee hasta 5 y deja las propuestas (próxima acción, responsable, fecha) para aprobarlas con "Aprobar todas". Lo mismo cuando pegan un chat o cuentan cómo quedó algo. Frontend: el botón "Casos sin siguiente paso" ahora pide eso en lugar de solo los folios. Además, respuestas más cortas (regla 22: máximo 5 puntos en 2 o 3 secciones, el detalle si lo pide) y, en el frontend, cada sección con su color según el emoji del título. `tsc` y pruebas unitarias limpios. Sin revisión de Adrián.
