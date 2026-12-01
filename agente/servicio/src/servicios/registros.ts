@@ -124,7 +124,7 @@ export async function contextoDeRutina(ctx: Contexto): Promise<string | null> {
   const fecha = new Intl.DateTimeFormat("es-MX", { timeZone: "America/Ciudad_Juarez", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(ahora);
   partes.push(`Hoy: ${fecha} (hora de Ciudad Juárez).`);
   const p = d.persona ?? {};
-  partes.push(`Escribe: ${corta(p.nombre, 60) || "integrante del equipo"}${p.horario ? ` · horario ${p.horario}${p.enJornada === false ? " (fuera de horario ahora)" : ""}` : ""}${p.areas?.length ? ` · áreas: ${p.areas.join(", ")}` : ""}${p.nivel ? ` · nivel ${corta(p.nivel, 30)}` : ""}.`);
+  partes.push(`Escribe: ${corta(p.nombre, 60) || "integrante del equipo"}${p.horario ? ` · horario ${p.horario}${p.enJornada === false ? " (fuera de horario ahora)" : ""}` : ""}${p.areas?.length ? ` · áreas: ${p.areas.join(", ")}` : ""}${p.nivel ? ` · nivel ${corta(p.nivel, 30)}` : ""}${p.especialista ? " · médico especialista (solo ve a sus pacientes)" : ""}.`);
   const r = d.rutina;
   if (r) {
     if (r.puesto) partes.push(`Puesto: ${corta(r.puesto, 120)}.`);

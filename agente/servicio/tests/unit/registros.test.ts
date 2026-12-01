@@ -67,6 +67,8 @@ describe("contexto de rutina del primer mensaje", () => {
   });
 
   it("sin rutina o si Strapi falla, no agrega nada", async () => {
+    const medico = await contextoDeRutina(ctxCon({ "/operacion/mi-rutina": { data: { persona: { nombre: "Dra. Prueba", especialista: true }, rutina: null } } }).ctx);
+    expect(medico).toContain("médico especialista");
     expect(await contextoDeRutina(ctxCon({}).ctx)).toBeNull();
     expect(await contextoDeRutina(ctxCon({ "/operacion/mi-rutina": { data: {} } }).ctx)).toBeNull();
   });
