@@ -1,4 +1,4 @@
-# Guía de la plataforma del asistente (estado al 1-dic-2026)
+# Guía de la plataforma del asistente (estado al 1-dic-2026, noche)
 
 Para quien continúe el trabajo (persona o IA). Resume cómo funciona hoy; el detalle de cada entrega está en `PROGRESS.md` y las reglas de trabajo en `CLAUDE.md` (raíz y `agente/`). Este repositorio es público: aquí no van nombres del equipo, horarios, enlaces internos ni datos de pacientes.
 
@@ -24,6 +24,15 @@ Flujo de un mensaje: navegador → Server Action (Amplify) → servicio del asis
 - **Propuestas**: tarjetas con Aprobar / Editar / Rechazar; **Aprobar todas**. Nada se guarda sin aprobar.
 - **Atajos**: Llena los casos sin siguiente paso (de 5 en 5), ¿Qué propones esta semana? (dirección), atender mensaje e importar chat de WhatsApp.
 - **← Panel** regresa al dashboard; "Ir a Operación" al CRM de casos.
+
+### Agregado el 1-dic (tarde)
+- **Lo siguiente** (una cosa a la vez, con color): escalado > vencida > para hoy > su bloque > "Empieza por…" > lo que falta registrar > entrega de turno. Botones **Ayúdame** / **Ya quedó**; lo demás en **Ver todo**.
+- **Tus herramientas** (4 botones según puesto): médico, dirección general, dirección médica (cotizaciones, números del mes, aseguradoras, pagos), agenda, seguimiento, cotizaciones, control. Incluye **Foto al paciente**, **Pregúntame por mis casos** y **Entrega de turno**.
+- **El equipo de un vistazo** (semáforo por persona): solo control y dirección general.
+- **Foto al paciente**: busca por nombre, comprime en el teléfono y sube a los documentos del caso por `POST /api/cases/by-token/:token/documents` (la misma ruta de Operación). El asistente no la lee (A1).
+- **Aviso por WhatsApp**: al dejar una tarea a otra persona, tarjeta `aviso_tarea` con botón `wa.me` a su número (`GET /operacion/equipo` trae `whatsapp` y `documentId`).
+- **Respuestas con botones**: si la respuesta termina en `Opciones: A · B · C`, la interfaz las muestra como botones.
+- **Correo de rutinas**: solo título, notas y puntos (sin datos crudos).
 
 ## 4. Quién ve qué
 
@@ -58,6 +67,12 @@ Flujo de un mensaje: navegador → Server Action (Amplify) → servicio del asis
 - 31: lo periódico de cada perfil (lunes, viernes, cierre de mes).
 - 32: llena el dashboard por el equipo (casos sin siguiente paso, de 5 en 5, para "Aprobar todas").
 - 33: propuestas para crecer (dirección): 2 o 3 acciones por semana con el dato, quién y cuándo.
+- 34: médicos: "¿qué hago?" = sus pacientes; nunca diagnóstico.
+- 35: fluido: supone y avisa; pregunta solo si hay ambigüedad; cierra con "Opciones:".
+- 36: ayuda a registrar lo que falta en un solo paso, sin presión.
+- 37: entrega de turno para quien sigue (tarea + aviso).
+- 38: pregunta para llenar casos (busca primero en bitácora, WhatsApp, registros y Drive).
+- 10 (cambiada): pacientes por nombre; en el chat nombre de pila + folio; en reportes y correos, solo folio.
 - Siempre: el modelo interpreta, el backend autoriza; identidad del JWT; no diagnostica; nada se escribe sin aprobación salvo notas, registros y tareas.
 
 ## 8. Lecciones del despliegue (30-nov / 1-dic)
@@ -74,7 +89,19 @@ Flujo de un mensaje: navegador → Server Action (Amplify) → servicio del asis
 
 ## 10. Siguiente trabajo sugerido
 
-0. **Rehacer el avance de "Mi jornada" (prioridad).** Las palomitas por bloque no sirven: se marcan sin leer. El porcentaje debe salir de evidencia, no de autodeclaración: lo que su perfil pide registrar y ya registró, tareas cerradas con evidencia y casos que se movieron en cada bloque. Si se pide una confirmación, que sea el resultado concreto del bloque ("¿cuántas citas confirmaste?") que el asistente registra, no una casilla. Guardarlo en el servidor para verlo por persona en el indicador de dirección.
-1. Regla para especialistas: "¿Qué hago?" con sus consultas de hoy, cirugías próximas con lo que falta y estudios pendientes de sus pacientes.
-2. Botón "Avisar a <persona> por WhatsApp" al crear una tarea para alguien (con `user.whatsapp`).
-3. Revisión de Adrián: C1, C5, C7–C18 (C2, C3 y C6 hechos).
+0. **Bandeja lista cada mañana (prioridad).** A las 7:30 (lun–vie, `America/Ciudad_Juarez`), por cada persona con jornada, el asistente prepara sin que nadie pregunte:
+   (a) confirmaciones de las citas de mañana, redactadas, con botón de WhatsApp;
+   (b) sus casos sin movimiento con propuesta (próxima acción, responsable, fecha).
+   Al abrir, "Lo siguiente" dice "Te dejé N cosas listas" y se aprueban con "Aprobar todas".
+   Requisitos:
+   - Propuestas persistentes en Strapi (colección nueva en la zona del asistente, p. ej. `propuesta-pendiente`): dueño, tipo, contenido firmado, caso, versión del caso (para no pisar cambios), caducidad de 24 h y estado (pendiente, aprobada, rechazada, caducada).
+   - El token firmado actual sigue siendo la autorización al aplicar.
+   - Corrida idempotente por persona y día (`opKey bandeja:<persona>:<día>`).
+   - Tope de gasto por corrida y por día (variables apagadas por defecto); sin `OPERACION_CRON=true` no corre.
+   - Registro de cada corrida (personas, propuestas y costo).
+   - Pruebas: no duplica al correr dos veces; caduca; si el caso cambió, la propuesta se marca vieja; respeta el alcance (médicos y confidencial).
+   - Avisar a dirección (A1): es el mismo tipo de dato que hoy, con más volumen.
+1. **Calendario de Lymbika**: herramienta para juntas y recordatorios del equipo en un Google Calendar compartido con la cuenta de servicio (ya existe la integración para agendas de médicos en `servicios/calendario.ts`).
+2. **WhatsApp entrante (API oficial de WhatsApp Business)**: proyecto aparte; necesita número dedicado y verificación de Meta.
+3. Rehacer el avance de "Mi jornada" con evidencia (las palomitas se marcan sin leer).
+4. Revisión de Adrián: C1, C5, C7–C18.
