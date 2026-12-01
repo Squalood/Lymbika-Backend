@@ -70,7 +70,8 @@
         "master_v2",
         "equipo"
       ],
-      "default": "equipo"
+      "default": "equipo",
+      "private": true
     },
     "notaValidacion": {
       "type": "text",

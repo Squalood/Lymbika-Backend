@@ -14,13 +14,13 @@ Registros en el catálogo maestro: **100**. Procedimientos publicados en Strapi:
 | cancer-de-mama | Cirugía de cáncer de mama | Mastectomía o tumorectomía | master_v2 | — | — |
 | cateter-puerto-quimioterapia | Catéter para quimioterapia | Colocación de reservorio venoso (port) | master_v2 | — | — |
 | prostatectomia-radical | Cirugía de cáncer de próstata | Prostatectomía radical | master_v2 | — | — |
-| hernia-inguinal-pediatrica | Cirugía de hernia en niños | Herniorrafia inguinal pediátrica | selector_sede | Star Médica | — |
-| orquidopexia | Cirugía de testículo no descendido | Orquidopexia | selector_sede | Star Médica | — |
+| hernia-inguinal-pediatrica | Cirugía de hernia en niños | Herniorrafia inguinal pediátrica | selector_sede | — | Star Médica |
+| orquidopexia | Cirugía de testículo no descendido | Orquidopexia | selector_sede | — | Star Médica |
 | discectomia-endoscopica | Cirugía de hernia de disco lumbar | Discectomía endoscópica de columna | master_v2 | — | — |
-| descompresion-lumbar | Cirugía para estenosis lumbar | Descompresión lumbar | selector_sede, master_v2 | Star Médica, UME | — |
+| descompresion-lumbar | Cirugía para estenosis lumbar | Descompresión lumbar | selector_sede, master_v2 | — | Star Médica, UME |
 | tumor-cerebral | Cirugía de tumor cerebral | Craneotomía para resección de tumor | master_v2 | — | — |
-| ligadura-de-trompas | Ligadura de trompas | Oclusión tubárica bilateral (OTB) laparoscópica | selector_sede, master_v2 | Star Médica | — |
-| conizacion-cervical | Conización del cuello del útero | Conización cervical | selector_sede | Star Médica | — |
+| ligadura-de-trompas | Ligadura de trompas | Oclusión tubárica bilateral (OTB) laparoscópica | selector_sede, master_v2 | — | Star Médica |
+| conizacion-cervical | Conización del cuello del útero | Conización cervical | selector_sede | — | Star Médica |
 | litotricia | Cirugía de piedras en el riñón o uréter | Litotricia | master_v2 | — | — |
 | varicocele | Cirugía de varicocele | Varicocelectomía | master_v2 | — | Cirugía Especializada, UME |
 | escleroterapia | Tratamiento de arañitas en las piernas | Escleroterapia | master_v2 | — | — |
@@ -33,25 +33,40 @@ Registros en el catálogo maestro: **100**. Procedimientos publicados en Strapi:
 | endoscopia-alta | Endoscopia | Endoscopia digestiva alta | master_v2 | — | — |
 | colonoscopia | Colonoscopia | Colonoscopia | master_v2 | — | — |
 
-## Necesitan validación por sede (Star Médica / UME)
+## Decisiones pendientes por procedimiento y sede (Star Médica / UME)
 
-El Excel marca SÍ, pero ni Strapi ni el selector del paquete lo confirman.
+28 asignaciones procedimiento-hospital en 22 procedimientos distintos. Ninguna se publica en la sede hasta que se confirme.
 
-| Clave | Paciente | Por confirmar |
-|---|---|---|
-| funduplicatura-de-nissen | Cirugía para el reflujo | Star Médica, UME |
-| manga-gastrica | Manga gástrica | Star Médica |
-| bypass-gastrico | Bypass gástrico | Star Médica |
-| tiroidectomia-oncologica | Cirugía de cáncer de tiroides | Star Médica, UME |
-| cancer-de-colon | Cirugía de cáncer de colon | Star Médica |
-| histerectomia-laparoscopica | Cirugía para retirar la matriz | Star Médica, UME |
-| quiste-de-ovario-laparoscopico | Cirugía de quiste de ovario | UME |
-| legrado-uterino | Legrado uterino | UME |
-| histeroscopia | Revisión del útero con cámara | Star Médica |
-| varicocele | Cirugía de varicocele | UME |
-| amigdalectomia | Cirugía de amígdalas | UME |
-| artroscopia-de-rodilla | Artroscopia de rodilla | UME |
-| manguito-rotador | Cirugía de hombro (manguito rotador) | UME |
+| Paciente | Nombre médico | Hospital | Fuente | ¿Otra sede confirmada? |
+|---|---|---|---|---|
+| Cirugía de hernia abdominal | Hernioplastia de pared abdominal | UME | Excel maestro v2 + selector del prototipo | Cirugía Especializada, Hospital Ángeles, Hospital EMA, Star Médica |
+| Cirugía para el reflujo | Funduplicatura de Nissen laparoscópica | Star Médica | Excel maestro v2 | no (queda en borrador) |
+| Cirugía para el reflujo | Funduplicatura de Nissen laparoscópica | UME | Excel maestro v2 | no (queda en borrador) |
+| Manga gástrica | Gastrectomía en manga laparoscópica | Star Médica | Excel maestro v2 | no (queda en borrador) |
+| Bypass gástrico | Bypass gástrico en Y de Roux | Star Médica | Excel maestro v2 | no (queda en borrador) |
+| Cirugía de cáncer de tiroides | Tiroidectomía oncológica | Star Médica | Excel maestro v2 | no (queda en borrador) |
+| Cirugía de cáncer de tiroides | Tiroidectomía oncológica | UME | Excel maestro v2 | no (queda en borrador) |
+| Cirugía de cáncer de colon | Resección colorrectal oncológica | Star Médica | Excel maestro v2 | no (queda en borrador) |
+| Cirugía de hernia en niños | Herniorrafia inguinal pediátrica | Star Médica | selector del prototipo | no (queda en borrador) |
+| Cirugía de testículo no descendido | Orquidopexia | Star Médica | selector del prototipo | no (queda en borrador) |
+| Cirugía de hernia de disco lumbar | Microdiscectomía lumbar | UME | selector del prototipo | Hospital Ángeles, Hospital EMA, Star Médica |
+| Cirugía para estenosis lumbar | Descompresión lumbar | Star Médica | selector del prototipo | no (queda en borrador) |
+| Cirugía para estenosis lumbar | Descompresión lumbar | UME | selector del prototipo | no (queda en borrador) |
+| Cirugía para retirar la matriz | Histerectomía laparoscópica | Star Médica | Excel maestro v2 | no (queda en borrador) |
+| Cirugía para retirar la matriz | Histerectomía laparoscópica | UME | Excel maestro v2 | no (queda en borrador) |
+| Cirugía de quiste de ovario | Quistectomía ovárica laparoscópica | Star Médica | Excel maestro v2 + selector del prototipo | no (queda en borrador) |
+| Cirugía de quiste de ovario | Quistectomía ovárica laparoscópica | UME | Excel maestro v2 | no (queda en borrador) |
+| Ligadura de trompas | Oclusión tubárica bilateral (OTB) laparoscópica | Star Médica | Excel maestro v2 + selector del prototipo | no (queda en borrador) |
+| Legrado uterino | Legrado (dilatación y curetaje) | Star Médica | Excel maestro v2 + selector del prototipo | no (queda en borrador) |
+| Legrado uterino | Legrado (dilatación y curetaje) | UME | Excel maestro v2 | no (queda en borrador) |
+| Conización del cuello del útero | Conización cervical | Star Médica | selector del prototipo | no (queda en borrador) |
+| Revisión del útero con cámara | Histeroscopía diagnóstica u operatoria | Star Médica | Excel maestro v2 | no (queda en borrador) |
+| Cirugía de piedras en el riñón o uréter | Ureteroscopía rígida | Star Médica | selector del prototipo | UME |
+| Vasectomía | Vasectomía | Star Médica | selector del prototipo | Cirugía Especializada, UME |
+| Cirugía de varicocele | Varicocelectomía | UME | Excel maestro v2 | no (queda en borrador) |
+| Cirugía de amígdalas | Amigdalectomía | UME | Excel maestro v2 | Cirugía Especializada, Hospital EMA, Star Médica |
+| Artroscopia de rodilla | Artroscopia de rodilla | UME | Excel maestro v2 | Cirugía Especializada, Hospital EMA, Star Médica |
+| Cirugía de hombro (manguito rotador) | Reparación artroscópica del manguito rotador | UME | Excel maestro v2 | no (queda en borrador) |
 
 ## Registros sin ninguna sede confirmada (quedan en borrador)
 
@@ -68,7 +83,10 @@ El Excel marca SÍ, pero ni Strapi ni el selector del paquete lo confirman.
 - cancer-de-mama — Cirugía de cáncer de mama
 - cateter-puerto-quimioterapia — Catéter para quimioterapia
 - prostatectomia-radical — Cirugía de cáncer de próstata
+- hernia-inguinal-pediatrica — Cirugía de hernia en niños
+- orquidopexia — Cirugía de testículo no descendido
 - discectomia-endoscopica — Cirugía de hernia de disco lumbar
+- descompresion-lumbar — Cirugía para estenosis lumbar
 - remodelacion-selar — Cirugía de silla turca vacía
 - tumor-cerebral — Cirugía de tumor cerebral
 - infiltracion-de-columna — Infiltración de columna
@@ -76,6 +94,10 @@ El Excel marca SÍ, pero ni Strapi ni el selector del paquete lo confirman.
 - miomectomia-abdominal — Cirugía de miomas
 - histerectomia-laparoscopica — Cirugía para retirar la matriz
 - histerectomia-vaginal — Cirugía para retirar la matriz
+- quiste-de-ovario-laparoscopico — Cirugía de quiste de ovario
+- ligadura-de-trompas — Ligadura de trompas
+- legrado-uterino — Legrado uterino
+- conizacion-cervical — Conización del cuello del útero
 - histeroscopia — Revisión del útero con cámara
 - bartolino — Cirugía de quiste de Bartolino
 - litotricia — Cirugía de piedras en el riñón o uréter
@@ -120,29 +142,48 @@ El Excel marca SÍ, pero ni Strapi ni el selector del paquete lo confirman.
 
 ## Notas de validación
 
-- **hernia-abdominal**: En Strapi también existe "Plastía abdominal (hernia)" (plastia-abdominal-hernia, sin hospitales): probable duplicado.
+- **hernia-abdominal**: En Strapi también existe "Plastía abdominal (hernia)" (plastia-abdominal-hernia, sin hospitales): probable duplicado. Sede pendiente: UME (solo Excel maestro v2 y selector del prototipo).
+- **funduplicatura-de-nissen**: Sede pendiente: Star Médica (solo Excel maestro v2). Sede pendiente: UME (solo Excel maestro v2).
+- **manga-gastrica**: Sede pendiente: Star Médica (solo Excel maestro v2).
+- **bypass-gastrico**: Sede pendiente: Star Médica (solo Excel maestro v2).
 - **minibypass-gastrico**: En Strapi está bajo Cirugía General; el Excel lo agrupa en Cirugía Bariátrica.
+- **tiroidectomia-oncologica**: Sede pendiente: Star Médica (solo Excel maestro v2). Sede pendiente: UME (solo Excel maestro v2).
+- **cancer-de-colon**: Sede pendiente: Star Médica (solo Excel maestro v2).
+- **hernia-inguinal-pediatrica**: Sede pendiente: Star Médica (solo selector del prototipo).
+- **orquidopexia**: Sede pendiente: Star Médica (solo selector del prototipo).
+- **hernia-discal-lumbar**: Sede pendiente: UME (solo selector del prototipo).
 - **discectomia-endoscopica**: El Excel la ubica en Traumatología y Ortopedia.
-- **histerectomia-laparoscopica**: En Strapi también existe "Histerectomia Total" (histerectomia-total, sin landing ni hospitales): el Excel la tarifa como laparoscópica. Probable duplicado.
-- **quiste-de-ovario-laparoscopico**: En Strapi también existe "Quistectomía ovárica (laparoscópica)" (quistectomia-ovarica-laparoscopica, sin landing): probable duplicado.
+- **descompresion-lumbar**: Sede pendiente: Star Médica (solo selector del prototipo). Sede pendiente: UME (solo selector del prototipo).
+- **histerectomia-laparoscopica**: En Strapi también existe "Histerectomia Total" (histerectomia-total, sin landing ni hospitales): el Excel la tarifa como laparoscópica. Probable duplicado. Sede pendiente: Star Médica (solo Excel maestro v2). Sede pendiente: UME (solo Excel maestro v2).
+- **quiste-de-ovario-laparoscopico**: En Strapi también existe "Quistectomía ovárica (laparoscópica)" (quistectomia-ovarica-laparoscopica, sin landing): probable duplicado. Sede pendiente: Star Médica (solo Excel maestro v2 y selector del prototipo). Sede pendiente: UME (solo Excel maestro v2).
+- **ligadura-de-trompas**: Sede pendiente: Star Médica (solo Excel maestro v2 y selector del prototipo).
+- **legrado-uterino**: Sede pendiente: Cirugía Especializada (solo Excel maestro v2). Sede pendiente: Star Médica (solo Excel maestro v2 y selector del prototipo). Sede pendiente: UME (solo Excel maestro v2).
+- **conizacion-cervical**: Sede pendiente: Star Médica (solo selector del prototipo).
+- **histeroscopia**: Sede pendiente: Star Médica (solo Excel maestro v2).
+- **ureteroscopia-rigida**: Sede pendiente: Star Médica (solo selector del prototipo).
+- **vasectomia**: Sede pendiente: Star Médica (solo selector del prototipo).
+- **varicocele**: Sede pendiente: Cirugía Especializada (solo Excel maestro v2). Sede pendiente: UME (solo Excel maestro v2).
 - **circuncision-laser**: En Strapi está bajo Cirugía Pediátrica; aquí se agrupa con la circuncisión de adultos (Urología).
 - **cateter-jj-colocacion**: En Strapi hay dos registros: colocacion-de-cateter-jj (sin especialidad) y colocacion-cateter-jj (Urología, sin landing). Probable duplicado.
+- **amigdalectomia**: Sede pendiente: UME (solo Excel maestro v2).
+- **artroscopia-de-rodilla**: Sede pendiente: UME (solo Excel maestro v2).
+- **manguito-rotador**: Sede pendiente: UME (solo Excel maestro v2).
 - **tenodesis**: En Strapi no tiene especialidad asignada.
 - **aumento-mamario**: En Strapi también existe "Mamoplastia en aumento" (mamoplastia-en-aumento, sin hospitales): probable duplicado.
 - **endoscopia-alta**: Strapi no tiene especialidad de Gastroenterología/Endoscopia.
 - **colonoscopia**: Strapi no tiene especialidad de Gastroenterología/Endoscopia.
 
-## Tarifas del Excel que conviene revisar (no se importan)
+## Precios del Excel: no se publican
 
-La importación no toca precios. Aun así, al cruzar la hoja "Tarifas por Hospital" saltan:
-- **Reparación de Hernia abdominal en UME: 1,500 MXN**, contra 30,500 en Star Médica. Parece un error de captura.
+La importación no escribe precios ni `service-rate`, y el selector no muestra tarifas del Excel. Quedan para revisión:
+- **Reparación de Hernia abdominal en UME: 1,500 MXN** (Star Médica: 30,500). Parece error de captura.
 - **Parto por Cesárea en UME: 15,500 MXN**, menor que el parto normal en UME (30,250).
-- "Cesárea Premium" y "Cirugía Pediátrica" del Excel son un paquete y una especialidad, no procedimientos: no se crearon como registro.
+- "Cesárea Premium" y "Cirugía Pediátrica" del Excel son un paquete y una especialidad, no procedimientos.
 
-## Sedes confirmadas por el selector del paquete sin respaldo en Strapi
+## Posibles duplicados en Strapi (para revisión, no se borró nada)
 
-Star Médica: hernia en niños, orquidopexia, descompresión lumbar, quistectomía ovárica laparoscópica,
-ligadura de trompas, legrado uterino, conización cervical, ureteroscopía rígida y vasectomía.
-UME: hernia abdominal, hernia de disco lumbar (microdiscectomía) y descompresión lumbar.
-Se tomaron como confirmadas porque son el selector que el equipo armó para cada sede; si alguna no
-aplica, basta con quitar la sede en el admin.
+1. `plastia-abdominal-hernia` ↔ `reparacion-de-hernia-abdominal`
+2. `histerectomia-total` ↔ `histerectomia-laparoscopica`
+3. `quistectomia-ovarica-laparoscopica` ↔ `reseccion-de-quiste-de-ovario-laparoscopico`
+4. `colocacion-cateter-jj` ↔ `colocacion-de-cateter-jj`
+5. `mamoplastia-en-aumento` ↔ `aumento-mamario`

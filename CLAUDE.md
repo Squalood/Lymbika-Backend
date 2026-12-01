@@ -80,6 +80,7 @@ Casi todos usan controller/service/router de fábrica (`factories.createCore*`, 
 ## Catálogo de cirugías de las unidades (dic-2026)
 - `catalogo-cirugia` (draft & publish): selector por nombre de los subsitios `lymbika.com/star-medica-juarez` y `/ume-juarez`. Nombre para paciente, nombre médico, `clave` (uid, llave de importación), sinónimos (texto separado por comas), `especialidad` (→ `service`), `grupo` + `tecnica` (técnicas de un mismo procedimiento), `medical_service` (enlace al catálogo web; no lo reemplaza), `sedes` (→ `hospital`, filtra qué se ve en cada subsitio), `sedesPorConfirmar` y `notaValidacion` (privados), `destacado`, `orden`, `fuente`.
 - Relaciones unidireccionales: no se tocó el schema de `hospital`, `service` ni `medical-service`. No guarda precios.
+- Una sede solo está confirmada si el catálogo web (medical-service.hospitals) la tiene; selector del prototipo y Excel solo proponen (`sedesPorConfirmar` + nota). `fuente`, `sedesPorConfirmar` y `notaValidacion` son privados, y el controller fuerza `status=published` salvo con API token (Strapi 5 dejaría a cualquiera con `find` pedir `?status=draft`).
 - Importación idempotente por REST: `scripts/importar-catalogo-cirugias.js` (guía y comparación de fuentes en `scripts/catalogo-cirugias/`). Permiso `find`/`findOne` público por entorno (admin).
 
 ## Agentes de IA trabajando en este repo

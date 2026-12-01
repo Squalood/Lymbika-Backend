@@ -33,6 +33,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -63,6 +64,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -98,10 +100,20 @@
     "cirugia-especializada",
     "hospital-angeles",
     "hospital-ema",
-    "star-medica",
+    "star-medica"
+   ],
+   "sedesPorConfirmar": [
     "ume"
    ],
-   "sedesPorConfirmar": [],
+   "pendientes": [
+    {
+     "sede": "ume",
+     "fuentes": [
+      "master_v2",
+      "selector_sede"
+     ]
+    }
+   ],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -110,7 +122,7 @@
    ],
    "destacado": true,
    "nuevo": false,
-   "notaValidacion": "En Strapi también existe \"Plastía abdominal (hernia)\" (plastia-abdominal-hernia, sin hospitales): probable duplicado.",
+   "notaValidacion": "En Strapi también existe \"Plastía abdominal (hernia)\" (plastia-abdominal-hernia, sin hospitales): probable duplicado. Sede pendiente: UME (solo Excel maestro v2 y selector del prototipo).",
    "orden": 2
   },
   {
@@ -136,6 +148,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -162,6 +175,7 @@
    "medicalService": "plastia-inguinal-bilateral-laparoscopica",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -192,6 +206,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -223,6 +238,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -255,6 +271,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -289,6 +306,20 @@
     "star-medica",
     "ume"
    ],
+   "pendientes": [
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "master_v2"
+     ]
+    },
+    {
+     "sede": "ume",
+     "fuentes": [
+      "master_v2"
+     ]
+    }
+   ],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -296,7 +327,7 @@
    ],
    "destacado": false,
    "nuevo": false,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: Star Médica (solo Excel maestro v2). Sede pendiente: UME (solo Excel maestro v2).",
    "orden": 108
   },
   {
@@ -314,6 +345,7 @@
    "medicalService": "biopsia-anestesia-general",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -338,6 +370,7 @@
    "medicalService": "biopsia-local-y-sedacion",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -367,6 +400,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -397,13 +431,21 @@
    "sedesPorConfirmar": [
     "star-medica"
    ],
+   "pendientes": [
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "master_v2"
+     ]
+    }
+   ],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
    ],
    "destacado": false,
    "nuevo": true,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: Star Médica (solo Excel maestro v2).",
    "orden": 112
   },
   {
@@ -425,13 +467,21 @@
    "sedesPorConfirmar": [
     "star-medica"
    ],
+   "pendientes": [
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "master_v2"
+     ]
+    }
+   ],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
    ],
    "destacado": false,
    "nuevo": true,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: Star Médica (solo Excel maestro v2).",
    "orden": 113
   },
   {
@@ -451,6 +501,7 @@
    "medicalService": "minibypass-gastrico",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -476,6 +527,7 @@
    "medicalService": null,
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
@@ -504,13 +556,27 @@
     "star-medica",
     "ume"
    ],
+   "pendientes": [
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "master_v2"
+     ]
+    },
+    {
+     "sede": "ume",
+     "fuentes": [
+      "master_v2"
+     ]
+    }
+   ],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
    ],
    "destacado": false,
    "nuevo": true,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: Star Médica (solo Excel maestro v2). Sede pendiente: UME (solo Excel maestro v2).",
    "orden": 116
   },
   {
@@ -532,13 +598,21 @@
    "sedesPorConfirmar": [
     "star-medica"
    ],
+   "pendientes": [
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "master_v2"
+     ]
+    }
+   ],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
    ],
    "destacado": false,
    "nuevo": true,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: Star Médica (solo Excel maestro v2).",
    "orden": 117
   },
   {
@@ -559,6 +633,7 @@
    "medicalService": null,
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
@@ -585,6 +660,7 @@
    "medicalService": null,
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
@@ -609,6 +685,7 @@
    "medicalService": null,
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
@@ -634,17 +711,25 @@
    "grupo": null,
    "tecnica": null,
    "medicalService": null,
-   "sedes": [
+   "sedes": [],
+   "sedesPorConfirmar": [
     "star-medica"
    ],
-   "sedesPorConfirmar": [],
+   "pendientes": [
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "selector_sede"
+     ]
+    }
+   ],
    "fuente": "selector_sede",
    "fuentes": [
     "selector_sede"
    ],
    "destacado": false,
    "nuevo": true,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: Star Médica (solo selector del prototipo).",
    "orden": 121
   },
   {
@@ -661,17 +746,25 @@
    "grupo": null,
    "tecnica": null,
    "medicalService": null,
-   "sedes": [
+   "sedes": [],
+   "sedesPorConfirmar": [
     "star-medica"
    ],
-   "sedesPorConfirmar": [],
+   "pendientes": [
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "selector_sede"
+     ]
+    }
+   ],
    "fuente": "selector_sede",
    "fuentes": [
     "selector_sede"
    ],
    "destacado": false,
    "nuevo": true,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: Star Médica (solo selector del prototipo).",
    "orden": 122
   },
   {
@@ -693,6 +786,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -726,10 +820,19 @@
    "sedes": [
     "hospital-angeles",
     "hospital-ema",
-    "star-medica",
+    "star-medica"
+   ],
+   "sedesPorConfirmar": [
     "ume"
    ],
-   "sedesPorConfirmar": [],
+   "pendientes": [
+    {
+     "sede": "ume",
+     "fuentes": [
+      "selector_sede"
+     ]
+    }
+   ],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -738,7 +841,7 @@
    ],
    "destacado": true,
    "nuevo": false,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: UME (solo selector del prototipo).",
    "orden": 24
   },
   {
@@ -758,6 +861,7 @@
    "medicalService": null,
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
@@ -784,11 +888,25 @@
    "grupo": null,
    "tecnica": null,
    "medicalService": null,
-   "sedes": [
+   "sedes": [],
+   "sedesPorConfirmar": [
     "star-medica",
     "ume"
    ],
-   "sedesPorConfirmar": [],
+   "pendientes": [
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "selector_sede"
+     ]
+    },
+    {
+     "sede": "ume",
+     "fuentes": [
+      "selector_sede"
+     ]
+    }
+   ],
    "fuente": "selector_sede",
    "fuentes": [
     "selector_sede",
@@ -796,7 +914,7 @@
    ],
    "destacado": false,
    "nuevo": true,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: Star Médica (solo selector del prototipo). Sede pendiente: UME (solo selector del prototipo).",
    "orden": 126
   },
   {
@@ -822,6 +940,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -848,6 +967,7 @@
    "medicalService": "aracnocele-sellar",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -873,6 +993,7 @@
    "medicalService": null,
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
@@ -900,6 +1021,7 @@
    "medicalService": "infiltracion-de-columna",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -925,6 +1047,7 @@
    "medicalService": "infiltracion-nervio-trigemino",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -956,6 +1079,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -983,6 +1107,7 @@
    "medicalService": "miomectomia-abdominal",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -1013,6 +1138,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -1043,6 +1169,20 @@
     "star-medica",
     "ume"
    ],
+   "pendientes": [
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "master_v2"
+     ]
+    },
+    {
+     "sede": "ume",
+     "fuentes": [
+      "master_v2"
+     ]
+    }
+   ],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -1050,7 +1190,7 @@
    ],
    "destacado": false,
    "nuevo": false,
-   "notaValidacion": "En Strapi también existe \"Histerectomia Total\" (histerectomia-total, sin landing ni hospitales): el Excel la tarifa como laparoscópica. Probable duplicado.",
+   "notaValidacion": "En Strapi también existe \"Histerectomia Total\" (histerectomia-total, sin landing ni hospitales): el Excel la tarifa como laparoscópica. Probable duplicado. Sede pendiente: Star Médica (solo Excel maestro v2). Sede pendiente: UME (solo Excel maestro v2).",
    "orden": 135
   },
   {
@@ -1068,6 +1208,7 @@
    "medicalService": "histerectomia-vaginal",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -1096,6 +1237,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -1119,11 +1261,25 @@
    "grupo": "quiste-de-ovario",
    "tecnica": "Laparoscópica",
    "medicalService": "reseccion-de-quiste-de-ovario-laparoscopico",
-   "sedes": [
-    "star-medica"
-   ],
+   "sedes": [],
    "sedesPorConfirmar": [
+    "star-medica",
     "ume"
+   ],
+   "pendientes": [
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "master_v2",
+      "selector_sede"
+     ]
+    },
+    {
+     "sede": "ume",
+     "fuentes": [
+      "master_v2"
+     ]
+    }
    ],
    "fuente": "catalogo_web",
    "fuentes": [
@@ -1133,7 +1289,7 @@
    ],
    "destacado": false,
    "nuevo": false,
-   "notaValidacion": "En Strapi también existe \"Quistectomía ovárica (laparoscópica)\" (quistectomia-ovarica-laparoscopica, sin landing): probable duplicado.",
+   "notaValidacion": "En Strapi también existe \"Quistectomía ovárica (laparoscópica)\" (quistectomia-ovarica-laparoscopica, sin landing): probable duplicado. Sede pendiente: Star Médica (solo Excel maestro v2 y selector del prototipo). Sede pendiente: UME (solo Excel maestro v2).",
    "orden": 138
   },
   {
@@ -1152,10 +1308,19 @@
    "grupo": null,
    "tecnica": null,
    "medicalService": null,
-   "sedes": [
+   "sedes": [],
+   "sedesPorConfirmar": [
     "star-medica"
    ],
-   "sedesPorConfirmar": [],
+   "pendientes": [
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "master_v2",
+      "selector_sede"
+     ]
+    }
+   ],
    "fuente": "selector_sede",
    "fuentes": [
     "selector_sede",
@@ -1163,7 +1328,7 @@
    ],
    "destacado": false,
    "nuevo": true,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: Star Médica (solo Excel maestro v2 y selector del prototipo).",
    "orden": 139
   },
   {
@@ -1181,12 +1346,32 @@
    "grupo": null,
    "tecnica": null,
    "medicalService": "legrado-d-and-c",
-   "sedes": [
-    "star-medica"
-   ],
+   "sedes": [],
    "sedesPorConfirmar": [
     "cirugia-especializada",
+    "star-medica",
     "ume"
+   ],
+   "pendientes": [
+    {
+     "sede": "cirugia-especializada",
+     "fuentes": [
+      "master_v2"
+     ]
+    },
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "master_v2",
+      "selector_sede"
+     ]
+    },
+    {
+     "sede": "ume",
+     "fuentes": [
+      "master_v2"
+     ]
+    }
    ],
    "fuente": "catalogo_web",
    "fuentes": [
@@ -1196,7 +1381,7 @@
    ],
    "destacado": false,
    "nuevo": false,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: Cirugía Especializada (solo Excel maestro v2). Sede pendiente: Star Médica (solo Excel maestro v2 y selector del prototipo). Sede pendiente: UME (solo Excel maestro v2).",
    "orden": 140
   },
   {
@@ -1217,17 +1402,25 @@
    "grupo": null,
    "tecnica": null,
    "medicalService": null,
-   "sedes": [
+   "sedes": [],
+   "sedesPorConfirmar": [
     "star-medica"
    ],
-   "sedesPorConfirmar": [],
+   "pendientes": [
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "selector_sede"
+     ]
+    }
+   ],
    "fuente": "selector_sede",
    "fuentes": [
     "selector_sede"
    ],
    "destacado": false,
    "nuevo": true,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: Star Médica (solo selector del prototipo).",
    "orden": 141
   },
   {
@@ -1249,6 +1442,14 @@
    "sedesPorConfirmar": [
     "star-medica"
    ],
+   "pendientes": [
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "master_v2"
+     ]
+    }
+   ],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -1256,7 +1457,7 @@
    ],
    "destacado": false,
    "nuevo": false,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: Star Médica (solo Excel maestro v2).",
    "orden": 142
   },
   {
@@ -1275,6 +1476,7 @@
    "medicalService": "marsupializacion-glandula-de-bartolini",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -1303,6 +1505,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -1333,6 +1536,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -1362,6 +1566,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -1391,6 +1596,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -1426,6 +1632,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -1455,10 +1662,19 @@
    "tecnica": "Ureteroscopía rígida",
    "medicalService": "ureteroscopia",
    "sedes": [
-    "star-medica",
     "ume"
    ],
-   "sedesPorConfirmar": [],
+   "sedesPorConfirmar": [
+    "star-medica"
+   ],
+   "pendientes": [
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "selector_sede"
+     ]
+    }
+   ],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -1466,7 +1682,7 @@
    ],
    "destacado": false,
    "nuevo": false,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: Star Médica (solo selector del prototipo).",
    "orden": 149
   },
   {
@@ -1494,6 +1710,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -1520,6 +1737,7 @@
    "medicalService": null,
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
@@ -1544,10 +1762,19 @@
    "medicalService": "vasectomia",
    "sedes": [
     "cirugia-especializada",
-    "star-medica",
     "ume"
    ],
-   "sedesPorConfirmar": [],
+   "sedesPorConfirmar": [
+    "star-medica"
+   ],
+   "pendientes": [
+    {
+     "sede": "star-medica",
+     "fuentes": [
+      "selector_sede"
+     ]
+    }
+   ],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -1556,7 +1783,7 @@
    ],
    "destacado": false,
    "nuevo": false,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: Star Médica (solo selector del prototipo).",
    "orden": 152
   },
   {
@@ -1578,13 +1805,27 @@
     "cirugia-especializada",
     "ume"
    ],
+   "pendientes": [
+    {
+     "sede": "cirugia-especializada",
+     "fuentes": [
+      "master_v2"
+     ]
+    },
+    {
+     "sede": "ume",
+     "fuentes": [
+      "master_v2"
+     ]
+    }
+   ],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
    ],
    "destacado": false,
    "nuevo": true,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: Cirugía Especializada (solo Excel maestro v2). Sede pendiente: UME (solo Excel maestro v2).",
    "orden": 153
   },
   {
@@ -1608,6 +1849,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -1635,6 +1877,7 @@
     "cirugia-especializada"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -1663,6 +1906,7 @@
     "cirugia-especializada"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -1689,6 +1933,7 @@
     "cirugia-especializada"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -1717,6 +1962,7 @@
     "star-medica"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -1746,6 +1992,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -1777,6 +2024,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -1806,6 +2054,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -1836,6 +2085,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -1866,6 +2116,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -1895,6 +2146,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -1926,6 +2178,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -1952,6 +2205,7 @@
    "medicalService": null,
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
@@ -1984,6 +2238,14 @@
    "sedesPorConfirmar": [
     "ume"
    ],
+   "pendientes": [
+    {
+     "sede": "ume",
+     "fuentes": [
+      "master_v2"
+     ]
+    }
+   ],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -1991,7 +2253,7 @@
    ],
    "destacado": false,
    "nuevo": false,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: UME (solo Excel maestro v2).",
    "orden": 167
   },
   {
@@ -2017,6 +2279,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2044,6 +2307,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2071,6 +2335,7 @@
    "medicalService": null,
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
@@ -2096,6 +2361,7 @@
    "medicalService": null,
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
@@ -2121,6 +2387,7 @@
    "medicalService": null,
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
@@ -2153,6 +2420,14 @@
    "sedesPorConfirmar": [
     "ume"
    ],
+   "pendientes": [
+    {
+     "sede": "ume",
+     "fuentes": [
+      "master_v2"
+     ]
+    }
+   ],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -2160,7 +2435,7 @@
    ],
    "destacado": false,
    "nuevo": false,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: UME (solo Excel maestro v2).",
    "orden": 173
   },
   {
@@ -2183,6 +2458,7 @@
     "star-medica"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -2213,6 +2489,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2240,13 +2517,21 @@
    "sedesPorConfirmar": [
     "ume"
    ],
+   "pendientes": [
+    {
+     "sede": "ume",
+     "fuentes": [
+      "master_v2"
+     ]
+    }
+   ],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
    ],
    "destacado": false,
    "nuevo": true,
-   "notaValidacion": "",
+   "notaValidacion": "Sede pendiente: UME (solo Excel maestro v2).",
    "orden": 176
   },
   {
@@ -2266,6 +2551,7 @@
    "medicalService": null,
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
@@ -2294,6 +2580,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2321,6 +2608,7 @@
     "star-medica"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2354,6 +2642,7 @@
     "star-medica"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -2379,6 +2668,7 @@
    "medicalService": "mastopexia",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2411,6 +2701,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2440,6 +2731,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2464,6 +2756,7 @@
    "medicalService": "liposuccion",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2489,6 +2782,7 @@
    "medicalService": "lipo-360",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -2516,6 +2810,7 @@
    "medicalService": "lipo-360-trasnferencia",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -2542,6 +2837,7 @@
    "medicalService": "liposuccion-mamoplastia",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2567,6 +2863,7 @@
    "medicalService": "liposuccion-abdomino-mamoplastia",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2597,6 +2894,7 @@
     "star-medica"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2621,6 +2919,7 @@
    "medicalService": "mommy-makeover",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -2647,6 +2946,7 @@
    "medicalService": "blefaroplastia-superior-e-inferior",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web",
@@ -2673,6 +2973,7 @@
    "medicalService": "ritidectomia",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2697,6 +2998,7 @@
    "medicalService": "gluteo-en-aumento-implante",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2721,6 +3023,7 @@
    "medicalService": null,
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
@@ -2750,6 +3053,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2780,6 +3084,7 @@
     "ume"
    ],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2804,6 +3109,7 @@
    "medicalService": "trasplante-renal",
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "catalogo_web",
    "fuentes": [
     "catalogo_web"
@@ -2830,6 +3136,7 @@
    "medicalService": null,
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"
@@ -2855,6 +3162,7 @@
    "medicalService": null,
    "sedes": [],
    "sedesPorConfirmar": [],
+   "pendientes": [],
    "fuente": "master_v2",
    "fuentes": [
     "master_v2"

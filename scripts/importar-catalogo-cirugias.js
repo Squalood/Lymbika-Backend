@@ -12,8 +12,12 @@
  * - Idempotente por `clave` (uid). Si la clave ya existe, en borrador o publicada, el registro
  *   NO se toca: lo que el equipo haya editado o publicado en el admin manda. Repetir la
  *   importación solo crea lo que falte; nunca duplica.
- * - Se publica solo si tiene al menos una sede confirmada (Strapi o selector de la sede).
- *   Lo demás entra como borrador con `sedesPorConfirmar`, para que el equipo lo valide.
+ * - Se valida por combinación procedimiento-hospital. Solo el catálogo web (medical-service y
+ *   sus hospitals en Strapi) confirma una sede. El selector del prototipo y el "SÍ" del Excel
+ *   solo proponen: van a `sedesPorConfirmar` y a la nota de validación, ambos privados.
+ * - Se publica si tiene al menos una sede confirmada (en cualquier hospital); si no, entra como
+ *   borrador para que el equipo lo valide. Un registro publicado solo aparece en el subsitio de
+ *   las sedes confirmadas.
  * - No escribe precios ni service-rates: las tarifas validadas por hospital siguen donde están.
  * - Hospitales, especialidades y medical-services se resuelven por slug en el destino; si
  *   alguno no existe se omite esa relación y se avisa, sin abortar el resto.
