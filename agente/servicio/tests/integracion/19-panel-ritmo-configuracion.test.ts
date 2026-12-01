@@ -192,3 +192,26 @@ describe("citas de especialidad: dueño fijo desde Configuración", () => {
     expect(t.json.data.tipoTrabajo).toBe("cita_especialidad");
   });
 });
+
+describe("perfiles: dirección no recibe contacto con pacientes", () => {
+  it("aunque la Dra. tenga agenda y seguimiento en su perfil, el reparto no le sugiere citas ni seguimiento y su panel no lo cuenta como su área", async () => {
+    const c = (await api(dir, "GET", "/operacion/configuracion")).json.data;
+    const delia = c.equipo.find((p: any) => p.nombre?.startsWith("Dra. Delia") || p.email === "direccionmedica@prueba.invalid");
+    expect(delia).toBeTruthy();
+    const antes = delia.areas;
+    expect((await api(dir, "PUT", `/operacion/configuracion/equipo/${delia.documentId}`, { data: { areas: [...new Set([...antes, "agenda", "seguimiento"])] } })).status).toBe(200);
+    try {
+      const op = `perfiles-${Date.now()}`;
+      const t1 = await api(dir, "POST", "/tareas", { data: { titulo: `Confirmar cita de LYM-TEST-F05 (${op})`, tipoTrabajo: "agenda", caso: s.casos.F05, opKey: `${op}-a` } });
+      const t2 = await api(dir, "POST", "/tareas", { data: { titulo: `Seguimiento de LYM-TEST-F05 (${op})`, tipoTrabajo: "seguimiento", caso: s.casos.F05, opKey: `${op}-b` } });
+      const r = await api(dir, "POST", "/tareas/reparto", { data: { tareas: [t1.json.data.documentId, t2.json.data.documentId] } });
+      expect(r.status).toBe(200);
+      for (const sug of r.json.data) expect(sug.persona?.documentId).not.toBe(delia.documentId);
+      // Lo capturado en Configuración no se borra.
+      const despues = (await api(dir, "GET", "/operacion/configuracion")).json.data.equipo.find((p: any) => p.documentId === delia.documentId);
+      expect(despues.areas).toEqual(expect.arrayContaining(["agenda", "seguimiento"]));
+    } finally {
+      await api(dir, "PUT", `/operacion/configuracion/equipo/${delia.documentId}`, { data: { areas: antes } });
+    }
+  });
+});

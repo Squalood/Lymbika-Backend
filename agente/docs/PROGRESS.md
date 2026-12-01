@@ -9,6 +9,21 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Cada perfil ve y recibe lo suyo: la Dra. sin citas de especialidad — 2 de diciembre de 2026
+
+Pedido: "la Dra. ve consultas médicas de especialidades que realmente debería ver Marco; analiza cada perfil". Había dos causas:
+1. En la bandeja, una cuenta ligada a un médico tomaba la vista "médico" (todas las tareas de sus pacientes, incluidas agenda y citas) antes que la de dirección.
+2. Si un perfil de dirección tenía agenda o seguimiento entre sus áreas, el reparto y el brief podían mandarle citas o seguimientos.
+
+Cambios:
+- Strapi (`aMiembro`): para dirección y dirección médica, agenda y seguimiento no cuentan al repartir, ni en el brief, ni en las herramientas. Lo capturado en Configuración no se toca.
+- Frontend: dirección gana sobre médico. Dirección médica supervisa en Equipo solo cotizaciones, estudios, logística quirúrgica, administración y decisiones clínicas. Médico: lo suyo y lo clínico de sus pacientes.
+
+- Pruebas: `probar.sh`, 248 pasan y 1 omitida. La prueba 19 nueva pone a la Dra. con agenda y seguimiento en su perfil, comprueba que el reparto no se los sugiere y que Configuración los conserva. Playwright como la Dra. (ligada a médico): Equipo muestra solo la cirugía en riesgo y la cotización.
+- Pendiente de operación: las tareas de citas que ya tenga asignadas la Dra. se pasan a Marco con "Delegar"; configurar Citas de especialidad → Marco.
+- Archivos compartidos tocados: ninguno.
+- Sin revisión de Adrián.
+
 ### Bandeja según el rol de cada quien — 2 de diciembre de 2026
 
 Pedido: "se ve la misma vista de todos; Omar ve hasta abajo sus pendientes y casos de otros; igual el Dr. Parra". Ahora la bandeja depende del nivel y las áreas del perfil:
