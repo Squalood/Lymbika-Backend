@@ -77,6 +77,11 @@ Casi todos usan controller/service/router de fábrica (`factories.createCore*`, 
 - Descripción en minúscula, verbo en presente (agrega, quita, migra…). Trabajo normalmente directo en `main`; ramas `chore/...` + PR para cambios sensibles.
 - Los cambios de schema van junto con `types/generated/*.d.ts` (los regenera `strapi develop`).
 
+## Catálogo de cirugías de las unidades (dic-2026)
+- `catalogo-cirugia` (draft & publish): selector por nombre de los subsitios `lymbika.com/star-medica-juarez` y `/ume-juarez`. Nombre para paciente, nombre médico, `clave` (uid, llave de importación), sinónimos (texto separado por comas), `especialidad` (→ `service`), `grupo` + `tecnica` (técnicas de un mismo procedimiento), `medical_service` (enlace al catálogo web; no lo reemplaza), `sedes` (→ `hospital`, filtra qué se ve en cada subsitio), `sedesPorConfirmar` y `notaValidacion` (privados), `destacado`, `orden`, `fuente`.
+- Relaciones unidireccionales: no se tocó el schema de `hospital`, `service` ni `medical-service`. No guarda precios.
+- Importación idempotente por REST: `scripts/importar-catalogo-cirugias.js` (guía y comparación de fuentes en `scripts/catalogo-cirugias/`). Permiso `find`/`findOne` público por entorno (admin).
+
 ## Agentes de IA trabajando en este repo
 En este repo trabajan Adrián (con Claude Code) y el agente del asistente, que encarga el Dr. Parra. Las reglas y la bitácora del asistente están en `agente/` (`CLAUDE.md`, `docs/PROGRESS.md`). Estas reglas valen para cualquier agente y sirven para no pisarse; no son un trámite de aprobación.
 - **Zona del asistente** (se trabaja libremente): `agente/` y `src/api/{actividad,tarea,entrega,estudio,procedimiento,sugerencia,operacion,resumen}`.

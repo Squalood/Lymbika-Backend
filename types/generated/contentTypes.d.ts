@@ -792,6 +792,62 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
   };
 }
 
+export interface ApiCatalogoCirugiaCatalogoCirugia
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'catalogo_cirugias';
+  info: {
+    description: 'Selector de cirug\u00EDas por nombre de las unidades (Star M\u00E9dica, UME\u2026). Cada registro enlaza al medical-service que ya alimenta lymbika.com; no guarda precios.';
+    displayName: 'Cat\u00E1logo de cirug\u00EDas';
+    pluralName: 'catalogo-cirugias';
+    singularName: 'catalogo-cirugia';
+  };
+  options: {
+    draftAndPublish: true;
+  };
+  attributes: {
+    clave: Schema.Attribute.UID<'nombreMedico'> & Schema.Attribute.Required;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    destacado: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    especialidad: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::service.service'
+    >;
+    fuente: Schema.Attribute.Enumeration<
+      ['catalogo_web', 'selector_sede', 'master_v2', 'equipo']
+    > &
+      Schema.Attribute.DefaultTo<'equipo'>;
+    grupo: Schema.Attribute.String;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::catalogo-cirugia.catalogo-cirugia'
+    > &
+      Schema.Attribute.Private;
+    medical_service: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::medical-service.medical-service'
+    >;
+    nombreMedico: Schema.Attribute.String & Schema.Attribute.Required;
+    nombrePaciente: Schema.Attribute.String & Schema.Attribute.Required;
+    notaValidacion: Schema.Attribute.Text & Schema.Attribute.Private;
+    orden: Schema.Attribute.Integer;
+    publishedAt: Schema.Attribute.DateTime;
+    sedes: Schema.Attribute.Relation<'manyToMany', 'api::hospital.hospital'>;
+    sedesPorConfirmar: Schema.Attribute.Relation<
+      'manyToMany',
+      'api::hospital.hospital'
+    > &
+      Schema.Attribute.Private;
+    sinonimos: Schema.Attribute.Text;
+    tecnica: Schema.Attribute.String;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface ApiCategoryCategory extends Struct.CollectionTypeSchema {
   collectionName: 'categories';
   info: {
@@ -3442,6 +3498,7 @@ declare module '@strapi/strapi' {
       'api::agenda-medico.agenda-medico': ApiAgendaMedicoAgendaMedico;
       'api::caja-pos.caja-pos': ApiCajaPosCajaPos;
       'api::case.case': ApiCaseCase;
+      'api::catalogo-cirugia.catalogo-cirugia': ApiCatalogoCirugiaCatalogoCirugia;
       'api::category.category': ApiCategoryCategory;
       'api::clinic.clinic': ApiClinicClinic;
       'api::compra-pos.compra-pos': ApiCompraPosCompraPos;
