@@ -107,10 +107,10 @@ export function dentroDeHorario(m: Miembro, ahora: Date) {
  * si nadie lo está, el primero. Quien no tiene jornada capturada cuenta como
  * disponible: mejor avisarle que dejar el pendiente sin nadie.
  */
-export function elegirDisponible(usuarios: any[], ahora: Date): { id: number; nombre: string; whatsapp: string | null; disponible: boolean } | null {
+export function elegirDisponible(usuarios: any[], ahora: Date): { id: number; documentId: string; nombre: string; whatsapp: string | null; disponible: boolean } | null {
   const candidatos = usuarios.filter(Boolean).map((u) => {
     const m = aMiembro(u);
-    return { id: u.id, nombre: m?.nombre ?? nombreDeUsuario(u), whatsapp: u.whatsapp ?? null, disponible: m ? dentroDeHorario(m, ahora) : true };
+    return { id: u.id, documentId: u.documentId, nombre: m?.nombre ?? nombreDeUsuario(u), whatsapp: u.whatsapp ?? null, disponible: m ? dentroDeHorario(m, ahora) : true };
   });
   return candidatos.find((c) => c.disponible) ?? candidatos[0] ?? null;
 }

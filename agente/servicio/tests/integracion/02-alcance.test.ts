@@ -138,6 +138,20 @@ describe("bandeja: asignar desde la fila (lo mismo que hace el frontend)", () =>
     const t2 = abiertas.json.data.find((t: any) => t.documentId === id2);
     expect(t2?.responsable?.documentId).toBe(otra.documentId);
     expect(t2?.aceptacion).toBe("pendiente_aceptacion");
+
+    // "Deshacer": el caso vuelve a no tener responsable, la tarea se reabre y
+    // la tarea delegada regresa a nadie.
+    expect((await api(jwt, "PUT", `/cases/${s.casos.F02}`, { data: { nextActionOwner: null } })).status).toBe(200);
+    expect((await api(jwt, "PUT", `/tareas/${id}`, { data: { estado: "pendiente", evidencia: "" } })).status).toBe(200);
+    expect((await api(jwt, "PUT", `/tareas/${id2}`, { data: { responsable: null } })).status).toBe(200);
+    const otraVez = await api(jwt, "GET", "/tareas?estado=abiertas&detalle=caso&pageSize=200");
+    const reabierta = otraVez.json.data.find((t: any) => t.documentId === id);
+    expect(reabierta?.estado).toBe("pendiente");
+    expect(reabierta?.evidencia ?? null).toBeNull();
+    expect(reabierta?.detalleCaso?.responsableCaso ?? null).toBeNull();
+    expect(otraVez.json.data.find((t: any) => t.documentId === id2)?.responsable ?? null).toBeNull();
+    const hoy2 = await api(jwt, "GET", "/tareas?estado=hecha&completadasHoy=true&pageSize=100");
+    expect(hoy2.json.data.some((t: any) => t.documentId === id)).toBe(false);
   });
 });
 

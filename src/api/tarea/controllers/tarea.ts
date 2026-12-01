@@ -30,6 +30,7 @@ import {
   paginacion,
 } from "../../case/utils/alcance";
 import { hoyLocal } from "../../case/utils/fechas";
+import { responsableDeCitas } from "../../operacion/utils/citas";
 import { cargarEquipo, cargarTareasAbiertas, elegirResponsable, esOperativo, miembroPorId } from "../../operacion/utils/equipo";
 import { AREA_POR_TIPO, MINUTOS_POR_TIPO, TIPOS_SIN_CASO, TIPOS_TRABAJO, esConfidencial, type TipoTrabajo } from "../../operacion/utils/tipos";
 
@@ -195,7 +196,7 @@ export default factories.createCoreController(UID, ({ strapi }) => {
         select: ["documentId", "titulo", "tipoTrabajo", "minutosEstimados", "confidencial"],
         populate: { responsable: { select: ["id"] }, caso: { select: ["documentId"], populate: { nextActionOwner: { select: ["id"] } } } },
       });
-      const [equipo, carga] = await Promise.all([cargarEquipo(strapi), cargarTareasAbiertas(strapi)]);
+      const [equipo, carga, citas] = await Promise.all([cargarEquipo(strapi), cargarTareasAbiertas(strapi), responsableDeCitas(strapi)]);
       const hoy = hoyLocal();
       const data = filas.map((f: any) => {
         const asignarCaso = /^Asignar responsable/i.test(f.titulo ?? "");
@@ -204,7 +205,11 @@ export default factories.createCoreController(UID, ({ strapi }) => {
         const duenoCaso = asignarCaso ? undefined : equipo.find((m) => m.id === f.caso?.nextActionOwner?.id);
         let elegido = null;
         let motivo = "Nadie del área tiene su jornada capturada.";
-        if (duenoCaso && esOperativo(duenoCaso)) {
+        const deCitas = tipo === "cita_especialidad" ? citas : null;
+        if (deCitas) {
+          elegido = equipo.find((m) => m.id === deCitas.id) ?? { id: deCitas.id, documentId: deCitas.documentId, nombre: deCitas.nombre, veConfidencial: false };
+          motivo = "coordina las citas de especialidad";
+        } else if (duenoCaso && esOperativo(duenoCaso)) {
           elegido = duenoCaso;
           motivo = "ya lleva el caso";
         } else {
@@ -322,13 +327,23 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       const responsable = await resolverResponsable(data.responsable, user.documentId);
       if ("error" in responsable) return ctx.badRequest(responsable.error);
       let responsableId = "id" in responsable ? responsable.id : null;
+      // Citas de especialidad sin responsable explícito: a su dueño configurado
+      // (Configuración › Citas de especialidad), sin pasar por el reparto por carga.
+      let deCitas = false;
+      if (tipo === "cita_especialidad" && responsableId == null) {
+        const r = await responsableDeCitas(strapi);
+        if (r) {
+          responsableId = r.id;
+          deCitas = true;
+        }
+      }
       if (confidencial && responsableId && !("veConfidencial" in responsable && responsable.veConfidencial)) {
         return ctx.badRequest("Una tarea confidencial solo se asigna a quien ve lo confidencial.");
       }
 
       // Capacidad: el agente no asigna más de lo que cabe en la jornada.
       let sugeridoId: number | null = null;
-      if (origen !== "manual") {
+      if (origen !== "manual" && !deCitas) {
         const [equipo, tareas] = await Promise.all([cargarEquipo(strapi), cargarTareasAbiertas(strapi)]);
         const e = elegirResponsable(equipo, tareas, tipo, minutos, { preferidoId: responsableId });
         if (e.responsable) responsableId = e.responsable.id;

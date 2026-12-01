@@ -24,6 +24,7 @@ export const TIPOS_TRABAJO = [
   "estudio",
   "logistica_quirurgica",
   "agenda",
+  "cita_especialidad",
   "farmacia",
   "comunidades",
   "facturacion",
@@ -50,6 +51,8 @@ export const AREA_POR_TIPO: Record<TipoTrabajo, Area> = {
   estudio: "cotizaciones",
   logistica_quirurgica: "cotizaciones",
   agenda: "agenda",
+  // Con dueño fijo (utils/citas.ts); sin configurar, se reparte como agenda.
+  cita_especialidad: "agenda",
   farmacia: "agenda",
   comunidades: "agenda",
   facturacion: "administracion",
@@ -90,6 +93,7 @@ export const TIPOS_SIN_CASO: readonly TipoTrabajo[] = [
   "datos",
   "incidencia",
   "decision_direccion",
+  "cita_especialidad", // un contacto puede pedir consulta antes de tener caso
 ];
 
 /** Minutos estimados por defecto, para medir carga contra la jornada. */
@@ -99,6 +103,7 @@ export const MINUTOS_POR_TIPO: Partial<Record<TipoTrabajo, number>> = {
   estudio: 20,
   logistica_quirurgica: 30,
   agenda: 15,
+  cita_especialidad: 15,
   farmacia: 20,
   facturacion: 30,
   conciliacion: 60,

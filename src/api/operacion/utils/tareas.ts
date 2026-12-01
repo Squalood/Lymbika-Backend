@@ -12,6 +12,7 @@
 import { hoyLocal } from "../../case/utils/fechas";
 import { cargarEquipo, cargarTareasAbiertas, elegirResponsable, type Miembro, type TareaCarga } from "./equipo";
 import { MINUTOS_POR_TIPO, type TipoTrabajo, esConfidencial } from "./tipos";
+import { responsableDeCitas } from "./citas";
 
 const UID = "api::tarea.tarea";
 
@@ -52,8 +53,10 @@ export async function crearTareaServidor(strapi: any, t: NuevaTarea, ctx?: Conte
   let sugeridoId: number | null = null;
   let sobrecarga = false;
 
-  if (t.responsableFijoId) {
-    responsableId = t.responsableFijoId;
+  // Citas de especialidad: siempre a su dueño configurado (o su respaldo).
+  const fijoId = t.responsableFijoId ?? (t.tipo === "cita_especialidad" ? ((await responsableDeCitas(strapi))?.id ?? null) : null);
+  if (fijoId) {
+    responsableId = fijoId;
   } else {
     const e = elegirResponsable(c.equipo, c.tareas, t.tipo, minutos, { preferidoId: t.preferidoId, hoy: c.hoy });
     if (e.responsable) responsableId = e.responsable.id;
