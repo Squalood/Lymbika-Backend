@@ -9,6 +9,14 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Deshacer una asignación en la bandeja — 1 de diciembre de 2026
+
+Pedido: el doctor asignó mal un caso. Después de asignar, la fila muestra **Deshacer**, que regresa todo como estaba: el responsable anterior del caso (o ninguno) con la tarea reabierta, o la tarea con quien la tenía. Después de recargar, "Resuelto hoy" tiene **Cambiar responsable** para corregir quién quedó a cargo del caso. Para una tarea delegada sigue sirviendo "Reasignar" en Equipo. Solo cambia el frontend; la prueba nueva confirma contra Strapi local que el regreso persiste.
+
+- Pruebas: `probar.sh`, 245 pasan y 1 omitida (02-alcance amplía la prueba de asignación con el regreso). Frontend: `tsc`, `eslint` y `next build` sin errores.
+- Archivos compartidos tocados: ninguno.
+- Sin revisión de Adrián.
+
 ### Bandeja de trabajo en /dashboard/asistente — 1 de diciembre de 2026
 
 Rediseño de la pantalla del asistente alrededor del trabajo del día (pedido para Carla, coordinación). Cada pendiente muestra paciente (nombre y una inicial) y procedimiento, qué pasó y qué falta, y un verbo que corresponde a lo que guarda el sistema: **Asignar caso** pone a la persona como responsable de todo el caso (`nextActionOwner`, igual que Operación) y cierra la tarea de detección con la evidencia; **Asignar seguimiento / Delegar / Reasignar** pasa solo esa tarea como traspaso por aceptar. El selector de persona se abre en la fila; si falla el guardado, el pendiente se queda con "Reintentar". El nombre del paciente abre el detalle (datos del caso, historial de la bitácora, "Preguntar al asistente: ¿qué falta?", que deja el chat con el contexto del caso). Pestañas "Para decidir tú", "Equipo" (por persona, con el semáforo de control) y "Resuelto hoy". En escritorio, bandeja y chat fijo en dos columnas; rutina, indicadores y herramientas plegados debajo. Avisos a varias personas agrupados por destinatario.
