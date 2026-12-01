@@ -14,6 +14,7 @@
  */
 
 import { FORMATO_OPKEY, casoVisible, doctorDelUsuario, esFechaValida, filtroCasoDeDoctor } from "../../case/utils/alcance";
+import { nombreCorto } from "../utils/pacientes";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { alertarUrgencia, escalar, type TipoEscalamiento } from "../utils/alertas";
 import { contarCirugias } from "../utils/cirugias";
@@ -142,7 +143,7 @@ export default {
         orderBy: [{ vencimiento: "asc" }, { id: "asc" }],
         limit: 100,
         select: ["documentId", "titulo", "estado", "prioridad", "vencimiento", "aceptacion", "tipoTrabajo", "confidencial", "origen", "opKey", "createdAt"],
-        populate: { caso: { select: ["documentId", "caseNumber"] } },
+        populate: { caso: { select: ["documentId", "caseNumber", "fullName"], populate: { medical_service: { select: ["name"] } } } },
       }),
       strapi.db.query("api::entrega.entrega").findMany({
         where: { destinatario: { id: user.id }, fecha: { $gte: sumarDias(hoy, -6) } },
@@ -164,7 +165,8 @@ export default {
         confidencial: Boolean(t.confidencial),
         origen: t.origen ?? null,
         ...(clave ? { captura: clave, accion: ACCION_DE_CAPTURA[clave] ?? null } : {}),
-        caso: t.caso ? { documentId: t.caso.documentId, caseNumber: t.caso.caseNumber } : null,
+        // Nombre corto y procedimiento: para reconocer al paciente sin el folio.
+        caso: t.caso ? { documentId: t.caso.documentId, caseNumber: t.caso.caseNumber, paciente: nombreCorto(t.caso.fullName), servicio: t.caso.medical_service?.name ?? null } : null,
       };
     };
     const comoOp = (t: any) => ({ origen: t.origen ?? null, tipo: t.tipoTrabajo ?? "", prioridad: t.prioridad ?? "normal", titulo: t.titulo ?? "" });
@@ -262,7 +264,7 @@ export default {
         orderBy: [{ createdAt: "desc" }],
         limit: 20,
         select: ["documentId", "titulo", "prioridad", "tipoTrabajo", "origen", "confidencial", "createdAt"],
-        populate: { caso: { select: ["documentId", "caseNumber"] } },
+        populate: { caso: { select: ["documentId", "caseNumber", "fullName"] } },
       }),
       strapi.db.query("api::entrega.entrega").count({ where: { destinatario: { id: user.id }, tipo: "pregunta", fecha: hoy, respondidaEn: { $null: true } } }),
       strapi.db.query("api::entrega.entrega").findMany({
@@ -282,6 +284,7 @@ export default {
               tipo: esEscalamiento(op) ? "escalamiento" : "tarea",
               titulo: t.confidencial ? "Tarea confidencial" : t.titulo,
               folio: t.caso?.caseNumber ?? null,
+              paciente: t.confidencial ? null : nombreCorto(t.caso?.fullName),
               caso: t.caso?.documentId ?? null,
               urgente: esUrgente(op),
               en: t.createdAt,

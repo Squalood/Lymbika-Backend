@@ -30,6 +30,11 @@ Cambios:
 
 - Pruebas: `probar.sh`, 248 pasan y 1 omitida. La prueba 19 nueva pone a la Dra. con agenda y seguimiento en su perfil, comprueba que el reparto no se los sugiere y que Configuración los conserva. Playwright como la Dra. (ligada a médico): Equipo muestra solo la cirugía en riesgo y la cotización.
 - Pendiente de operación: las tareas de citas que ya tenga asignadas la Dra. se pasan a Marco con "Delegar"; configurar Citas de especialidad → Marco.
+### Tareas con nombre del paciente, no solo folio — 2 de diciembre de 2026
+
+Pedido: "mejorar eso de las tareas, poner el LYM-00…; habíamos quedado en darle más identidad". `/operacion/hoy` (en cada `caso`) y `/operacion/avisos` mandan el nombre corto del paciente (nombre e inicial) y, en el panel, el procedimiento. En Tu rutina, Lo siguiente, Te traspasaron y la bandeja, el título muestra el nombre en lugar del folio ("Asignar responsable a María G.") y el folio queda chico como enlace al caso. El aviso por WhatsApp a quien recibe la tarea dice "María (LYM-…)". Los títulos guardados siguen con folio (los correos de rutinas van solo con folio, regla 10) y las notificaciones del sistema tampoco llevan nombres (se ven con la pantalla bloqueada). `nombreCorto` pasa a `operacion/utils/pacientes.ts`, compartido por la bandeja, el panel y los avisos.
+
+- Pruebas: `probar.sh`, 247 pasan y 1 omitida. La prueba 19 revisa el nombre corto en avisos y en el panel, y que nunca salga el nombre completo. Frontend: `tsc`, `eslint` y `next build` sin errores.
 - Archivos compartidos tocados: ninguno.
 - Sin revisión de Adrián.
 

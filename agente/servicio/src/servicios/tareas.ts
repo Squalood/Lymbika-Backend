@@ -98,7 +98,7 @@ export async function crearTarea(ctx: Contexto, entrada: z.input<typeof esquemaT
   // Para otra persona: botón para avisarle por WhatsApp con el mensaje listo (todo el equipo se coordina por ahí).
   const destino = responsable ?? (esCita && r.data?.responsable?.documentId ? { documentId: r.data.responsable.documentId, nombre: r.data.responsable.nombre } : null);
   if (destino && destino.documentId !== ctx.usuario.documentId) {
-    await avisarResponsable(ctx, destino, tarea, caso?.documentId ?? null);
+    await avisarResponsable(ctx, destino, tarea, caso?.documentId ?? null, caso ? nombreDePila(caso.fullName) : null);
   }
   return { tarea, duplicado: Boolean(r.meta?.duplicado) };
 }
@@ -108,6 +108,7 @@ async function avisarResponsable(
   responsable: { documentId: string; nombre: string },
   tarea: ReturnType<typeof resumirTarea>,
   casoDocumentId: string | null,
+  paciente: string | null = null,
 ) {
   let whatsapp: string | null = null;
   try {
@@ -117,7 +118,10 @@ async function avisarResponsable(
     whatsapp = null; // sin directorio, el mensaje queda para copiar
   }
   const fecha = tarea.vencimiento ? `, para el ${tarea.vencimiento.split("-").reverse().join("/")}` : "";
-  const texto = `Hola ${nombreDePila(responsable.nombre)}, te dejé una tarea en el asistente: ${tarea.titulo}${tarea.folio ? ` (${tarea.folio})` : ""}${fecha}. La ves en lymbika.com/asistente.`;
+  // Con el nombre de pila del paciente para reconocerlo sin memorizar el folio (equipo interno, regla 10).
+  const quien = tarea.folio ? (paciente ? `${paciente} (${tarea.folio})` : tarea.folio) : null;
+  const titulo = quien && tarea.folio && tarea.titulo.includes(tarea.folio) ? tarea.titulo.replace(tarea.folio, quien) : `${tarea.titulo}${quien ? ` — ${quien}` : ""}`;
+  const texto = `Hola ${nombreDePila(responsable.nombre)}, te dejé una tarea en el asistente: ${titulo}${fecha}. La ves en lymbika.com/asistente.`;
   (ctx.tarjetas ??= []).push({
     tipo: "aviso_tarea",
     id: `A-${tarea.documentId}`,
