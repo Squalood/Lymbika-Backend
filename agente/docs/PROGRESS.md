@@ -13,12 +13,13 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 Pedido del Dr. Parra: organizar la rutina de cada persona por hitos o actividades del día, no por bloques de horario.
 
-**Documento LOS-002 v1.2** (no vive en el repo; se sube en Configuración › Funciones y horarios):
+**Documento LOS-002 v1.3** (no vive en el repo; se sube en Configuración › Funciones y horarios):
 - Cada persona tiene una tabla "Hitos del día" con el hito, qué hacer y "Queda hecho cuando…". Los hitos salen de la rutina por horario que ya tenía cada quien y no traen cuotas nuevas.
 - El encabezado de la tabla es de una sola celda, así que el lector actual lo ignora (filas de menos de 2 celdas).
 - Se mantienen la cobertura del canal por hora y los tres momentos.
+- La Dra. Calleros y Adilene (en el documento también "Rosa") quedan sin horario fijo, y Adilene como no presencial. Salen de la cobertura por hora: se quitó la fila 20:00–22:00 y las menciones en las filas de la mañana. Sin horas en el perfil, Configuración no ofrece "Aplicar horario" para ellas. Su jornada en Configuración › Equipo no cambia con el documento.
 - El principio general dice a quién se escala cada cosa: precio y lo clínico a la Dra. Calleros; contratos, gastos y proyectos al Dr. Parra.
-- Se comprobó con el lector de `rutinas-docx.ts`: las mismas 8 personas y la misma cobertura, con hitos en lugar de bloques, y `bloqueActual` no devuelve nada.
+- Se comprobó con el lector de `rutinas-docx.ts`: las mismas 8 personas, la cobertura sin el bloque de la Dra. (4 filas), hitos en lugar de bloques, y `bloqueActual` no devuelve nada.
 
 **Frontend** ([Lymbika-Frontend#37](https://github.com/Squalood/Lymbika-Frontend/pull/37)):
 - Si ningún renglón de la rutina empieza con hora, "Tu día" habla de hitos ("Llevas 2 de 6 hitos").
