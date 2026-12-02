@@ -63,6 +63,7 @@ const PRECIO = { entrada: 0.10, cacheLeida: 0.01, salida: 0.50 };
   const { ficha } = require(path.join(DIST, 'src/api/recomendador/utils/catalogo.js'));
 
   let fallas = 0;
+  const resumenFallas = [];
   const total = { entrada: 0, cacheLeida: 0, salida: 0, ms: 0, mensajes: 0 };
 
   for (const [i, caso] of CASOS.entries()) {
@@ -90,7 +91,7 @@ const PRECIO = { entrada: 0.10, cacheLeida: 0.01, salida: 0.50 };
     }
 
     const ok = !problemas.length;
-    if (!ok) fallas++;
+    if (!ok) { fallas++; resumenFallas.push(`${i + 1}. ${caso.nombre}: ${problemas.join('; ')}`); }
     console.log(`\n${ok ? '✔' : '✘'} ${i + 1}. ${caso.nombre} · ${n} tarjeta(s) · ${r.uso.herramientas.join(', ') || 'sin herramientas'}`);
     for (const p of problemas) console.log(`   ✘ ${p}`);
     if (ver || !ok) {
@@ -101,6 +102,8 @@ const PRECIO = { entrada: 0.10, cacheLeida: 0.01, salida: 0.50 };
 
   const usd = (total.entrada * PRECIO.entrada + total.cacheLeida * PRECIO.cacheLeida + total.salida * PRECIO.salida) / 1e6;
   console.log(`\n${fallas ? `✘ ${fallas} caso(s) con problemas` : '✔ Todos los casos pasaron'}`);
+  // Al final, para que no se pierdan si la salida se corta (las respuestas son largas).
+  for (const r of resumenFallas) console.log(`   ✘ ${r}`);
   console.log(`Mensajes: ${total.mensajes} · costo ≈ US$${usd.toFixed(4)} (≈ US$${(usd / total.mensajes).toFixed(4)} por mensaje) · ${(total.ms / total.mensajes / 1000).toFixed(1)} s promedio`);
 
   await app.destroy();
