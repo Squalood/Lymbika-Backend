@@ -59,7 +59,8 @@ async function persona(username, nombre, perfil) {
 
 const equipo = {
   seguimiento: await persona("seguimiento", "Mario", { horasJornada: 8, areasTrabajo: ["seguimiento"], nivelEquipo: "operativo", whatsapp: "6560000102" }),
-  cotizaciones: await persona("cotizaciones", "Olga", { horasJornada: 8, areasTrabajo: ["cotizaciones"], nivelEquipo: "operativo" }),
+  // Omar (LOS-002 v1.5, Pathway · RCM): estudios, cotizaciones y cirugías de los próximos 7 días.
+  cotizaciones: await persona("cotizaciones", "Omar", { horasJornada: 8, areasTrabajo: ["cotizaciones", "estudios"], nivelEquipo: "operativo" }),
   agenda: await persona("agenda", "Vera", { horasJornada: 8, areasTrabajo: ["agenda"], nivelEquipo: "operativo", whatsapp: "6560000101" }),
   direccionmedica: await persona("direccionmedica", "Dra. Delia", {
     horasJornada: 8,
@@ -220,6 +221,15 @@ await tarea("trasladoG01", { caso: casos.G01, titulo: "Confirmar traslado al hos
 await tarea("apoyo", { titulo: "Ordenar expedientes administrativos (no confidencial)", tipoTrabajo: "administracion_apoyo", minutosEstimados: 30, responsable: equipo.seguimiento.id, vencimiento: d(0) });
 await tarea("cotizG06", { caso: casos.G06, titulo: "Cotización de anestesia", tipoTrabajo: "cotizacion", minutosEstimados: 45, responsable: equipo.cotizaciones.id, vencimiento: d(0), estado: "bloqueada", motivo: "Falta respuesta del hospital", bloqueadaDesde: new Date(ahora - 30 * 3600_000).toISOString() });
 await tarea("agendaG03", { caso: casos.G03, titulo: "Agendar consulta de revisión", tipoTrabajo: "agenda", minutosEstimados: 15, responsable: equipo.agenda.id, responsableAnterior: equipo.seguimiento.id, aceptacion: "pendiente_aceptacion", vencimiento: d(0) });
+// Jornada guiada (LOS-002 v1.5): pendientes ficticios para el recorrido de Carla (coordinación) y Omar.
+const carla = await strapi.db.query("plugin::users-permissions.user").findOne({ where: { username: "coord1" } });
+if (carla) {
+  await tarea("urgenciaG02", { caso: casos.G02, titulo: "Paciente escribe «urgente»: fiebre tras la cirugía", tipoTrabajo: "seguimiento", prioridad: "urgente", origen: "escalamiento", minutosEstimados: 10, responsable: carla.id, vencimiento: d(0) });
+  await tarea("citaG03", { caso: casos.G03, titulo: "Confirmar cita de valoración", tipoTrabajo: "cita_especialidad", minutosEstimados: 15, responsable: carla.id, vencimiento: d(0) });
+  await tarea("seguimientoG04", { caso: casos.G04, titulo: "Retomar contacto: 48 h sin movimiento", tipoTrabajo: "seguimiento", minutosEstimados: 10, responsable: carla.id, vencimiento: d(1) });
+}
+await tarea("estudioG01", { caso: casos.G01, titulo: "Registrar resultado de biometría hemática", tipoTrabajo: "estudio", minutosEstimados: 15, responsable: equipo.cotizaciones.id, vencimiento: d(0) });
+await tarea("cotizG04", { caso: casos.G04, titulo: "Presentar cotización de hernia al paciente", tipoTrabajo: "cotizacion", minutosEstimados: 20, responsable: equipo.cotizaciones.id, vencimiento: d(1) });
 for (let i = 1; i <= 4; i++) {
   await tarea(`incidencia${i}`, { titulo: `Incidencia sintética ${i}: revisar sincronización`, tipoTrabajo: "incidencia", minutosEstimados: 45, responsable: equipo.datos.id, vencimiento: d(0) });
 }
