@@ -347,7 +347,9 @@ Estos filtros se probaron con el Document Service, que es lo que usa la API REST
 
 > ⚠️ **Un filtro sobre la composición coincide si *alguno* de sus principios activos lo cumple, no todos.** `filters[composicion][principioActivo][causaSomnolencia][$eq]=false` devuelve un antigripal con fexofenadina (no da sueño) **y** clorfenamina (sí da sueño). Para condiciones de seguridad (somnolencia, embarazo, lactancia) hay que traer la composición con `populate` y verificar **todas** las sustancias en código, tomando el caso más restrictivo.
 
-### 6.3 Reglas para el bot (fase futura)
+### 6.3 Reglas para el bot
+
+Implementadas en `src/api/recomendador/utils/reglas.ts` (guía del bot: [recomendador.md](recomendador.md)). Diferencia vigente: mientras no haya fichas revisadas, el bot también sugiere las `pendiente` con aviso "ficha en revisión" (decisión de Adrián, 2-dic-2026); `RECOMENDADOR_SOLO_REVISADAS=true` aplica la regla de abajo tal cual.
 
 El bot solo debe recomendar productos que cumplan **todo** esto:
 

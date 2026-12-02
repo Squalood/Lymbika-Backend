@@ -309,10 +309,6 @@ function avisoDeRespetados(etiquetas: string[], respetados: string[][]): string[
 
 // ── Principios activos e indicaciones que faltan ─────────────────────────────
 
-/** "Óxido de zinc" → "oxido-de-zinc". Los creados por API no reciben el uid que pone el admin. */
-const slugDe = (nombre: string) =>
-  nombre.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-
 /**
  * Con `?crearFaltantes=true`, los principios activos e indicaciones que el CSV nombra y no
  * existen se crean solo con el nombre (`estadoFicha = pendiente`; la información clínica se
@@ -341,7 +337,8 @@ async function prepararFaltantes(rows: Record<string, string>[], catalogos: any,
 
   const crear = async (uid: string, mapa: Map<string, string>, k: string, nombre: string) => {
     if (dryRun) return mapa.set(k, `nuevo:${k}`);
-    const doc = await strapi.documents(uid as any).create({ data: { nombre, slug: slugDe(nombre) } as any });
+    // El slug lo completa el lifecycle de cada colección (utils/slug.ts).
+    const doc = await strapi.documents(uid as any).create({ data: { nombre } as any });
     mapa.set(k, doc.documentId);
   };
   for (const [k, nombre] of faltan.principios) await crear('api::principio-activo.principio-activo', catalogos.principios, k, nombre);
