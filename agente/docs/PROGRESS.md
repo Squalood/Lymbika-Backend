@@ -59,7 +59,7 @@ Al revisar la respuesta con datos sintéticos apareció un error. `mis_pendiente
 
 **Otros datos:**
 - Archivos compartidos tocados: ninguno. Todo está en `src/api/operacion`, `agente/` y la zona del asistente del frontend.
-- Va después de Lymbika-Backend#39 y Lymbika-Frontend#35: sale de esa rama.
+- PR: [Lymbika-Backend#40](https://github.com/Squalood/Lymbika-Backend/pull/40) y [Lymbika-Frontend#36](https://github.com/Squalood/Lymbika-Frontend/pull/36). Van después de #39 y #35, porque salen de esa rama.
 - Sin revisión de Adrián.
 
 ### Con dirección, el trabajo listo para aprobar — 2 de diciembre de 2026
