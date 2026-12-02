@@ -25,17 +25,50 @@ const tareaCorta = (t: any) => ({
   folio: t.caso?.caseNumber ?? null,
 });
 
+/** Escalados (decisiones, WhatsApp, cirugías en riesgo): con tipo y nombre corto para presentarlos. */
+const escaladoCorto = (t: any) => ({
+  ...tareaCorta(t),
+  tipo: t.tipoTrabajo ?? null,
+  origen: t.origen ?? null,
+  paciente: t.caso?.paciente ?? null,
+});
+
+/** "¿Qué decido hoy?" de dirección (Strapi, utils/decisiones.ts): solo lo que el modelo necesita. */
+const decisionCorta = (i: any) => ({
+  clase: i.clase,
+  espera: i.espera,
+  avisarA: i.avisarA?.nombre ?? null,
+  desde: i.desde,
+  dias: i.dias,
+  que: i.que,
+  datos: i.datos,
+  folio: i.folio,
+  paciente: i.paciente ?? null,
+  servicio: i.servicio ?? null,
+  tarea: i.tarea,
+  clinica: Boolean(i.clinica),
+});
+
 export async function misPendientes(ctx: Contexto) {
   const r = await ctx.strapi.get("/operacion/hoy");
   const d = r?.data ?? {};
+  const decisiones = d.direccion?.decisiones ?? null;
   return {
     fecha: d.fecha,
+    // Lo que alguien le escaló (decisiones, WhatsApp, cirugías en riesgo). Antes no llegaba al
+    // asistente: el panel lo manda aparte y "¿qué hago?" respondía que no había nada.
+    escalados: (d.escalados ?? []).map(escaladoCorto),
     vencidas: (d.vencidas ?? []).map(tareaCorta),
     hoy: (d.hoy ?? []).map(tareaCorta),
+    bloqueadas: (d.bloqueadas ?? []).map(tareaCorta),
     porAceptar: (d.porAceptar ?? []).map(tareaCorta),
+    // Solo el número: el detalle (nómina, pagos) se ve en el panel, no pasa por el modelo.
+    confidenciales: (d.confidenciales ?? []).length,
     // Para decir en palabras cómo va ("llevas 3 de 5"); null fuera de jornada o sin meta.
     avance: d.avance ? { completadas: d.avance.completadas, meta: d.avance.meta, faltan: d.avance.faltan, porcentaje: d.avance.porcentaje } : null,
     ultimoBrief: d.ultimoBrief ? { titulo: d.ultimoBrief.titulo, puntos: (d.ultimoBrief.contenido?.items ?? []).map((i: any) => i.texto) } : null,
+    // Solo dirección: quién espera algo de esta persona, ya ordenado (regla 40).
+    decisiones: decisiones ? { total: decisiones.total, porClase: decisiones.porClase, items: (decisiones.items ?? []).map(decisionCorta), fuente: decisiones.fuente } : null,
     fuente: FUENTE_TAREAS,
   };
 }

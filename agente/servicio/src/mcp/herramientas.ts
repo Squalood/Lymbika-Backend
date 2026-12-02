@@ -21,7 +21,7 @@ import { leerExpediente } from "../servicios/expediente.ts";
 import { conocimientoOrganizacional } from "../servicios/conocimiento.ts";
 import { directorioEquipo, esquemaDirectorio, esquemaGuia, guiaOperativa } from "../servicios/guia.ts";
 import { buscarEnDrive, esquemaBuscarDrive, esquemaLeerHoja, leerHoja } from "../servicios/drive.ts";
-import { crearTarea, esquemaTarea, listarTareas } from "../servicios/tareas.ts";
+import { crearTarea, esquemaResponderDecision, esquemaTarea, listarTareas, responderDecision } from "../servicios/tareas.ts";
 import { aplicarPropuesta, formaCambios, proponerActualizacion } from "../servicios/propuestas.ts";
 import { esquemaResumen, reporteOrigen, resumenOperacion } from "../servicios/reportes.ts";
 import { consultarCatalogo, consultarTarifas, esquemaCatalogo, esquemaTarifas } from "../servicios/catalogo.ts";
@@ -83,6 +83,7 @@ export const HERRAMIENTAS = [
   "listar_estudios",
   "proponer_estudio",
   "actualizar_tarea",
+  "responder_decision",
   "escalar",
   "buscar_horarios",
   "proponer_respuesta_whatsapp",
@@ -261,7 +262,7 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "mis_pendientes",
-      "Pendientes del usuario hoy: tareas vencidas, de hoy y por aceptar, y su último brief.",
+      "Pendientes del usuario hoy: lo que le escalaron (escalados: decisiones, WhatsApp, cirugías en riesgo), vencidas, de hoy, bloqueadas, por aceptar, cuántas confidenciales tiene en su panel y su último brief. Para dirección y dirección médica, además, decisiones: quién espera algo de esta persona, ya ordenado (regla 40).",
       {},
       () => ejecutar(() => misPendientes(ctx), "found"),
       { annotations: { readOnlyHint: true } },
@@ -291,6 +292,12 @@ export function crearHerramientas(ctx: Contexto) {
       "Cambia el estado de una tarea PROPIA (en_curso, bloqueada con motivo, hecha con evidencia, cancelada con motivo). tarea = documentId de mis_pendientes.",
       esquemaActualizarTarea.shape,
       (args) => ejecutar(() => actualizarTarea(ctx, args), "executed"),
+    ),
+    tool(
+      "responder_decision",
+      "Responde algo que le escalaron al usuario (decisión de dirección o clínica, escalado de WhatsApp): cierra su tarea con la decisión como evidencia, la anota en la bitácora del caso y prepara el WhatsApp para quien preguntó. Úsala solo cuando el usuario ya eligió (\"A\", \"sí\", su propia respuesta). tarea = documentId de mis_pendientes (escalados o decisiones).",
+      esquemaResponderDecision.shape,
+      (args) => ejecutar(() => responderDecision(ctx, args), "executed"),
     ),
     tool(
       "escalar",
