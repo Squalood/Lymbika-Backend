@@ -9,6 +9,59 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### "¿Qué decido hoy?": quién está esperando algo de ti — 2 de diciembre de 2026
+
+Pedido del Dr. Parra:
+- Que "¿Qué decido hoy?" sirva: "piensa en qué sería más útil y ponte la cachucha de cada miembro".
+- El reparto: "realmente necesitan de la Dra. Calleros, y el doctor crea el camino, también digital".
+
+Al revisar la respuesta con datos sintéticos apareció un error. `mis_pendientes` no leía los escalados, porque `/operacion/hoy` los manda en una lista aparte. Por eso el asistente contestaba que no había nada que decidir aunque el panel tuviera decisiones. Afectaba a todos los perfiles: tampoco veía lo que WhatsApp le escala a coordinación ni las tareas bloqueadas.
+
+**Strapi** (`utils/decisiones.ts`, cálculo puro, sin IA): arma la lista de quién te espera, ordenada por lo que más cuesta si espera.
+- Dirección médica recibe el día a día:
+  - cirugías en 3 días o menos con un estudio sin resultado o la fecha sin confirmar;
+  - lo que le escalaron;
+  - bloqueos de más de un día, de cualquier área;
+  - atrasos de 2 días o más dentro de su dominio;
+  - casos sin siguiente paso.
+- Dirección recibe el camino:
+  - lo que le escalaron;
+  - proyectos y encargos sin caso, vencidos o bloqueados;
+  - las sugerencias nuevas del equipo para el asistente (últimos 7 días).
+- Si no hay nadie de dirección médica, dirección recibe todo.
+- Va en `/operacion/hoy` → `direccion.decisiones`, con el nombre corto del paciente. Si la cuenta está ligada a un médico, solo cuentan sus casos.
+- `snapshot` suma el autor de cada tarea.
+
+**Asistente:**
+- `mis_pendientes` trae los escalados (con tipo y paciente), las bloqueadas, el número de confidenciales (sin detalle) y, para dirección, las decisiones.
+- Herramienta nueva `responder_decision`. Cierra la tarea escalada con la decisión como evidencia, la anota en la bitácora del caso y prepara el WhatsApp para quien preguntó. No cierra tareas que nadie escaló.
+- Regla 40. Toma los 3 primeros puntos y, de cada uno, da:
+  - quién espera y desde cuándo;
+  - el dato;
+  - 2 opciones;
+  - la recomendación (no la da en lo clínico ni cuando falta el dato);
+  - el trabajo listo.
+
+  No ejecuta nada hasta que el usuario elige.
+
+**Frontend:** la Dra. tiene "¿Qué decido hoy?" como primer atajo. "Trámites de aseguradora" sale de los 4 atajos visibles y queda para el chat.
+
+**Pruebas:**
+- `probar.sh`: pasada A OK; pasada B con 262 que pasan y 1 omitida.
+- Nuevas: 7 unitarias del cálculo y la prueba 22. La 22 comprueba que:
+  - un escalado llega a decisiones con quién espera;
+  - la Dra. recibe la cirugía de G01 y dirección no;
+  - responder cierra la tarea, la anota en la bitácora y prepara el WhatsApp;
+  - no se responde dos veces ni sirve para tareas propias.
+- `tsc` de Strapi y del servicio sin errores. Frontend: `tsc` y `eslint` sin errores.
+
+**No probado con el modelo real:** el Dr. Parra lo prueba en producción después de fusionar.
+
+**Otros datos:**
+- Archivos compartidos tocados: ninguno. Todo está en `src/api/operacion`, `agente/` y la zona del asistente del frontend.
+- PR: [Lymbika-Backend#40](https://github.com/Squalood/Lymbika-Backend/pull/40) y [Lymbika-Frontend#36](https://github.com/Squalood/Lymbika-Frontend/pull/36). Van después de #39 y #35, porque salen de esa rama.
+- Sin revisión de Adrián.
+
 ### Con dirección, el trabajo listo para aprobar — 2 de diciembre de 2026
 
 Pedido: "que sea herramienta asistente": que las propuestas a dirección sirvan más, no que sean más. Con nivel dirección o dirección médica, cada punto llega con el trabajo ya hecho para aprobar de un toque: el mensaje listo para mandar, la tarea preparada con responsable y fecha, o la decisión con 2 opciones, el dato que las sostiene y una recomendación. Máximo 3 puntos y cierra con "Opciones:". Solo cambian textos: la regla 30 del prompt ([Lymbika-Backend#39](https://github.com/Squalood/Lymbika-Backend/pull/39)) y los mensajes de los atajos "¿Qué propones?", "¿Cómo va el equipo?" y "¿Qué decido hoy?" ([Lymbika-Frontend#35](https://github.com/Squalood/Lymbika-Frontend/pull/35)).

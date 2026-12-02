@@ -41,6 +41,7 @@ import { AREAS } from "../utils/tipos";
 import { RUTINAS, type Rutina, ejecutarRutina } from "../utils/reloj";
 import { capacidadEquipo } from "../utils/rutinas";
 import { cargarSnapshot } from "../utils/snapshot";
+import { quienTeEspera, type Decision, type SugerenciaOp } from "../utils/decisiones";
 import { leerFunciones } from "../utils/ajustes";
 import { rutinaParaPanel } from "../utils/mi-rutina";
 
@@ -51,6 +52,55 @@ const MAX_DIAS = 400;
 /** Pueden disparar rutinas a mano: control, datos/técnico y dirección. */
 const puedeDisparar = (m: any) =>
   Boolean(m) && (m.areas.includes("control") || ["tecnico", "direccion", "direccion_medica"].includes(m.nivel));
+
+/**
+ * "¿Qué decido hoy?" de dirección: el cálculo puro más lo que no está en la
+ * foto (sugerencias nuevas del equipo y el nombre corto del paciente). Si quien
+ * entra está ligado a un médico, solo cuentan sus casos: el alcance de Strapi manda.
+ */
+async function decisionesDe(m: any, s: any, equipo: any[], hoy: string, ahora: Date, doctor: any) {
+  let sugerencias: SugerenciaOp[] = [];
+  if (m.nivel === "direccion") {
+    const filas = await strapi.db.query("api::sugerencia.sugerencia").findMany({
+      where: { estado: "nueva", createdAt: { $gte: `${sumarDias(hoy, -8)}T00:00:00.000Z` } },
+      select: ["tipo", "texto", "createdAt"],
+      populate: { autor: { select: ["id"] } },
+      limit: 50,
+    });
+    sugerencias = filas.map((x: any) => ({
+      autorId: x.autor?.id ?? null,
+      tipo: x.tipo ?? "otro",
+      texto: String(x.texto ?? ""),
+      createdAt: x.createdAt instanceof Date ? x.createdAt.toISOString() : String(x.createdAt),
+    }));
+  }
+  // Médico con nivel de dirección: el cálculo solo ve sus casos (lo sin caso sí).
+  let foto = s;
+  if (doctor) {
+    const suyos = await strapi.db.query("api::case.case").findMany({ where: filtroCasoDeDoctor(doctor), select: ["documentId"] });
+    const ve = new Set(suyos.map((c: any) => c.documentId));
+    const deSuyos = (x: { casoDocumentId: string | null }) => !x.casoDocumentId || ve.has(x.casoDocumentId);
+    foto = { ...s, casos: s.casos.filter((c: any) => ve.has(c.documentId)), tareas: s.tareas.filter(deSuyos), estudios: s.estudios.filter(deSuyos) };
+  }
+  const r = quienTeEspera(m, foto, equipo, hoy, ahora, sugerencias);
+  const docs = [...new Set(r.items.map((i) => i.caso).filter(Boolean))] as string[];
+  const casos = docs.length
+    ? await strapi.db.query("api::case.case").findMany({
+        where: { $and: [{ documentId: { $in: docs } }, filtroCasoDeDoctor(doctor)] },
+        select: ["documentId", "fullName"],
+        populate: { medical_service: { select: ["name"] } },
+      })
+    : [];
+  const porDoc = new Map<string, any>(casos.map((c: any) => [c.documentId, c]));
+  const items = r.items
+    // Un caso que este usuario no ve (médico) no sale, ni siquiera su folio.
+    .filter((i: Decision) => !i.caso || porDoc.has(i.caso))
+    .map((i: Decision) => {
+      const c = i.caso ? porDoc.get(i.caso) : null;
+      return { ...i, paciente: c ? nombreCorto(c.fullName) : null, servicio: c?.medical_service?.name ?? null };
+    });
+  return { ...r, items };
+}
 
 export default {
   /** Directorio para "¿a quién acudo?". Solo para el equipo; sin carga ni datos internos de jornada. */
@@ -195,6 +245,7 @@ export default {
     const esperadas = funciones?.personas ?? [];
     const rosa = esControl || esDireccion ? listaRosa(equipo, s, hoy, ahora, esperadas) : [];
     const sinMov = esDireccion ? casosSinMovimiento(s, hoy) : [];
+    const decisiones = esDireccion && m ? await decisionesDe(m, s, equipo, hoy, ahora, doctor) : null;
 
     ctx.body = {
       data: {
@@ -231,6 +282,8 @@ export default {
               contactos: contactosDelDia(equipo, s, hoy),
               sinMovimiento: { total: sinMov.length, casos: sinMov.slice(0, 50) },
               faltaCaptura: rosa.filter((r) => r.clase === "falta_captura").map((r) => r.persona),
+              // "¿Qué decido hoy?": quién espera algo de esta persona, ya ordenado (utils/decisiones.ts).
+              decisiones,
             }
           : null,
       },

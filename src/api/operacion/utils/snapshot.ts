@@ -61,6 +61,8 @@ export type TareaOp = {
   casoDocumentId: string | null;
   folio: string | null;
   createdAt: string;
+  /** Quién la creó (quien escaló o delegó): a quién se le responde una decisión. */
+  autorId?: number | null;
 };
 
 export type EstudioOp = {
@@ -114,7 +116,7 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
     }),
     strapi.db.query("api::tarea.tarea").findMany({
       select: ["documentId", "titulo", "estado", "tipoTrabajo", "confidencial", "prioridad", "vencimiento", "minutosEstimados", "aceptacion", "evidencia", "completadaEn", "bloqueadaDesde", "iniciadaEn", "origen", "opKey", "createdAt"],
-      populate: { responsable: { select: ["id"] }, responsableSugerido: { select: ["id"] }, caso: { select: ["documentId", "caseNumber"] } },
+      populate: { responsable: { select: ["id"] }, responsableSugerido: { select: ["id"] }, autor: { select: ["id"] }, caso: { select: ["documentId", "caseNumber"] } },
     }),
     strapi.db.query("api::estudio.estudio").findMany({
       select: ["documentId", "tipo", "estado", "fechaPrometida", "requeridoParaCirugia"],
@@ -204,6 +206,7 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       casoDocumentId: t.caso?.documentId ?? null,
       folio: t.caso?.caseNumber ?? null,
       createdAt: iso(t.createdAt)!,
+      autorId: t.autor?.id ?? null,
     })),
     estudios: estudios.map((e: any) => ({
       documentId: e.documentId,
