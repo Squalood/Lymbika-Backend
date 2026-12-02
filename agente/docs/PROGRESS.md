@@ -9,6 +9,22 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Precio, descuento y plan de pago, a la Dra. Calleros — 2 de diciembre de 2026
+
+Decisión del Dr. Parra: los escalamientos de precio le llegan a dirección médica, que lleva el modelo de costos con cotizaciones.
+- Strapi tiene un tipo nuevo de escalamiento, `precio`, para precio, descuento o plan de pago. Le llega a dirección médica, o a dirección si no hay nadie ahí. Crea una tarea `decision_direccion` con el título "Decisión de precio en …". `direccion` queda para contratos y gastos extraordinarios.
+- Asistente:
+  - `escalar` acepta `precio`;
+  - la regla 13 y la regla 21 lo usan;
+  - la descripción de `consultar_tarifas` lo menciona.
+- Pruebas: `probar.sh`, pasada A OK; pasada B con 264 que pasan y 1 omitida. Cambios en las pruebas:
+  - la prueba 10 comprueba que `precio` le llega a la Dra. Delia y `direccion`, al Dr. Darío;
+  - en la prueba 22, el plan de pago le llega a la Dra., que lo responde, y un contrato sin caso le llega a dirección, con el mensaje que dice de qué se trata.
+- `tsc` de Strapi y del servicio sin errores.
+- Archivos compartidos tocados: ninguno (todo está en `src/api/operacion` y `agente/`).
+- Va después de [Lymbika-Backend#40](https://github.com/Squalood/Lymbika-Backend/pull/40), porque sale de esa rama.
+- Sin revisión de Adrián.
+
 ### "¿Qué decido hoy?": quién está esperando algo de ti — 2 de diciembre de 2026
 
 Pedido del Dr. Parra:

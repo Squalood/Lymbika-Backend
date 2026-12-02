@@ -169,7 +169,7 @@ const ORIGENES_ESCALADO = ["escalamiento", "whatsapp"];
 
 /** "Decisión de dirección en LYM-…: motivo" → "motivo", corto para un mensaje. */
 export function motivoCorto(titulo: string) {
-  const m = /^Decisi[oó]n (?:de direcci[oó]n|cl[ií]nica) en [^:]+:\s*(.+)$/i.exec(titulo);
+  const m = /^Decisi[oó]n (?:de direcci[oó]n|de precio|cl[ií]nica) en [^:]+:\s*(.+)$/i.exec(titulo);
   const t = (m ? m[1] : titulo).trim();
   return t.length > 120 ? `${t.slice(0, 117)}…` : t;
 }

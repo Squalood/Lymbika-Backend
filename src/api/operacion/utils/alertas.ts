@@ -18,7 +18,12 @@ import { entregar } from "./entregar";
 import { CAMPOS_MIEMBRO, cargarEquipo, dentroDeHorario, elegirDisponible, type Miembro } from "./equipo";
 import { contextoDeAsignacion, crearTareaServidor } from "./tareas";
 
-export type TipoEscalamiento = "operativo" | "clinico" | "direccion" | "urgencia" | "contacto";
+/**
+ * precio (precio, descuento o plan de pago) va a dirección médica, que lleva el
+ * modelo de costos con cotizaciones; si no hay nadie ahí, a dirección. direccion
+ * queda para contratos y gastos extraordinarios (Dr. Parra, 2-dic-2026).
+ */
+export type TipoEscalamiento = "operativo" | "clinico" | "precio" | "direccion" | "urgencia" | "contacto";
 
 /** Procedimiento que dice quién atiende los contactos de WhatsApp escalados (admin › Procedimiento › clave). */
 export const CLAVE_TRIAGE = "triage-whatsapp";
@@ -164,14 +169,18 @@ export async function escalar(
       ? porArea(ctx.equipo, "control")[0]
       : datos.tipo === "clinico"
         ? porNivel(ctx.equipo, "direccion_medica")[0]
-        : porNivel(ctx.equipo, "direccion")[0];
+        : datos.tipo === "precio"
+          ? (porNivel(ctx.equipo, "direccion_medica")[0] ?? porNivel(ctx.equipo, "direccion")[0])
+          : porNivel(ctx.equipo, "direccion")[0];
   const tipoTarea = datos.tipo === "operativo" ? "control" : datos.tipo === "clinico" ? "decision_clinica" : "decision_direccion";
   const titulo =
     datos.tipo === "operativo"
       ? `Bloqueo en ${folio}${tituloOrigen ? ` (${tituloOrigen})` : ""}: ${motivo}`
       : datos.tipo === "clinico"
         ? `Decisión clínica en ${folio}: ${motivo}`
-        : `Decisión de dirección en ${folio}: ${motivo}`;
+        : datos.tipo === "precio"
+          ? `Decisión de precio en ${folio}: ${motivo}`
+          : `Decisión de dirección en ${folio}: ${motivo}`;
   const nueva = await crearTareaServidor(
     strapi,
     {

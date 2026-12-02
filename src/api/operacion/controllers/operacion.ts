@@ -46,7 +46,7 @@ import { leerFunciones } from "../utils/ajustes";
 import { rutinaParaPanel } from "../utils/mi-rutina";
 
 const PESO_PRIORIDAD: Record<string, number> = { urgente: 0, alta: 1, normal: 2 };
-const ESCALAMIENTOS: TipoEscalamiento[] = ["operativo", "clinico", "direccion", "urgencia", "contacto"];
+const ESCALAMIENTOS: TipoEscalamiento[] = ["operativo", "clinico", "precio", "direccion", "urgencia", "contacto"];
 const MAX_DIAS = 400;
 
 /** Pueden disparar rutinas a mano: control, datos/técnico y dirección. */

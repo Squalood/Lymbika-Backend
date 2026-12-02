@@ -90,9 +90,9 @@ export function diasEntre(desde: string, hasta: string) {
   return Math.max(0, Math.round(ms / 86_400_000));
 }
 
-/** "Decisión de dirección en LYM-…: motivo" → "motivo". */
+/** "Decisión de dirección (o de precio, o clínica) en LYM-…: motivo" → "motivo". */
 export function motivoDeTitulo(titulo: string) {
-  const m = /^Decisi[oó]n (?:de direcci[oó]n|cl[ií]nica) en [^:]+:\s*(.+)$/i.exec(titulo);
+  const m = /^Decisi[oó]n (?:de direcci[oó]n|de precio|cl[ií]nica) en [^:]+:\s*(.+)$/i.exec(titulo);
   return (m ? m[1] : titulo).trim();
 }
 
