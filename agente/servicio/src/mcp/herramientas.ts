@@ -238,7 +238,7 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "consultar_tarifas",
-      "Precios de lista de un servicio médico o especialidad: los paquetes publicados en lymbika.com (precio en MXN, qué incluye y qué no, doctor, clínica y enlace de la fuente). doctor y clinica opcionales para acotar. Solo lectura: es precio de lista, no autoriza precios, descuentos ni pagos (para eso, escalar tipo direccion). Para «¿cuánto cuesta…?» usa esta.",
+      "Precios de lista de un servicio médico o especialidad: los paquetes publicados en lymbika.com (precio en MXN, qué incluye y qué no, doctor, clínica y enlace de la fuente). doctor y clinica opcionales para acotar. Solo lectura: es precio de lista, no autoriza precios, descuentos ni pagos (para eso, escalar tipo precio). Para «¿cuánto cuesta…?» usa esta.",
       esquemaTarifas.shape,
       (args) => ejecutar(() => consultarTarifas(ctx, args), "found"),
       { annotations: { readOnlyHint: true } },
@@ -301,7 +301,7 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "escalar",
-      "Escala: operativo (bloqueo → responsable y control), clinico (decisión clínica → dirección médica), direccion (precio, contrato o gasto extraordinario → dirección), urgencia (urgencia clínica → alerta inmediata). Solo folio y motivo breve, sin datos clínicos.",
+      "Escala: operativo (bloqueo → responsable y control), clinico (decisión clínica → dirección médica), precio (precio, descuento o plan de pago → dirección médica), direccion (contrato o gasto extraordinario → dirección), urgencia (urgencia clínica → alerta inmediata). Solo folio y motivo breve, sin datos clínicos.",
       esquemaEscalar.shape,
       (args) => ejecutar(() => escalar(ctx, args), "executed"),
     ),

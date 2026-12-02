@@ -147,7 +147,7 @@ export async function actualizarTarea(ctx: Contexto, entrada: z.input<typeof esq
 
 export const esquemaEscalar = z
   .object({
-    tipo: z.enum(["operativo", "clinico", "direccion", "urgencia"]),
+    tipo: z.enum(["operativo", "clinico", "precio", "direccion", "urgencia"]),
     caso: esquemaReferencia.optional(),
     tarea: z.string().regex(/^[a-z0-9]{20,32}$/).optional(),
     motivo: z.string().trim().min(1).max(500),
