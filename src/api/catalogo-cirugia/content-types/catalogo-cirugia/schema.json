@@ -1,0 +1,81 @@
+{
+  "kind": "collectionType",
+  "collectionName": "catalogo_cirugias",
+  "info": {
+    "singularName": "catalogo-cirugia",
+    "pluralName": "catalogo-cirugias",
+    "displayName": "Catálogo de cirugías",
+    "description": "Selector de cirugías por nombre de las unidades (Star Médica, UME…). Cada registro enlaza al medical-service que ya alimenta lymbika.com; no guarda precios."
+  },
+  "options": {
+    "draftAndPublish": true
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "nombrePaciente": {
+      "type": "string",
+      "required": true
+    },
+    "nombreMedico": {
+      "type": "string",
+      "required": true
+    },
+    "clave": {
+      "type": "uid",
+      "targetField": "nombreMedico",
+      "required": true
+    },
+    "sinonimos": {
+      "type": "text"
+    },
+    "especialidad": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::service.service"
+    },
+    "grupo": {
+      "type": "string"
+    },
+    "tecnica": {
+      "type": "string"
+    },
+    "medical_service": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::medical-service.medical-service"
+    },
+    "sedes": {
+      "type": "relation",
+      "relation": "manyToMany",
+      "target": "api::hospital.hospital"
+    },
+    "sedesPorConfirmar": {
+      "type": "relation",
+      "relation": "manyToMany",
+      "target": "api::hospital.hospital",
+      "private": true
+    },
+    "destacado": {
+      "type": "boolean",
+      "default": false
+    },
+    "orden": {
+      "type": "integer"
+    },
+    "fuente": {
+      "type": "enumeration",
+      "enum": [
+        "catalogo_web",
+        "selector_sede",
+        "master_v2",
+        "equipo"
+      ],
+      "default": "equipo",
+      "private": true
+    },
+    "notaValidacion": {
+      "type": "text",
+      "private": true
+    }
+  }
+}
