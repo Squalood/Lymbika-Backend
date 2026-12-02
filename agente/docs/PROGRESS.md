@@ -9,6 +9,15 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Con dirección, el trabajo listo para aprobar — 2 de diciembre de 2026
+
+Pedido: "que sea herramienta asistente": que las propuestas a dirección sirvan más, no que sean más. Con nivel dirección o dirección médica, cada punto llega con el trabajo ya hecho para aprobar de un toque: el mensaje listo para mandar, la tarea preparada con responsable y fecha, o la decisión con 2 opciones, el dato que las sostiene y una recomendación. Máximo 3 puntos y cierra con "Opciones:". Solo cambian textos: la regla 30 del prompt ([Lymbika-Backend#39](https://github.com/Squalood/Lymbika-Backend/pull/39)) y los mensajes de los atajos "¿Qué propones?", "¿Cómo va el equipo?" y "¿Qué decido hoy?" ([Lymbika-Frontend#35](https://github.com/Squalood/Lymbika-Frontend/pull/35)).
+- Pruebas: `probar.sh`, pasada A OK y pasada B con 251 que pasan y 1 omitida (la del modelo, porque aquí no hay llave). `tsc` del servicio sin errores. Frontend: `tsc` y `eslint` sin errores; `next build` no corrió en este entorno porque no llega a Google Fonts, pero el job `build` del CI (lint + build) pasó en el PR (`7ef5199`).
+- No probado con el modelo real: falta ver con el Dr. Parra una respuesta real de "¿Qué decido hoy?" y "¿Qué propones?".
+- Hallazgo para el ajuste siguiente: `listar_tareas` solo devuelve título, estado, vencimiento, folio y responsable (no el tipo `decision_direccion`, el origen `escalamiento`, la prioridad ni el motivo), y ninguna regla le dice al asistente dónde están las decisiones de dirección. Hoy las tiene que adivinar por el título ("Decisión de dirección en LYM-…").
+- Archivos compartidos tocados: ninguno.
+- Sin revisión de Adrián.
+
 ### La bandeja sigue las etapas de Operación; Tu día pregunta — 2 de diciembre de 2026
 
 Pedido: textos encimados; el porcentaje y el checklist de lo que hay que anotar, mejor como pregunta; la secuencia de la bandeja basada en el dashboard de casos; los pendientes sin dueño, fáciles de identificar. Es solo frontend ([Lymbika-Frontend#34](https://github.com/Squalood/Lymbika-Frontend/pull/34)).
