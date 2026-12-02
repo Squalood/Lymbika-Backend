@@ -85,5 +85,5 @@ Corre contra la BD del `.env` local (Neon `dev-local`; se niega a correr contra 
 
 ## 6. Pendiente
 
-- Frontend: burbuja de chat (`NEXT_PUBLIC_RECOMENDADOR=true`), tarjetas con `ProductCard` y etiqueta "ficha en revisión".
+- Frontend hecho (`components/features/recomendador/`, se muestra con `NEXT_PUBLIC_RECOMENDADOR=true` en Amplify). Tarjeta compacta propia (ProductCard no cabe en el panel) con el mismo carrito.
 - Revisar fichas para poder activar `RECOMENDADOR_SOLO_REVISADAS`.
