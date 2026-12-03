@@ -14,6 +14,9 @@
  * cumple, no todas (§6.2 de la guía).
  */
 
+/** Interruptor por variable de entorno: acepta "true" con mayúsculas o espacios ("True ", "TRUE"). */
+export const encendido = (variable: string) => process.env[variable]?.trim().toLowerCase() === 'true';
+
 export const TIPOS_NO_MEDICAMENTO = ['suplemento', 'dermocosmetico', 'dispositivoMedico', 'higienePersonal', 'otro'];
 export const FRACCIONES_VENTA_LIBRE = ['V', 'VI'];
 

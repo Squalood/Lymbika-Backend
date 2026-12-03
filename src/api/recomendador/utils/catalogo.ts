@@ -1,4 +1,4 @@
-import { evaluar, fichaRevisada, PERFIL_VACIO, textoEdad, TIPOS_NO_MEDICAMENTO, FRACCIONES_VENTA_LIBRE, type Perfil } from './reglas';
+import { encendido, evaluar, fichaRevisada, PERFIL_VACIO, textoEdad, TIPOS_NO_MEDICAMENTO, FRACCIONES_VENTA_LIBRE, type Perfil } from './reglas';
 
 /**
  * Lectura del catálogo para el recomendador. Todo con el Document Service y solo lo
@@ -11,7 +11,7 @@ const UID = 'api::product.product';
 export const clave = (v: string) =>
   v.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[\s_\-.]+/g, '');
 
-const soloRevisadas = () => process.env.RECOMENDADOR_SOLO_REVISADAS === 'true';
+const soloRevisadas = () => encendido('RECOMENDADOR_SOLO_REVISADAS');
 
 // Campos que necesitan las reglas, el modelo y la tarjeta del frontend (ProductCard).
 const CAMPOS = [

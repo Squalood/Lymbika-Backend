@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { ChatNoDisponible, conversar, type MensajeChat } from '../utils/chat';
 import { ipDe, registrar } from '../utils/limite';
+import { encendido } from '../utils/reglas';
 
 /**
  * POST /api/recomendador/chat — { mensajes: [{ rol: "usuario" | "asistente", texto }] }
@@ -42,7 +43,7 @@ function historialDe(body: any): MensajeChat[] | null {
 
 export default {
   async chat(ctx: any) {
-    if (process.env.RECOMENDADOR_ACTIVO !== 'true') return error(ctx, 503, 'APAGADO');
+    if (!encendido('RECOMENDADOR_ACTIVO')) return error(ctx, 503, 'APAGADO');
 
     const historial = historialDe(ctx.request.body);
     if (!historial) return error(ctx, 400, 'INVALIDO');
