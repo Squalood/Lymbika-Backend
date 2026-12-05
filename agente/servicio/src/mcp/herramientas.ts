@@ -340,7 +340,7 @@ export function crearHerramientas(ctx: Contexto) {
     // ── Rutina individual (LOS) y registro conversacional ──
     tool(
       "mi_rutina",
-      "Rutina de quien escribe (de su sesión): puesto, misión, bloque de ahora y siguiente, todos sus bloques del día, qué registra al terminar (tipos con sus campos y cuántos lleva hoy), qué puede resolver y cuándo escalar, lo semanal, los momentos del equipo (09:15, 13:30, 17:00) y quién cubre el canal ahora. Úsala para «¿qué hago?», «¿qué me toca?», «¿qué tengo que registrar?» y para saber qué preguntar al registrar.",
+      "Rutina de quien escribe (de su sesión): puesto, misión, bloque de ahora y siguiente (vacíos si la rutina es por hitos: renglones sin hora), todos sus bloques o hitos del día, qué registra al terminar (tipos con sus campos y cuántos lleva hoy), qué puede resolver y cuándo escalar, lo semanal, los momentos del equipo (09:15, 13:30, 17:00) y quién cubre el canal ahora. Úsala para «¿qué hago?», «¿qué me toca?», «¿qué tengo que registrar?» y para saber qué preguntar al registrar.",
       {},
       () => ejecutar(() => miRutina(ctx), "found"),
       { annotations: { readOnlyHint: true } },
