@@ -22,6 +22,7 @@ import { entregar, type TipoEntrega, yaEntregada } from "./entregar";
 import { aMinutos, cargarEquipo, diaSemanaLocal, horaLocal, type Miembro, momentoDe } from "./equipo";
 import type { RutinaEsperada } from "./jornada";
 import * as R from "./rutinas";
+import { avisoVencidosPersona } from "./vencidos";
 import { cargarSnapshot } from "./snapshot";
 import { contextoDeAsignacion } from "./tareas";
 
@@ -36,6 +37,7 @@ export const RUTINAS = [
   "wbr",
   "cierre",
   "recordatorio",
+  "vencidos",
   "deteccion",
 ] as const;
 export type Rutina = (typeof RUTINAS)[number];
@@ -51,6 +53,7 @@ const TIPO: Record<Exclude<Rutina, "deteccion">, TipoEntrega> = {
   wbr: "wbr",
   cierre: "cierre",
   recordatorio: "recordatorio",
+  vencidos: "vencidos",
 };
 
 export function diasHabiles(): number[] {
@@ -86,6 +89,11 @@ export function momentoRutina(m: Miembro, rutina: Rutina, diaSemana: number): nu
       // Dos horas después de empezar su jornada; solo sale si no ha registrado avance (ver calcular).
       if (m.nivel === "direccion" || m.horasJornada <= 0 || fin - ini < 180) return null;
       return ini + 120;
+    case "vencidos":
+      // Recordatorio de vencidas y petición de fecha de compromiso: al empezar su
+      // día (como el brief), solo si tiene jornada; calcular decide si hay algo.
+      if (m.horasJornada <= 0) return null;
+      return momentoDe(m, "brief");
     case "planeacion":
       if (diaSemana !== 1) return null;
       if (!(m.areas.includes("control") || m.nivel === "direccion" || m.nivel === "direccion_medica")) return null;
@@ -128,7 +136,7 @@ export function calcular(
     case "cierre":
       return R.cierre(equipo, s, diaDelCierre(hoy, ahora), ahora);
     case "brief":
-      return R.brief(m, s, hoy, ahora);
+      return R.brief(m, s, hoy, ahora, equipo);
     case "excepciones":
       return R.excepciones(m, s, hoy);
     case "pregunta_mediodia":
@@ -144,6 +152,8 @@ export function calcular(
       return R.wbr(m, s, hoy, ahora);
     case "recordatorio":
       return R.recordatorio(m, s, hoy);
+    case "vencidos":
+      return avisoVencidosPersona(m, s, hoy);
   }
 }
 
@@ -199,10 +209,23 @@ export async function ejecutarRutina(
       continue;
     }
     const r = await entregar(strapi, m, TIPO[rutina], hoy, reporte, opKey);
+    // Vencidos: se marca en cada tarea qué aviso ya se dio, para no repetirlo mañana.
+    if (rutina === "vencidos" && r.creada) await marcarAvisos(strapi, (reporte.datos?.avisos as Array<{ tarea: string; aviso: string }>) ?? []);
     resultados.push({ rutina, persona: m.nombre, entregada: r.creada, correo: r.correo, puntos: reporte.items.length, motivo: r.creada ? undefined : r.correo });
   }
   if (opciones.forzar) await marcarCorridas(strapi, [rutina], ahora);
   return { resultados };
+}
+
+/** Guarda en cada tarea el aviso de vencida entregado. Nunca lanza. */
+async function marcarAvisos(strapi: any, avisos: Array<{ tarea: string; aviso: string }>) {
+  for (const a of avisos) {
+    try {
+      await strapi.db.query("api::tarea.tarea").update({ where: { documentId: a.tarea }, data: { avisoVencido: a.aviso } });
+    } catch (error: any) {
+      strapi.log.error(`[operacion] aviso de vencida en ${a.tarea}: ${error.message}`);
+    }
+  }
 }
 
 let ocupado = false;

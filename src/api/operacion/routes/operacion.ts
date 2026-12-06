@@ -16,6 +16,9 @@ export default {
     { method: 'POST', path: '/operacion/alertas', handler: 'operacion.alerta', config: escribir },
     { method: 'POST', path: '/operacion/escalar', handler: 'operacion.escalar', config: escribir },
     { method: 'GET', path: '/reportes/cirugias', handler: 'operacion.cirugias', config: leer },
+    // Proyectos sin caso (Regulatorio Farma RC): el controller limita cerrar/reabrir a supervisión o dirección.
+    { method: 'GET', path: '/operacion/proyectos', handler: 'operacion.proyectos', config: leer },
+    { method: 'PUT', path: '/operacion/proyectos/:clave', handler: 'operacion.estadoProyecto', config: escribir },
     // Registros diarios del equipo y contexto individual (rutinas LOS).
     { method: 'GET', path: '/operacion/mi-rutina', handler: 'registros.miRutina', config: leer },
     { method: 'GET', path: '/registros/tipos', handler: 'registros.tipos', config: leer },

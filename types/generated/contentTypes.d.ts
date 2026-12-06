@@ -1188,6 +1188,7 @@ export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
         'alerta',
         'cierre',
         'recordatorio',
+        'vencidos',
       ]
     > &
       Schema.Attribute.Required;
@@ -1766,7 +1767,7 @@ export interface ApiNavbarSectionNavbarSection extends Struct.SingleTypeSchema {
 export interface ApiOperacionAjusteOperacion extends Struct.SingleTypeSchema {
   collectionName: 'ajustes_operacion';
   info: {
-    description: 'Interruptores de las rutinas del asistente que direcci\u00F3n cambia desde /dashboard/configuracion: env\u00EDo por correo, la \u00FAltima vez que corri\u00F3 cada rutina y las funciones y horarios de cada integrante (documento de rutinas individuales). OPERACION_CORREO=false en el servidor apaga el correo aunque aqu\u00ED est\u00E9 encendido.';
+    description: 'Interruptores de las rutinas del asistente que direcci\u00F3n cambia desde /dashboard/configuracion: env\u00EDo por correo, la \u00FAltima vez que corri\u00F3 cada rutina y las funciones y horarios de cada integrante (documento de rutinas individuales). OPERACION_CORREO=false en el servidor apaga el correo aunque aqu\u00ED est\u00E9 encendido. `proyectos`: proyectos sin caso que se siguen hasta cerrarse (p. ej. Regulatorio Farma RC); sus requisitos son tareas con `proyecto`.';
     displayName: 'Ajustes de operaci\u00F3n';
     pluralName: 'ajustes-operacion';
     singularName: 'ajuste-operacion';
@@ -1785,6 +1786,7 @@ export interface ApiOperacionAjusteOperacion extends Struct.SingleTypeSchema {
       'api::operacion.ajuste-operacion'
     > &
       Schema.Attribute.Private;
+    proyectos: Schema.Attribute.JSON;
     publishedAt: Schema.Attribute.DateTime;
     rutinas: Schema.Attribute.JSON;
     ultimasCorridas: Schema.Attribute.JSON;
@@ -2775,6 +2777,9 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
       'manyToOne',
       'plugin::users-permissions.user'
     >;
+    avisoVencido: Schema.Attribute.Enumeration<
+      ['recordatorio', 'compromiso', 'compromiso_vencido']
+    >;
     bloqueadaDesde: Schema.Attribute.DateTime;
     caso: Schema.Attribute.Relation<'manyToOne', 'api::case.case'>;
     completadaEn: Schema.Attribute.DateTime;
@@ -2791,6 +2796,7 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
       Schema.Attribute.SetMinMaxLength<{
         maxLength: 2000;
       }>;
+    fechaCompromiso: Schema.Attribute.Date;
     iniciadaEn: Schema.Attribute.DateTime;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<'oneToMany', 'api::tarea.tarea'> &
@@ -2825,6 +2831,7 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
       Schema.Attribute.DefaultTo<'manual'>;
     prioridad: Schema.Attribute.Enumeration<['normal', 'alta', 'urgente']> &
       Schema.Attribute.DefaultTo<'normal'>;
+    proyecto: Schema.Attribute.String;
     publishedAt: Schema.Attribute.DateTime;
     responsable: Schema.Attribute.Relation<
       'manyToOne',

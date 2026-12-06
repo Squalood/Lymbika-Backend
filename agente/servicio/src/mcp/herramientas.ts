@@ -184,7 +184,7 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "crear_tarea",
-      'Crea una tarea para alguien del equipo (o "yo"). Con caso (folio): seguimiento del caso. Sin caso: trabajo entre el equipo ("Adilene, prepara el brochure para el jueves"); tipo opcional (administracion_apoyo por defecto; administracion, control, datos, incidencia, decision_direccion; y del cierre de mes: facturacion, pagos, depositos, conciliacion, honorarios, nomina, contratos, que solo crea y recibe quien ve lo confidencial). Citas de especialidad (agendar, confirmar o reprogramar una consulta con un especialista), con o sin caso: tipo cita_especialidad y sin responsable; el sistema la asigna a quien las coordina. Prospectos y visitas a médicos o clientes: tipo comercial; trámites de regulación sanitaria (COFEPRIS, avisos, licencias): tipo regulatorio. vencimiento: YYYY-MM-DD.',
+      'Crea una tarea para alguien del equipo (o "yo"). Con caso (folio): seguimiento del caso. Sin caso: trabajo entre el equipo ("Adilene, prepara el brochure para el jueves"); tipo opcional (administracion_apoyo por defecto; administracion, control, datos, incidencia, decision_direccion; y del cierre de mes: facturacion, pagos, depositos, conciliacion, honorarios, nomina, contratos, que solo crea y recibe quien ve lo confidencial). Citas de especialidad (agendar, confirmar o reprogramar una consulta con un especialista), con o sin caso: tipo cita_especialidad y sin responsable; el sistema la asigna a quien las coordina. Prospectos y visitas a médicos o clientes: tipo comercial; trámites de regulación sanitaria (COFEPRIS, avisos, licencias): tipo regulatorio. Requisito de un proyecto (p. ej. Regulatorio Farma RC): proyecto = su clave de mis_pendientes, con vencimiento obligatorio y el texto tal cual lo dicte la persona (solo supervisión o dirección; nunca propongas requisitos tú). vencimiento: YYYY-MM-DD.',
       esquemaTarea.shape,
       (args) => ejecutar(() => crearTarea(ctx, args), "executed"),
     ),
@@ -289,7 +289,7 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "actualizar_tarea",
-      "Cambia el estado de una tarea PROPIA (en_curso, bloqueada con motivo, hecha con evidencia, cancelada con motivo). tarea = documentId de mis_pendientes.",
+      "Cambia el estado de una tarea PROPIA (en_curso, bloqueada con motivo, hecha con evidencia, cancelada con motivo), o pone su fechaCompromiso (YYYY-MM-DD, de hoy a 30 días) cuando está vencida y mis_pendientes dice pideCompromiso. tarea = documentId de mis_pendientes. Los requisitos de un proyecto solo se cierran con evidencia.",
       esquemaActualizarTarea.shape,
       (args) => ejecutar(() => actualizarTarea(ctx, args), "executed"),
     ),
