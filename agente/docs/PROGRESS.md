@@ -9,6 +9,12 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Diseño: el mismo agente para médico, paciente, empresa y hospital — 6 de diciembre de 2026
+
+**Encargo (Parte 3 de 3):** proponer en `agente/docs/USUARIOS.md` cómo atendería después el mismo agente al médico, al paciente, a la empresa o institución y al hospital o clínica: qué ve cada uno, qué puede hacer y qué nunca. Solo diseño. Rama `agente/usuarios-diseno` (desde `main`). Sin código, sin pruebas que correr. Sin revisión de Adrián.
+
+**Propuesta:** un solo agente con una puerta por tipo de usuario, que fija el servidor: identidad de la sesión, lista de herramientas por tipo (patrón `Contexto.canal` del grupo de WhatsApp) y minimización por lista blanca. Orden sugerido: médico (ya tiene identidad y filtro), hospital, paciente en "Mi caso" (requiere aprobación de privacidad) y empresa (requiere decidir el modelo de datos y el consentimiento). Hallazgo: hoy un especialista ya entra al asistente con todas las herramientas del equipo (Strapi filtra sus casos); conviene darle su propia lista. Decisiones pendientes del Dr. Parra al final del documento.
+
 ### Precio, descuento y plan de pago, a la Dra. Calleros — 2 de diciembre de 2026
 
 Decisión del Dr. Parra: los escalamientos de precio le llegan a dirección médica, que lleva el modelo de costos con cotizaciones.
