@@ -27,6 +27,12 @@ export type Contexto = {
   /** Mensaje de WhatsApp que la persona pegó para atender, ya revisado (triage.ts). */
   entrante?: Entrante;
   /** Horarios verificados en esta petición (id → horario): lo único que se puede ofrecer. */
+  /**
+   * "grupo": la petición viene del grupo de WhatsApp del equipo (src/grupo/).
+   * Solo herramientas de lectura (HERRAMIENTAS_GRUPO) y reglas de privacidad
+   * del grupo (lo leen hasta 8 personas). Lo fija el servidor, nunca el modelo.
+   */
+  canal?: "grupo";
   horarios?: Map<string, { doctor: string; doctorNombre: string; especialidad: string; inicio: string; fin: string; texto: string }>;
 };
 

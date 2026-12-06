@@ -99,6 +99,26 @@ export const HERRAMIENTAS = [
 /** Nombres completos tal como los ve el SDK: mcp__<servidor>__<herramienta>. */
 export const NOMBRES_MCP = HERRAMIENTAS.map((h) => `mcp__${NOMBRE_SERVIDOR}__${h}`);
 
+/**
+ * En el grupo de WhatsApp del equipo el agente solo consulta: nada que escriba,
+ * proponga o abra expedientes, documentos o Excel. Lo que se registra desde el
+ * grupo pasa por "confirmo N" (src/grupo/grupo.ts), sin modelo.
+ */
+export const HERRAMIENTAS_GRUPO = [
+  "mis_pendientes",
+  "directorio_equipo",
+  "guia_operativa",
+  "conocimiento_organizacional",
+  "buscar_casos",
+  "listar_estudios",
+  "consultar_catalogo",
+  "consultar_tarifas",
+] as const satisfies ReadonlyArray<(typeof HERRAMIENTAS)[number]>;
+export const NOMBRES_MCP_GRUPO = HERRAMIENTAS_GRUPO.map((h) => `mcp__${NOMBRE_SERVIDOR}__${h}`);
+
+/** Nombres completos permitidos para este contexto. */
+export const nombresPermitidos = (ctx: Pick<Contexto, "canal">): string[] => (ctx.canal === "grupo" ? NOMBRES_MCP_GRUPO : NOMBRES_MCP);
+
 type Salida = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
 
 async function ejecutar<T>(fn: () => Promise<T>, status: "executed" | "proposed" | "found"): Promise<Salida> {
@@ -368,5 +388,8 @@ export function crearHerramientas(ctx: Contexto) {
 }
 
 export function crearServidorMcp(ctx: Contexto) {
-  return createSdkMcpServer({ name: NOMBRE_SERVIDOR, version: "0.1.0", tools: crearHerramientas(ctx) });
+  const todas = crearHerramientas(ctx);
+  const permitidas: readonly string[] = HERRAMIENTAS_GRUPO;
+  const tools = ctx.canal === "grupo" ? todas.filter((t) => permitidas.includes(t.name)) : todas;
+  return createSdkMcpServer({ name: NOMBRE_SERVIDOR, version: "0.1.0", tools });
 }
