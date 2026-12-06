@@ -148,6 +148,20 @@
     },
     "bloqueadaDesde": {
       "type": "datetime"
+    },
+    "proyecto": {
+      "type": "string"
+    },
+    "fechaCompromiso": {
+      "type": "date"
+    },
+    "avisoVencido": {
+      "type": "enumeration",
+      "enum": [
+        "recordatorio",
+        "compromiso",
+        "compromiso_vencido"
+      ]
     }
   }
 }

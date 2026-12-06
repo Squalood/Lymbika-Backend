@@ -32,6 +32,13 @@ export default {
       config: { auth: { scope: ['api::case.case.find'] }, policies: [], middlewares: [] },
     },
     {
+      // Fecha de compromiso de una tarea vencida (solo su responsable; lo valida el controller).
+      method: 'PUT',
+      path: '/tareas/:id/compromiso',
+      handler: 'tarea.compromiso',
+      config: { auth: { scope: ['api::case.case.find'] }, policies: [], middlewares: [] },
+    },
+    {
       method: 'PUT',
       path: '/tareas/:id',
       handler: 'tarea.update',

@@ -9,6 +9,27 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Rosa en supervisión, proyecto Regulatorio Farma RC y presión sobre vencidos — 6 de diciembre de 2026
+
+**Encargo (Parte 1 de 3, tal como lo escribió el Dr. Parra):** Rosa en supervisión + sanitario/regulatorio sin tareas operativas; proyecto "Regulatorio Farma RC" como tareas de Rosa con fecha y evidencia, arriba de su panel y en el brief de dirección hasta cerrarse, sin trámites inventados; escalamiento de vencidos para todos (1 día recordatorio, 3 días resumen del equipo, 7 días dirección + fecha de compromiso, días de atraso, solo en horario). Rama `agente/rosa-vencidos` en los dos repos. Sin revisión de Adrián.
+
+**Reglas implementadas:**
+- Supervisión = `nivelEquipo: control` (`operacion/utils/equipo.ts`, `esSupervision` / `puedeRecibir`): solo recibe tareas `control` y `regulatorio`. Lo aplican el reparto (`elegirResponsable`, también con responsable preferido), la siguiente tarea al terminar una (`candidataDelArea`), `POST /tareas` y el traspaso en `PUT /tareas/:id` (400) y la sugerencia de `/tareas/reparto`. Sin captura diaria (`aplicaCaptura`). Las personas siguen fuera del código: en Configuración, el perfil de Rosa debe quedar con nivel `control` y áreas `control` + `regulatorio`.
+- Proyectos (`operacion/utils/proyectos.ts`): "Regulatorio Farma RC" (`regulatorio-farma-rc`) existe desde el despliegue, sin requisitos precargados; su estado abierto/cerrado vive en `ajuste-operacion.proyectos`. Requisito = tarea con `proyecto`, tipo `regulatorio`, responsable por defecto supervisión; lo capturan solo supervisión o dirección, con `vencimiento` obligatorio, y no se cierra sin `evidencia`. `GET /operacion/proyectos`, `PUT /operacion/proyectos/:clave` (cerrar exige requisitos y ninguno abierto). Va primero en el panel Hoy (supervisión, dirección y quien tenga requisitos), en el brief de supervisión y de dirección (también direccion_medica) y en la supervisión de las 17:00, dentro de sus topes.
+- Vencidos (`operacion/utils/vencidos.ts`): días de atraso naturales desde el vencimiento original. Rutina nueva `vencidos` (al inicio de la jornada de cada quien, días hábiles, entrega `vencidos` por panel y correo): recordatorio al primer día y, a los 7, petición de fecha de compromiso; `tarea.avisoVencido` evita repetir. A los 3 días: punto "Vencidos de 3 días o más" en la supervisión (y `resumenEquipo()` para el grupo de WhatsApp, Parte 2). A los 7: brief de dirección, cada día hasta resolverse, con si hay compromiso. `PUT /tareas/:id/compromiso` (solo su responsable, tarea vencida, de hoy a 30 días). Reprogramar el vencimiento o traspasar reinicia los avisos. Los días de atraso salen en panel, brief, excepciones, supervisión y `mis_pendientes`.
+- Asistente: `mis_pendientes` trae proyectos, días de atraso y `pideCompromiso`; `crear_tarea` acepta `proyecto`; `actualizar_tarea` acepta `fechaCompromiso`; regla 41 del prompt.
+
+**Cambios de esquema (aditivos):** `tarea.proyecto` (texto), `tarea.fechaCompromiso` (fecha), `tarea.avisoVencido` (enum), `ajuste-operacion.proyectos` (json), valor `vencidos` en `entrega.tipo`. `types/generated` regenerado.
+
+**Archivos fuera de la zona del asistente:** ninguno en el backend.
+
+**Pruebas (ejecutadas, Strapi local SQLite, datos sintéticos, puerto 1338):** `PUERTO=1338 bash agente/servicio/scripts/probar.sh` → pasada A 8/8; pasada B 290 pasan, 1 omitida (prueba 6, requiere `ANTHROPIC_API_KEY`). Nuevas: `tests/unit/rosa-vencidos.test.ts` (19) y `tests/integracion/23-rosa-proyecto-vencidos.test.ts` (7). `npx tsc --noEmit` de Strapi y del servicio sin errores. `probar.sh` acepta `PUERTO` y ya solo apaga el Strapi de su propia copia del repo (antes `pkill` podía apagar el de otro worktree). La semilla de fase 2 da a la persona de control el área `regulatorio`.
+
+**No probado:** el cron real a lo largo de varios días (los avisos se probaron disparando la rutina); envío real de correo; Postgres; conversaciones con el modelo real; el panel en el navegador (frontend: typecheck y lint de los archivos tocados).
+
+**Rollback:** revertir los commits de la rama. Los campos nuevos quedan sin uso; la rutina `vencidos` solo corre con `OPERACION_CRON=true`.
+
+
 ### Precio, descuento y plan de pago, a la Dra. Calleros — 2 de diciembre de 2026
 
 Decisión del Dr. Parra: los escalamientos de precio le llegan a dirección médica, que lleva el modelo de costos con cotizaciones.

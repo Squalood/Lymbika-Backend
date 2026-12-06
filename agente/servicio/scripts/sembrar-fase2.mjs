@@ -67,7 +67,7 @@ const equipo = {
     nivelEquipo: "direccion_medica",
     veConfidencial: true,
   }),
-  control: await persona("control", "Rita", { horasJornada: 2, bloqueInicio: "17:00", bloqueFin: "19:00", areasTrabajo: ["control"], nivelEquipo: "control" }),
+  control: await persona("control", "Rita", { horasJornada: 2, bloqueInicio: "17:00", bloqueFin: "19:00", areasTrabajo: ["control", "regulatorio"], nivelEquipo: "control" }),
   datos: await persona("datos", "Ariel", { horasJornada: 2, bloqueInicio: "09:00", bloqueFin: "11:00", areasTrabajo: ["datos"], nivelEquipo: "tecnico" }),
   direccion: await persona("direccion", "Dr. Darío", { horasJornada: 0, areasTrabajo: ["direccion"], nivelEquipo: "direccion", veConfidencial: true }),
 };

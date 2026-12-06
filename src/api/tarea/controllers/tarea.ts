@@ -14,6 +14,14 @@
  * - Con `origen: "agente"` se respeta la capacidad de la jornada: si el
  *   responsable no tiene tiempo, la tarea queda sin responsable y con
  *   `responsableSugerido` (sobrecarga para control).
+ * - Supervisión (nivel control, Rosa) no recibe tareas operativas: ni al
+ *   crearlas ni por traspaso; solo control y regulatorio (equipo.ts).
+ * - Requisitos de un proyecto (`proyecto`, p. ej. Regulatorio Farma RC): los
+ *   capturan supervisión o dirección, siempre con fecha, y se cierran solo
+ *   con evidencia (operacion/utils/proyectos.ts).
+ * - Vencidas: la persona responsable fija su fecha de compromiso
+ *   (PUT /tareas/:id/compromiso); reprogramar o traspasar reinicia los avisos
+ *   (operacion/utils/vencidos.ts).
  */
 
 import { asignarSiguiente } from "../../operacion/utils/captura";
@@ -30,10 +38,13 @@ import {
   miembrosDelEquipo,
   paginacion,
 } from "../../case/utils/alcance";
-import { hoyLocal } from "../../case/utils/fechas";
+import { hoyLocal, sumarDias } from "../../case/utils/fechas";
+import { leerAjustes } from "../../operacion/utils/ajustes";
+import { combinarProyectos, puedeCapturarProyecto, responsableDelProyecto } from "../../operacion/utils/proyectos";
+import { diasAtraso, pideCompromiso } from "../../operacion/utils/vencidos";
 import { nombreCorto } from "../../operacion/utils/pacientes";
 import { responsableDeCitas } from "../../operacion/utils/citas";
-import { cargarEquipo, cargarTareasAbiertas, elegirResponsable, esOperativo, miembroPorId } from "../../operacion/utils/equipo";
+import { cargarEquipo, cargarTareasAbiertas, elegirResponsable, esOperativo, miembroPorId, puedeRecibir } from "../../operacion/utils/equipo";
 import { AREA_POR_TIPO, MINUTOS_POR_TIPO, TIPOS_SIN_CASO, TIPOS_TRABAJO, esConfidencial, type TipoTrabajo } from "../../operacion/utils/tipos";
 
 const UID = "api::tarea.tarea";
@@ -42,6 +53,9 @@ const ABIERTOS = ["pendiente", "en_curso", "bloqueada"];
 const PRIORIDADES = ["normal", "alta", "urgente"];
 const ORIGENES = ["manual", "agente", "deteccion", "seguimiento_paciente", "estudio", "whatsapp", "escalamiento"];
 const MAX_TITULO = 200;
+/** Hasta cuántos días adelante se acepta una fecha de compromiso. */
+const MAX_DIAS_COMPROMISO = 30;
+const NO_RECIBE = "Supervisión no recibe tareas operativas: solo de control o regulatorio. Asígnala a alguien del área.";
 
 const POPULATE = {
   caso: { select: ["documentId", "caseNumber"] },
@@ -130,6 +144,10 @@ export function dtoTarea(fila) {
     completadaEn: fila.completadaEn ?? null,
     bloqueadaDesde: fila.bloqueadaDesde ?? null,
     opKey: fila.opKey,
+    proyecto: fila.proyecto ?? null,
+    fechaCompromiso: fila.fechaCompromiso ?? null,
+    diasAtraso: diasAtraso({ estado: fila.estado, vencimiento: fila.vencimiento ?? null }, hoyLocal()),
+    pideCompromiso: pideCompromiso({ estado: fila.estado, vencimiento: fila.vencimiento ?? null, fechaCompromiso: fila.fechaCompromiso ?? null }, hoyLocal()),
     caso: fila.caso ? { documentId: fila.caso.documentId, caseNumber: fila.caso.caseNumber } : null,
     responsable: miembro(fila.responsable),
     responsableAnterior: miembro(fila.responsableAnterior),
@@ -170,9 +188,9 @@ export default factories.createCoreController(UID, ({ strapi }) => {
     }
     const usuario = await strapi.db.query("plugin::users-permissions.user").findOne({
       where: { documentId: valor },
-      select: ["id", "veConfidencial"],
+      select: ["id", "veConfidencial", "nivelEquipo"],
     });
-    return { id: usuario.id as number, veConfidencial: Boolean(usuario.veConfidencial) };
+    return { id: usuario.id as number, veConfidencial: Boolean(usuario.veConfidencial), nivel: (usuario.nivelEquipo as string) ?? "operativo" };
   }
 
   async function tareaVisible(documentId: unknown, a) {
@@ -218,7 +236,7 @@ export default factories.createCoreController(UID, ({ strapi }) => {
         if (deCitas) {
           elegido = equipo.find((m) => m.id === deCitas.id) ?? { id: deCitas.id, documentId: deCitas.documentId, nombre: deCitas.nombre, veConfidencial: false };
           motivo = "coordina las citas de especialidad";
-        } else if (duenoCaso && esOperativo(duenoCaso)) {
+        } else if (duenoCaso && esOperativo(duenoCaso) && puedeRecibir(duenoCaso, tipo)) {
           elegido = duenoCaso;
           motivo = "ya lleva el caso";
         } else {
@@ -306,7 +324,18 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       if (typeof data.opKey !== "string" || !FORMATO_OPKEY.test(data.opKey)) {
         return ctx.badRequest("opKey inválido (8 a 200 caracteres: letras, números, : _ . -).");
       }
-      const tipo = data.tipoTrabajo ?? "seguimiento";
+      // Requisito de un proyecto: lo capturan supervisión o dirección, siempre con
+      // fecha, del tipo del proyecto y (salvo otro responsable) a quien lo lleva.
+      let proyecto: ReturnType<typeof combinarProyectos>[number] | null = null;
+      if (data.proyecto != null) {
+        proyecto = combinarProyectos((await leerAjustes(strapi)).proyectos).find((p) => p.clave === data.proyecto) ?? null;
+        if (!proyecto) return ctx.badRequest("proyecto inválido.");
+        if (proyecto.estado !== "abierto") return conflicto(ctx, "El proyecto ya está cerrado.");
+        if (!puedeCapturarProyecto(await miembroPorId(strapi, user.id))) return ctx.forbidden("Los requisitos del proyecto los capturan supervisión o dirección.");
+        if (!data.vencimiento) return ctx.badRequest("Cada requisito del proyecto lleva fecha (vencimiento).");
+        if (data.tipoTrabajo != null && data.tipoTrabajo !== proyecto.tipo) return ctx.badRequest(`Las tareas del proyecto son de tipo ${proyecto.tipo}.`);
+      }
+      const tipo = proyecto?.tipo ?? data.tipoTrabajo ?? "seguimiento";
       if (!(TIPOS_TRABAJO as readonly string[]).includes(tipo)) return ctx.badRequest("tipoTrabajo inválido.");
       const confidencial = esConfidencial(tipo);
       const prioridad = data.prioridad ?? "normal";
@@ -335,7 +364,9 @@ export default factories.createCoreController(UID, ({ strapi }) => {
 
       const responsable = await resolverResponsable(data.responsable, user.documentId);
       if ("error" in responsable) return ctx.badRequest(responsable.error);
+      if ("nivel" in responsable && responsable.id && !puedeRecibir({ nivel: responsable.nivel! }, tipo)) return ctx.badRequest(NO_RECIBE);
       let responsableId = "id" in responsable ? responsable.id : null;
+      if (proyecto && responsableId == null) responsableId = responsableDelProyecto(await cargarEquipo(strapi), proyecto)?.id ?? null;
       // Citas de especialidad sin responsable explícito: a su dueño configurado
       // (Configuración › Citas de especialidad), sin pasar por el reparto por carga.
       let deCitas = false;
@@ -352,7 +383,7 @@ export default factories.createCoreController(UID, ({ strapi }) => {
 
       // Capacidad: el agente no asigna más de lo que cabe en la jornada.
       let sugeridoId: number | null = null;
-      if (origen !== "manual" && !deCitas) {
+      if (origen !== "manual" && !deCitas && !proyecto) {
         const [equipo, tareas] = await Promise.all([cargarEquipo(strapi), cargarTareasAbiertas(strapi)]);
         const e = elegirResponsable(equipo, tareas, tipo, minutos, { preferidoId: responsableId });
         if (e.responsable) responsableId = e.responsable.id;
@@ -408,6 +439,7 @@ export default factories.createCoreController(UID, ({ strapi }) => {
             minutosEstimados: minutos,
             opKey: data.opKey,
             autor: user.id,
+            proyecto: proyecto?.clave ?? null,
           } as any,
         });
         const fila = await strapi.db.query(UID).findOne({ where: { id: creada.id }, populate: POPULATE });
@@ -435,6 +467,12 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       const data = ctx.request.body?.data ?? {};
       const cambios: Record<string, unknown> = {};
       const motivo = typeof data.motivo === "string" ? data.motivo.trim().slice(0, 1000) : "";
+      if (tarea.proyecto && data.estado === "hecha") {
+        // Requisito de proyecto: no se cierra sin evidencia (folio de trámite, oficio, comprobante…).
+        const evidencia = typeof data.evidencia === "string" ? data.evidencia.trim() : data.evidencia === undefined ? (tarea.evidencia ?? "") : "";
+        if (!evidencia) return ctx.badRequest("Este requisito del proyecto se cierra con evidencia (folio, oficio, comprobante o enlace).");
+      }
+      if (tarea.proyecto && data.vencimiento === null) return ctx.badRequest("Los requisitos del proyecto llevan fecha.");
       if (data.estado !== undefined) {
         if (!(ESTADOS as readonly string[]).includes(data.estado)) return ctx.badRequest("estado inválido.");
         if (data.estado === "cancelada" && !motivo) return ctx.badRequest("Para cancelar una tarea indica el motivo.");
@@ -459,6 +497,11 @@ export default factories.createCoreController(UID, ({ strapi }) => {
           return ctx.badRequest("vencimiento debe ser YYYY-MM-DD.");
         }
         cambios.vencimiento = data.vencimiento;
+        // Fecha nueva acordada: los avisos de vencida empiezan de cero.
+        if (data.vencimiento !== tarea.vencimiento) {
+          cambios.fechaCompromiso = null;
+          cambios.avisoVencido = null;
+        }
       }
       if (data.prioridad !== undefined) {
         if (!PRIORIDADES.includes(data.prioridad)) return ctx.badRequest("prioridad inválida.");
@@ -471,7 +514,13 @@ export default factories.createCoreController(UID, ({ strapi }) => {
           return ctx.badRequest("Una tarea confidencial solo se asigna a quien ve lo confidencial.");
         }
         const anterior = tarea.responsable?.id ?? null;
+        if (responsable.id && responsable.id !== anterior && !puedeRecibir({ nivel: responsable.nivel! }, tarea.tipoTrabajo ?? "seguimiento")) {
+          return ctx.badRequest(NO_RECIBE);
+        }
         if (responsable.id !== anterior) {
+          // La persona nueva recibe sus propios avisos de vencida.
+          cambios.fechaCompromiso = null;
+          cambios.avisoVencido = null;
           cambios.responsable = responsable.id;
           cambios.responsableAnterior = anterior;
           // Traspaso: queda pendiente hasta que la nueva persona la acepte
@@ -488,6 +537,31 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       const siguiente =
         cambios.estado === "hecha" && tarea.estado !== "hecha" && fila?.responsable?.id === user.id ? await asignarSiguiente(strapi, user.id) : null;
       ctx.body = { data: dtoTarea(fila), ...(siguiente ? { meta: { siguiente } } : {}) };
+    },
+
+    /**
+     * PUT /tareas/:id/compromiso — { data: { fecha: "YYYY-MM-DD" } }. Solo la
+     * persona responsable, para una tarea suya vencida. La fecha va de hoy a
+     * 30 días. No borra los días de atraso (se cuentan desde el vencimiento
+     * original): detiene la presión hasta esa fecha; si también se pasa,
+     * dirección vuelve a verla y se le pide otra.
+     */
+    async compromiso(ctx) {
+      const user = ctx.state.user;
+      if (!user) return ctx.unauthorized();
+      const a = await alcance(user);
+      const tarea = await tareaVisible(ctx.params.id, a);
+      if (!tarea) return ctx.notFound("Tarea no encontrada.");
+      if (tarea.responsable?.id !== user.id) return ctx.forbidden("Solo la persona responsable pone su fecha de compromiso.");
+      const hoy = hoyLocal();
+      if (!diasAtraso({ estado: tarea.estado, vencimiento: tarea.vencimiento ?? null }, hoy)) return conflicto(ctx, "La tarea no está vencida.");
+      const fecha = ctx.request.body?.data?.fecha;
+      if (!esFechaValida(fecha) || fecha < hoy || fecha > sumarDias(hoy, MAX_DIAS_COMPROMISO)) {
+        return ctx.badRequest(`fecha debe ser YYYY-MM-DD, de hoy a ${MAX_DIAS_COMPROMISO} días.`);
+      }
+      await strapi.documents(UID).update({ documentId: tarea.documentId, data: { fechaCompromiso: fecha } as any });
+      const fila = await strapi.db.query(UID).findOne({ where: { documentId: tarea.documentId }, populate: POPULATE });
+      ctx.body = { data: dtoTarea(fila) };
     },
 
     // PUT /tareas/:id/aceptar — solo la persona a quien se traspasó.

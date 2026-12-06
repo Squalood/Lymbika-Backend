@@ -27,7 +27,7 @@ import { aTexto, type Reporte } from "./rutinas";
 
 const UID = "api::entrega.entrega";
 
-export type TipoEntrega = "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio";
+export type TipoEntrega = "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos";
 
 /** Lo que se queda solo en el panel: se ve al entrar, no llena la bandeja de correo. */
 export const SOLO_PANEL: readonly TipoEntrega[] = ["excepciones", "pregunta", "reporte_dia"];
@@ -40,6 +40,7 @@ function saludo(tipo: TipoEntrega, nombre: string | null) {
   if (tipo === "brief") return `Buenos días${n}. Esto es lo que te toca hoy:`;
   if (tipo === "supervision") return `Hola${n}. Así va el equipo hoy:`;
   if (tipo === "recordatorio") return `Hola${n}, hoy todavía no registras avances. Entra dos minutos y empieza por aquí:`;
+  if (tipo === "vencidos") return `Hola${n}. Estas tareas ya pasaron su fecha:`;
   return null;
 }
 

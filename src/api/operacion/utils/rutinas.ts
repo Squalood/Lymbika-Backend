@@ -10,7 +10,9 @@
 
 import { diaLocal, sumarDias } from "../../case/utils/fechas";
 import { ultimoAvance } from "./jornada";
-import { cargaMinutos, capacidadMinutos, esOperativo, type Miembro } from "./equipo";
+import { cargaMinutos, capacidadMinutos, esOperativo, esSupervision, type Miembro } from "./equipo";
+import { itemsProyectos } from "./proyectos";
+import { avisoEquipo, diasAtraso, itemsDireccion, porPersona, textoDias, vencidosDelEquipo, DIAS_EQUIPO } from "./vencidos";
 import { casosSinMovimiento, contactosDelDia, cumplimientoPorPersona, listaRosa, type RutinaEsperada } from "./jornada";
 import type { CasoOp, EstudioOp, Snapshot, TareaOp } from "./snapshot";
 import { ESTADOS_ABIERTOS } from "./tipos";
@@ -110,8 +112,13 @@ export function detenidosPorEstudio(s: Snapshot, hoy: string) {
 
 // ── Brief (9:00 o inicio del bloque) ────────────────────────────────────────
 
-export function brief(m: Miembro, s: Snapshot, hoy: string, ahora: Date): Reporte | null {
+export function brief(m: Miembro, s: Snapshot, hoy: string, ahora: Date, equipo: Miembro[] = []): Reporte | null {
   const items: Item[] = [];
+  const esDireccion = m.nivel === "direccion" || m.nivel === "direccion_medica";
+  // Proyectos abiertos (Regulatorio Farma RC): arriba del brief de supervisión y de dirección hasta que se cierren.
+  const proyectos = esSupervision(m) || esDireccion ? itemsProyectos(s, hoy) : [];
+  // Vencidos de 7+ días del equipo: a dirección, cada día hasta que se resuelvan.
+  const vencidos7 = esDireccion ? itemsDireccion(s, equipo, hoy, m.veConfidencial) : [];
   const mias = s.tareas.filter((t) => t.responsableId === m.id && abierta(t));
   const casosMios = s.casos.filter((c) => c.abierto && c.ownerId === m.id);
   const esDatos = m.areas.includes("datos") && m.nivel === "tecnico";
@@ -122,7 +129,7 @@ export function brief(m: Miembro, s: Snapshot, hoy: string, ahora: Date): Report
   for (const t of mias.filter((t) => t.aceptacion !== "pendiente_aceptacion" && (!t.vencimiento || t.vencimiento <= hoy))) {
     const vencida = t.vencimiento && t.vencimiento < hoy;
     items.push({
-      texto: `${vencida ? `Vencida (${t.vencimiento})` : "Hoy"}: ${textoTarea(t, true)}${t.estado === "bloqueada" ? " [bloqueada]" : ""}`,
+      texto: `${vencida ? `Vencida, ${textoDias(diasAtraso(t, hoy))}` : "Hoy"}: ${textoTarea(t, true)}${t.estado === "bloqueada" ? " [bloqueada]" : ""}`,
       folio: t.folio,
       caso: t.casoDocumentId,
       tarea: t.documentId,
@@ -159,8 +166,10 @@ export function brief(m: Miembro, s: Snapshot, hoy: string, ahora: Date): Report
   if (m.nivel === "direccion") {
     // Solo decisiones y excepciones de su nivel.
     const decisiones = items.filter((i) => s.tareas.find((t) => t.documentId === i.tarea)?.tipo === "decision_direccion");
-    if (!decisiones.length) return null;
-    return { titulo: `Decisiones pendientes · ${hoy}`, items: ordenar(decisiones) };
+    const todo = [...proyectos, ...ordenar(decisiones), ...vencidos7];
+    if (!todo.length) return null;
+    // Proyectos primero (van "arriba" por pedido), luego decisiones y vencidos de 7+ días.
+    return { titulo: `Decisiones pendientes · ${hoy}`, items: todo };
   }
 
   // Trabajo del área (puntos 14, 15, 16).
@@ -253,11 +262,17 @@ export function brief(m: Miembro, s: Snapshot, hoy: string, ahora: Date): Report
     relleno.push({ texto: `${c.folio} sin siguiente paso`, folio: c.folio, caso: c.documentId, impacto: 35, siguientePaso: "Definir siguiente paso, responsable y fecha" });
   }
 
+  if (m.areas.includes("control")) {
+    const aviso = avisoEquipo(s, equipo, hoy, m.veConfidencial);
+    if (aviso) items.push(aviso);
+  }
+  items.push(...vencidos7);
   let lista = ordenar(dedupe(items));
   if (lista.length < 5) lista = [...lista, ...ordenar(dedupe(relleno)).filter((r) => !lista.some((i) => i.texto === r.texto))].slice(0, Math.max(5, lista.length));
   const notas = lista.length < 5 ? [`Solo hay ${lista.length} pendientes reales en tu área hoy.`] : undefined;
-  if (!lista.length && !esOperativo(m)) return null;
-  return { titulo: `Brief de ${m.nombre} · ${hoy}`, items: lista.slice(0, 10), notas };
+  if (!lista.length && !proyectos.length && !esOperativo(m)) return null;
+  // Los proyectos van arriba siempre, fuera del orden por impacto y del tope de 10.
+  return { titulo: `Brief de ${m.nombre} · ${hoy}`, items: [...proyectos, ...lista].slice(0, 10), notas };
 }
 
 // ── Excepciones (13:30): solo si hay algo ───────────────────────────────────
@@ -266,7 +281,7 @@ export function excepciones(m: Miembro, s: Snapshot, hoy: string): Reporte | nul
   const items: Item[] = [];
   for (const t of s.tareas.filter((t) => t.responsableId === m.id && abierta(t))) {
     if (t.estado === "bloqueada") items.push({ texto: `Bloqueada: ${textoTarea(t, true)}`, folio: t.folio, tarea: t.documentId, caso: t.casoDocumentId, impacto: 80 });
-    else if (t.vencimiento && t.vencimiento < hoy) items.push({ texto: `Vencida: ${textoTarea(t, true)}`, folio: t.folio, tarea: t.documentId, caso: t.casoDocumentId, impacto: 70 });
+    else if (t.vencimiento && t.vencimiento < hoy) items.push({ texto: `Vencida, ${textoDias(diasAtraso(t, hoy))}: ${textoTarea(t, true)}`, folio: t.folio, tarea: t.documentId, caso: t.casoDocumentId, impacto: 70 });
   }
   const urgentesHoy = s.casos.filter(
     (c) => c.abierto && (c.priority === "urgent" || c.emergencyFlag) && diaLocal(c.createdAt) === hoy,
@@ -370,13 +385,16 @@ export function supervision(lector: Miembro, s: Snapshot, equipo: Miembro[], hoy
   for (const [id, ts] of porPersona) {
     const visibles = ts.filter((t) => ve || !t.confidencial);
     const conf = ts.length - visibles.length;
-    const detalle = visibles.slice(0, 3).map((t) => textoTarea(t, ve)).join("; ");
+    const detalle = visibles.slice(0, 3).map((t) => `${textoTarea(t, ve)} (${textoDias(diasAtraso(t, hoy))})`).join("; ");
     items.push({
       texto: `${nombre(id)}: ${ts.length} compromiso${ts.length === 1 ? "" : "s"} vencido${ts.length === 1 ? "" : "s"}${detalle ? ` — ${detalle}` : ""}${conf ? ` (${conf} confidencial${conf === 1 ? "" : "es"} vencida${conf === 1 ? "" : "s"})` : ""}`,
       impacto: 80 + Math.min(ts.length, 9),
       pregunta: `¿Qué impide cerrar ${visibles[0] ? textoTarea(visibles[0], ve) : "esos pendientes"} y para cuándo queda?`,
     });
   }
+  // Escalamiento de vencidos: a los 3 días, aviso en el resumen del equipo.
+  const aviso3 = avisoEquipo(s, equipo, hoy, ve);
+  if (aviso3) items.push(aviso3);
   const hace24 = new Date(ahora.getTime() - 24 * 3600_000).toISOString();
   for (const t of s.tareas.filter((t) => t.estado === "bloqueada" && t.bloqueadaDesde && t.bloqueadaDesde < hace24)) {
     items.push({ texto: `Bloqueo de más de 24 h: ${textoTarea(t, ve)} (${nombre(t.responsableId)})`, tarea: t.documentId, folio: ve || !t.confidencial ? t.folio : null, impacto: 72, pregunta: "¿Qué se necesita para desbloquearla y de quién?" });
@@ -429,7 +447,8 @@ export function supervision(lector: Miembro, s: Snapshot, equipo: Miembro[], hoy
   const cumplimiento = cumplimientoPorPersona(equipo, s, hoy, ahora);
   return {
     titulo: `Supervisión · ${hoy}`,
-    items: ordenar(items).slice(0, 10),
+    // Proyectos arriba, dentro del tope de 10.
+    items: [...itemsProyectos(s, hoy), ...ordenar(items)].slice(0, 10),
     notas: cumplimiento.length ? [`Cumplimiento: ${cumplimiento.map((c) => `${c.persona} ${c.porcentaje}% (${c.completadas}/${c.meta})`).join(" · ")}`] : [],
     datos: { cumplimiento: cumplimiento.map((c) => ({ persona: c.persona, completadas: c.completadas, meta: c.meta, porcentaje: c.porcentaje, faltaCaptura: c.faltaCaptura })) },
   };
@@ -581,4 +600,42 @@ export function aTexto(r: Reporte) {
   });
   // `datos` es para el panel y el asistente, no para leerse en un correo.
   return lineas.join("\n");
+}
+
+// ── Resumen del equipo (supervisión, grupo de WhatsApp) ─────────────────────
+
+/**
+ * Pendientes de hoy por persona y vencidos de 3+ días, para el resumen que ve
+ * todo el equipo (en el grupo de WhatsApp, parte 2). Sin datos de pacientes:
+ * solo títulos de tarea y folio; lo confidencial nunca sale con detalle,
+ * porque el grupo lo leen todos.
+ */
+export function resumenEquipo(s: Snapshot, equipo: Miembro[], hoy: string) {
+  const personas = equipo
+    .filter((m) => m.horasJornada > 0)
+    .map((m) => {
+      const suyas = s.tareas.filter((t) => t.responsableId === m.id && abierta(t) && (!t.vencimiento || t.vencimiento <= hoy));
+      return {
+        documentId: m.documentId,
+        persona: m.nombre,
+        pendientes: suyas.length,
+        vencidas: suyas.filter((t) => diasAtraso(t, hoy) > 0).length,
+        tareas: suyas
+          .sort((a, b) => diasAtraso(b, hoy) - diasAtraso(a, hoy))
+          .slice(0, 5)
+          .map((t) => ({ titulo: textoTarea(t, false), folio: t.confidencial ? null : t.folio, caso: t.confidencial ? null : t.casoDocumentId, diasAtraso: diasAtraso(t, hoy) })),
+      };
+    })
+    .filter((p) => p.pendientes > 0);
+  const vencidos = vencidosDelEquipo(s, equipo, hoy, DIAS_EQUIPO, false);
+  return {
+    fecha: hoy,
+    personas,
+    vencidos3: porPersona(vencidos).map((p) => ({
+      persona: p.persona,
+      total: p.total,
+      maxDias: p.maxDias,
+      tareas: p.tareas.slice(0, 5).map((t) => ({ titulo: t.titulo, folio: t.folio, dias: t.dias, fechaCompromiso: t.fechaCompromiso })),
+    })),
+  };
 }

@@ -23,6 +23,24 @@ const tareaCorta = (t: any) => ({
   vencimiento: t.vencimiento,
   porAceptar: t.aceptacion === "pendiente_aceptacion",
   folio: t.caso?.caseNumber ?? null,
+  // Escalamiento de vencidos: decir siempre los días de atraso; a los 7, pedir fecha de compromiso.
+  diasAtraso: t.diasAtraso ?? 0,
+  fechaCompromiso: t.fechaCompromiso ?? null,
+  pideCompromiso: Boolean(t.pideCompromiso),
+  proyecto: t.proyecto ?? null,
+});
+
+/** Proyecto sin caso (Regulatorio Farma RC): avance y requisitos, sin ids de personas. */
+const proyectoCorto = (p: any) => ({
+  clave: p.clave,
+  nombre: p.nombre,
+  total: p.total,
+  hechas: p.hechas,
+  vencidas: p.vencidas,
+  sinEvidencia: p.sinEvidencia,
+  cerrable: p.cerrable,
+  puedeCapturar: Boolean(p.puedeCapturar),
+  requisitos: (p.tareas ?? []).map((t: any) => ({ documentId: t.documentId, titulo: t.titulo, estado: t.estado, vencimiento: t.vencimiento, diasAtraso: t.diasAtraso, conEvidencia: Boolean(t.evidencia), responsable: t.responsable })),
 });
 
 /** Escalados (decisiones, WhatsApp, cirugías en riesgo): con tipo y nombre corto para presentarlos. */
@@ -55,6 +73,8 @@ export async function misPendientes(ctx: Contexto) {
   const decisiones = d.direccion?.decisiones ?? null;
   return {
     fecha: d.fecha,
+    // Proyectos abiertos que esta persona sigue (supervisión, dirección o con requisitos suyos): van primero.
+    proyectos: (d.proyectos ?? []).map(proyectoCorto),
     // Lo que alguien le escaló (decisiones, WhatsApp, cirugías en riesgo). Antes no llegaba al
     // asistente: el panel lo manda aparte y "¿qué hago?" respondía que no había nada.
     escalados: (d.escalados ?? []).map(escaladoCorto),
@@ -124,6 +144,8 @@ export const esquemaActualizarTarea = z
     estado: z.enum(["en_curso", "bloqueada", "hecha", "cancelada"]).optional(),
     motivo: z.string().trim().min(1).max(1000).optional(),
     evidencia: z.string().trim().min(1).max(2000).optional(),
+    /** Fecha a la que la persona se compromete a cerrar una tarea suya vencida (de hoy a 30 días). */
+    fechaCompromiso: FECHA.optional(),
   })
   .strict();
 
@@ -137,11 +159,15 @@ export async function actualizarTarea(ctx: Contexto, entrada: z.input<typeof esq
   if (!(mias?.data ?? []).some((t: any) => t.documentId === e.tarea)) {
     throw new ErrorDeNegocio("NOT_FOUND", "No tienes abierta esa tarea.");
   }
+  // La fecha de compromiso va por su propia ruta: Strapi exige que sea de la persona responsable y que esté vencida.
+  let r: any = null;
+  if (e.fechaCompromiso) r = await ctx.strapi.put(`/tareas/${e.tarea}/compromiso`, { data: { fecha: e.fechaCompromiso } });
   const datos: Record<string, unknown> = {};
   if (e.estado) datos.estado = e.estado;
   if (e.motivo) datos.motivo = e.motivo;
   if (e.evidencia) datos.evidencia = e.evidencia;
-  const r = await ctx.strapi.put(`/tareas/${e.tarea}`, { data: datos });
+  if (Object.keys(datos).length) r = await ctx.strapi.put(`/tareas/${e.tarea}`, { data: datos });
+  if (!r) throw new ErrorDeNegocio("VALIDATION", "Nada que actualizar.");
   return { tarea: tareaCorta(r.data) };
 }
 
