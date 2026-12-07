@@ -91,6 +91,8 @@ export async function entregar(
   fecha: string,
   reporte: Reporte,
   opKey: string,
+  /** El mismo reporte calculado "para correo" (modo-correo.ts: folio y conteos, C10). */
+  reporteCorreo: Reporte = reporte,
 ): Promise<{ creada: boolean; correo: string; documentId?: string }> {
   try {
     if (await yaEntregada(strapi, opKey)) return { creada: false, correo: "duplicada" };
@@ -102,7 +104,7 @@ export async function entregar(
       else {
         try {
           const nombre = m.nombre ? m.nombre.trim().split(/\s+/)[0] : null;
-          await strapi.plugin("email").service("email").send({ to: [m.email], subject: reporte.titulo, text: aTexto(reporte), html: aHtml(reporte, tipo, nombre) });
+          await strapi.plugin("email").service("email").send({ to: [m.email], subject: reporteCorreo.titulo, text: aTexto(reporteCorreo), html: aHtml(reporteCorreo, tipo, nombre) });
           correo = "enviado";
         } catch (error: any) {
           correo = "fallido";

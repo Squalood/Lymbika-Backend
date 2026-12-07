@@ -17,6 +17,7 @@
  * En las listas solo van folios, nunca nombres de pacientes.
  */
 
+import { enCorreo, tareaEnCorreo } from "./modo-correo";
 import { diaLocal } from "../../case/utils/fechas";
 import { aMinutos, dentroDeHorario, esSupervision, horaLocal, puedeRecibir, type Miembro } from "./equipo";
 import { etiquetaRegistro } from "./registros";
@@ -256,7 +257,8 @@ export function listaRosa(equipo: Miembro[], s: Snapshot, hoy: string, ahora: Da
   return r.sort((a, b) => (b.minutos ?? -1) - (a.minutos ?? -1) || (ORDEN_CLASE[a.clase ?? ""] ?? 9) - (ORDEN_CLASE[b.clase ?? ""] ?? 9));
 }
 
-export const textoCorto = (t: TareaOp) => (t.confidencial ? "Tarea confidencial" : t.folio && !t.titulo.includes(t.folio) ? `${t.folio}: ${t.titulo}` : t.titulo);
+export const textoCorto = (t: TareaOp) =>
+  t.confidencial ? "Tarea confidencial" : enCorreo() ? tareaEnCorreo(t) : t.folio && !t.titulo.includes(t.folio) ? `${t.folio}: ${t.titulo}` : t.titulo;
 
 export type Cumplimiento = Avance & { persona: string; registros: number; faltaCaptura: boolean };
 

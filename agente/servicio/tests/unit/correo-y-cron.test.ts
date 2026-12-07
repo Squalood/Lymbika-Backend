@@ -29,13 +29,16 @@ describe("correo de resúmenes", () => {
     const c = correoDiario("Resumen diario", r);
     expect(c.subject).toBe("Resumen diario · 2026-11-21");
     expect(c.text).toContain("Hoy: 1 vencidos");
-    expect(c.text).toContain("LYM-TEST-X1 · Rosa · scheduled");
+    expect(c.text).toContain("LYM-TEST-X1 · scheduled");
     expect(c.text).toContain("(SIN CONFIRMAR)");
+    // C10: ni nombre del paciente ni texto libre en el correo; el detalle, en el dashboard.
     expect(c.text + c.html).not.toContain("Pérez");
+    expect(c.text + c.html).not.toContain("Rosa");
+    expect(c.text + c.html).not.toContain("Confirmar quirófano");
     expect(c.html).toContain("/dashboard/operations/abc");
   });
   it("escapa HTML de textos del equipo", () => {
-    const r = resumenDiario([{ ...caso, nextAction: "<script>x</script>" }], { hoy: "2026-11-21", ahora: new Date() });
+    const r = resumenDiario([{ ...caso, nextActionOwner: { documentId: "u1", nombre: "<script>x</script>" } }], { hoy: "2026-11-21", ahora: new Date() });
     expect(correoDiario("t", r).html).not.toContain("<script>");
   });
   it("semanal", () => {

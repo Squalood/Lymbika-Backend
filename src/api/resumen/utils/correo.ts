@@ -6,8 +6,10 @@
  *   (RESUMEN_DIRECCION_EMAILS, separados por coma).
  * - Semanal: solo a Dirección.
  *
- * Datos mínimos a propósito: folio, nombre de pila, etapa, próxima acción y
- * fechas, con enlace al caso en el dashboard. Nunca teléfono, relato ni montos.
+ * Datos mínimos a propósito (C10, revisión de Adrián): folio, etapa,
+ * responsable del equipo, fechas y conteos, con enlace al caso en el
+ * dashboard. Ni el nombre del paciente ni texto libre (próxima acción): el
+ * detalle se ve en el dashboard con sesión. Nunca teléfono, relato ni montos.
  * La introducción es una plantilla con los conteos; no la redacta una IA.
  * Nunca lanza: un correo fallido se registra y el resto sigue.
  */
@@ -49,8 +51,7 @@ const urlCaso = (documentId: string) =>
 
 function lineaCaso(c: ItemCaso & { closeReason?: string | null }) {
   const partes = [
-    `${c.caseNumber ?? "sin folio"} · ${c.nombre || "sin nombre"} · ${c.estado}`,
-    c.nextAction ? `próxima acción: ${c.nextAction}` : null,
+    `${c.caseNumber ?? "sin folio"} · ${c.estado}`,
     c.responsable ? `responsable: ${c.responsable}` : null,
     c.nextActionDue ? `fecha: ${c.nextActionDue}` : null,
     c.surgeryDate ? `cirugía: ${c.surgeryDate.slice(0, 10)}${c.surgeryDateConfirmed ? "" : " (SIN CONFIRMAR)"}` : null,
