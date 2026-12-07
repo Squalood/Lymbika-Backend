@@ -66,6 +66,18 @@
       "type": "string",
       "required": true,
       "unique": true
+    },
+    "nota": {
+      "type": "text"
+    },
+    "motivoRevision": {
+      "type": "text"
+    },
+    "documentoId": {
+      "type": "integer"
+    },
+    "revisadoEn": {
+      "type": "datetime"
     }
   }
 }

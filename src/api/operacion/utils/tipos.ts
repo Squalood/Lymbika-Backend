@@ -45,6 +45,7 @@ export const TIPOS_TRABAJO = [
   "decision_direccion",
   "comercial",
   "regulatorio",
+  "revision_estudio", // el especialista revisa un estudio que incorporó el equipo (responsable: el médico del caso)
 ] as const;
 export type TipoTrabajo = (typeof TIPOS_TRABAJO)[number];
 
@@ -74,6 +75,8 @@ export const AREA_POR_TIPO: Record<TipoTrabajo, Area> = {
   decision_direccion: "direccion",
   comercial: "comercial",
   regulatorio: "regulatorio",
+  // Va al usuario del médico del caso (responsableFijoId); si el médico no tiene cuenta, a dirección médica.
+  revision_estudio: "direccion_medica",
 };
 
 /** Punto 18: solo las ven quienes tienen `veConfidencial` en su perfil. */
@@ -121,6 +124,7 @@ export const MINUTOS_POR_TIPO: Partial<Record<TipoTrabajo, number>> = {
   decision_direccion: 15,
   comercial: 60,
   regulatorio: 45,
+  revision_estudio: 10,
 };
 
 export const ESTADOS_ABIERTOS = ["pendiente", "en_curso", "bloqueada"] as const;

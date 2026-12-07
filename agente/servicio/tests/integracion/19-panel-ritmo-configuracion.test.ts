@@ -116,7 +116,7 @@ describe("prueba 19: configuración, panel Hoy, ritmo y avisos", () => {
     expect(despues.escalados.concat(despues.hoy, despues.vencidas).some((t: any) => t.titulo.includes(`(libre ${marca})`))).toBe(true);
   });
 
-  it("avisos: lo nuevo desde una marca, con lo urgente marcado; folio y nombre corto, nunca el completo", async () => {
+  it("avisos: lo nuevo desde una marca, con lo urgente marcado; con el nombre completo del paciente (la notificación del sistema no lo lleva)", async () => {
     const desde = new Date(Date.now() - 1000).toISOString();
     const urgente = await api(mario, "POST", "/tareas", {
       data: { titulo: `Revisar LYM-TEST-F08 urgente (${marca})`, tipoTrabajo: "agenda", caso: s.casos.F08, prioridad: "urgente", responsable: ramona.documentId, vencimiento: s.fase2.hoy, opKey: `prueba19:urgente:${marca}` },
@@ -129,13 +129,11 @@ describe("prueba 19: configuración, panel Hoy, ritmo y avisos", () => {
     expect(d.pendientes).toBeGreaterThanOrEqual(5);
     const nuevo = d.nuevos.find((n: any) => n.titulo.includes(`urgente (${marca})`));
     expect(nuevo).toMatchObject({ urgente: true, folio: "LYM-TEST-F08" });
-    // Nombre corto para reconocerlo (nombre + inicial), nunca el completo.
-    expect(nuevo.paciente).toMatch(/^\S+ P\.$/);
-    expect(JSON.stringify(d)).not.toMatch(/Paciente[A-Z]\d+ Prueba/);
+    // Nombre completo, sin abreviar (identificación correcta del paciente).
+    expect(nuevo.paciente).toBe("PacienteF08 Prueba Sintética");
     const panel = (await api(ramona.jwt, "GET", "/operacion/hoy")).json.data;
     const enPanel = [...panel.vencidas, ...panel.hoy, ...(panel.escalados ?? []), ...panel.porAceptar].find((t: any) => t.titulo.includes(`urgente (${marca})`));
     expect(enPanel?.caso?.paciente).toBe(nuevo.paciente);
-    expect(JSON.stringify(panel)).not.toMatch(/Paciente[A-Z]\d+ Prueba/);
   });
 
   it("correo de las rutinas: apagado desde la configuración, la rutina se genera y queda en el panel sin correo", async () => {

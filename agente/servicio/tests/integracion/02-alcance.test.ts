@@ -97,7 +97,7 @@ describe("prueba 2: por los resúmenes", () => {
 });
 
 describe("bandeja: GET /tareas?detalle=caso", () => {
-  it("trae nombre corto, procedimiento y último movimiento solo de casos propios", async () => {
+  it("trae nombre completo, procedimiento y último movimiento solo de casos propios", async () => {
     const ctx = ctxDe(s, "esp1");
     await crearTarea(ctx, { titulo: "Bandeja: revisar cotización", caso: "LYM-TEST-F01" });
     const r = await api(s.usuarios.esp1.jwt, "GET", "/tareas?estado=abiertas&detalle=caso&pageSize=100");
@@ -105,7 +105,7 @@ describe("bandeja: GET /tareas?detalle=caso", () => {
     const fila = r.json.data.find((t: any) => t.caso?.caseNumber === "LYM-TEST-F01");
     expect(fila?.detalleCaso).toBeTruthy();
     expect(typeof fila.detalleCaso.paciente).toBe("string");
-    expect(fila.detalleCaso.paciente.split(" ").length).toBeLessThanOrEqual(2); // nombre + inicial, nunca completo
+    expect(fila.detalleCaso.paciente).toMatch(/^Paciente\S+ Prueba Sintética$/); // completo, sin abreviar
     // Clave del paciente para agrupar duplicados: un hash, nunca el teléfono.
     expect(fila.detalleCaso.pacienteClave).toMatch(/^[0-9a-f]{16}$/);
     // Nada de casos del doctor B en la bandeja del especialista.
