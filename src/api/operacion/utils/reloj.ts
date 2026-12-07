@@ -27,6 +27,7 @@ import { cargarSnapshot } from "./snapshot";
 import { paraCorreo } from "./modo-correo";
 import { cargarRegistros, correoManana, horaManana, lunesDe, recibeCorreoManana, type RegistroDia } from "./manana";
 import { contextoDeAsignacion } from "./tareas";
+import { cargarMejoras, resumenMejoras, type DatosMejoras } from "../../aprendizaje/utils/mejoras";
 
 export const RUTINAS = [
   "manana",
@@ -41,6 +42,7 @@ export const RUTINAS = [
   "cierre",
   "recordatorio",
   "vencidos",
+  "mejoras",
   "deteccion",
 ] as const;
 export type Rutina = (typeof RUTINAS)[number];
@@ -58,6 +60,7 @@ const TIPO: Record<Exclude<Rutina, "deteccion">, TipoEntrega> = {
   cierre: "cierre",
   recordatorio: "recordatorio",
   vencidos: "vencidos",
+  mejoras: "mejoras",
 };
 
 export function diasHabiles(): number[] {
@@ -109,6 +112,11 @@ export function momentoRutina(m: Miembro, rutina: Rutina, diaSemana: number): nu
       if (diaSemana !== 5) return null;
       if (!(m.areas.includes("control") || m.nivel === "direccion" || m.nivel === "direccion_medica")) return null;
       return dentroOInicio(aMinutos("09:00"));
+    case "mejoras":
+      // Viernes 9:00: lo que el equipo le enseñó o pidió al asistente (aprendizaje/utils/mejoras.ts).
+      if (diaSemana !== 5) return null;
+      if (!(m.nivel === "direccion" || m.nivel === "direccion_medica")) return null;
+      return dentroOInicio(aMinutos("09:00"));
     case "cierre":
       // Dirección: al final de su jornada si termina a las 18:00 o después; si
       // no, al inicio de la siguiente (y entonces reporta el día hábil anterior).
@@ -144,6 +152,7 @@ export function calcular(
   ahora: Date,
   rutinas: RutinaEsperada[] = [],
   registros: RegistroDia[] = [],
+  mejoras: DatosMejoras | null = null,
 ) {
   switch (rutina) {
     case "manana":
@@ -169,6 +178,8 @@ export function calcular(
       return R.recordatorio(m, s, hoy);
     case "vencidos":
       return avisoVencidosPersona(m, s, hoy);
+    case "mejoras":
+      return mejoras ? resumenMejoras(mejoras) : null;
   }
 }
 
@@ -196,6 +207,7 @@ export async function ejecutarRutina(
   let s = await cargarSnapshot(strapi, hoy);
   // Correo de la mañana: registros de las 4 semanas anteriores (metas) y de esta.
   const registros = rutina === "manana" ? await cargarRegistros(strapi, sumarDias(lunesDe(hoy), -28)) : [];
+  const mejoras = rutina === "mejoras" ? await cargarMejoras(strapi, ahora) : null;
   const dia = diaSemanaLocal(ahora);
   const minuto = aMinutos(horaLocal(ahora));
   const habil = diasHabiles().includes(dia);
@@ -203,7 +215,7 @@ export async function ejecutarRutina(
 
   for (const m of equipo) {
     if (opciones.soloUserId && m.id !== opciones.soloUserId) continue;
-    const momento = momentoRutina(m, rutina, opciones.forzar ? (rutina === "planeacion" ? 1 : rutina === "wbr" ? 5 : dia) : dia);
+    const momento = momentoRutina(m, rutina, opciones.forzar ? (rutina === "planeacion" ? 1 : rutina === "wbr" || rutina === "mejoras" ? 5 : dia) : dia);
     if (momento == null) continue;
     if (!opciones.forzar) {
       if (!habil) continue;
@@ -218,9 +230,9 @@ export async function ejecutarRutina(
     }
     // Brief: con menos de 5 pendientes, sus primeras tareas del día son de captura.
     if (rutina === "brief" && (await completarConCaptura(strapi, m, s, hoy, ahora))) s = await cargarSnapshot(strapi, hoy);
-    const reporte = calcular(rutina, m, s, equipo, hoy, ahora, rutinas, registros);
+    const reporte = calcular(rutina, m, s, equipo, hoy, ahora, rutinas, registros, mejoras);
     // C10: el correo lleva folio y conteos; títulos y próximas acciones, solo en el panel.
-    const reporteCorreo = reporte ? paraCorreo(() => calcular(rutina, m, s, equipo, hoy, ahora, rutinas, registros)) : null;
+    const reporteCorreo = reporte ? paraCorreo(() => calcular(rutina, m, s, equipo, hoy, ahora, rutinas, registros, mejoras)) : null;
     if (!reporte) {
       // 13:30 sin excepciones: no se manda nada (y tampoco se marca, por si
       // aparece una excepción antes de que termine su jornada).

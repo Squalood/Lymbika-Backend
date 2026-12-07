@@ -1274,6 +1274,7 @@ export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
         'recordatorio',
         'vencidos',
         'manana',
+        'mejoras',
       ]
     > &
       Schema.Attribute.Required;

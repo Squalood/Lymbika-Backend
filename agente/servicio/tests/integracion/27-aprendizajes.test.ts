@@ -160,3 +160,31 @@ describe.skipIf(!semilla().hasOwnProperty("fase2"))("prueba 27: el agente propon
     expect(r.status).toBe("failed");
   });
 });
+
+describe.skipIf(!semilla().hasOwnProperty("fase2"))("prueba 27: resumen de mejoras del viernes", () => {
+  it("dirección y dirección médica reciben las sugerencias, los rechazos por tema, las preguntas sin respuesta y los 3 cambios", async () => {
+    const rechazo = (await proponer("agenda", { texto: `Cuando rechacen el horario propuesto, ofrece dos opciones nuevas (prueba ${marca}).`, alcance: "equipo", origen: "rechazo", tema: "citas" })).json.data;
+    const pregunta = (await proponer("cotizaciones", { texto: `Saber el costo de anestesia por hospital para cotizar (prueba ${marca}).`, alcance: "equipo", origen: "pregunta_sin_respuesta", tema: "cotizaciones", requiereCodigo: true })).json.data;
+    expect((await api(jwt("seguimiento"), "POST", "/sugerencias", { data: { texto: `Que Mi trabajo agrupe por hospital (prueba ${marca})`, tipo: "idea" } })).status).toBe(201);
+
+    expect((await api(jwt("agenda"), "POST", "/operacion/rutinas/mejoras", {})).status).toBe(403);
+    const r = await api(jwt("direccion"), "POST", "/operacion/rutinas/mejoras", { repetir: true });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    const entregadas = r.json.data.resultados.filter((x: any) => x.entregada);
+    expect(entregadas.length).toBe(2); // direccion y direccion_medica, nadie más
+
+    for (const u of ["direccion", "direccionmedica"]) {
+      const e = (await api(jwt(u), "GET", "/entregas?tipo=mejoras")).json.data[0];
+      expect(e.titulo).toMatch(/Mejoras del asistente/);
+      const c = e.contenido;
+      expect(c.items.length).toBeLessThanOrEqual(3);
+      expect(c.items.every((i: any) => /^(Aprobar con un clic|Necesita código) · /.test(i.texto))).toBe(true);
+      expect(c.datos.aprobarConUnClic.some((a: any) => a.documentId === rechazo.documentId)).toBe(true);
+      expect(c.datos.necesitanCodigo.some((a: any) => a.documentId === pregunta.documentId)).toBe(true);
+      expect(c.datos.preguntasSinRespuesta.some((t: string) => t.includes(marca))).toBe(true);
+      expect(c.datos.rechazosPorTema.Citas.some((t: string) => t.includes(marca))).toBe(true);
+      expect(c.datos.sugerencias.some((s: any) => s.texto.includes(marca))).toBe(true);
+    }
+    expect((await api(jwt("agenda"), "GET", "/entregas?tipo=mejoras")).json.data).toEqual([]);
+  });
+});
