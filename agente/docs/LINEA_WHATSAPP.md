@@ -34,3 +34,8 @@ Cuando exista una segunda línea, coordinación registra la línea en `source`, 
 - El flujo completo (revisión sin modelo, horarios verificados, respuesta lista para enviar, cita aprobada y escalamiento) está en `agente/servicio/README.md`, sección "Triage de WhatsApp".
 - Si algún día se conecta la API de WhatsApp Business, la misma revisión y las mismas herramientas sirven para un modo "borrador" (el asistente prepara y una persona aprueba antes de enviar). No se habilita sin aprobación.
 
+
+## Grupo interno del equipo (6-dic-2026)
+
+- La decisión de no conectar ninguna línea a un bot sigue en pie y se refiere a las líneas de **pacientes**. El agente del grupo "Lymbika Equipo" atiende solo al equipo: ignora cualquier número que no esté en un perfil del equipo. Ningún paciente le escribe.
+- Necesita un número del negocio propio en Cloud API, con OBA. Detalle, límites (8 participantes, sin botones) y cómo activarlo: `agente/servicio/README.md`, sección "Grupo de WhatsApp del equipo".

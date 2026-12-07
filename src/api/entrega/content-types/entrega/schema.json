@@ -24,7 +24,8 @@
         "wbr",
         "alerta",
         "cierre",
-        "recordatorio"
+        "recordatorio",
+        "vencidos"
       ],
       "required": true
     },

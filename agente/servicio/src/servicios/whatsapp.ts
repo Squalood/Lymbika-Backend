@@ -50,7 +50,7 @@ export function leerMensajes(texto: string): Mensaje[] {
   return mensajes;
 }
 
-const sinAcentos = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+export const sinAcentos = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const EQUIPO = /lymbika|coordinaci|asesor|recepci|healthpass/i;
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
@@ -75,7 +75,7 @@ export function fechasEn(texto: string, referencia: string): string[] {
   return res;
 }
 
-const ESTUDIOS: Array<[RegExp, string]> = [
+export const ESTUDIOS: Array<[RegExp, string]> = [
   [/biometria hematica|\bbh\b/, "Biometría hemática"],
   [/quimica sanguinea/, "Química sanguínea"],
   [/tiempos? de coagulacion|\btp\b.*\btpt\b/, "Tiempos de coagulación"],
@@ -88,9 +88,9 @@ const ESTUDIOS: Array<[RegExp, string]> = [
   [/examen general de orina|\bego\b/, "Examen general de orina"],
 ];
 const SINTOMAS = /\b(dolor (muy )?fuerte|mucho dolor|fiebre|sangrad|sangra\b|hinchaz|inflamad|mareo|vomit|falta de aire|no puedo respirar|desmay|pus\b|infecci|calentura)/;
-const COTIZACION = /cotiza|presupuesto|cuanto (cuesta|sale|seria)|precio|costo/;
-const PAGO = /comprobante|transferencia|deposit|ya (pague|deposite|transferi)|anticipo|pago/;
-const CITA = /\bcita\b|agend|consulta|valoracion (con|el)/;
+export const COTIZACION = /cotiza|presupuesto|cuanto (cuesta|sale|seria)|precio|costo/;
+export const PAGO = /comprobante|transferencia|deposit|ya (pague|deposite|transferi)|anticipo|pago/;
+export const CITA = /\bcita\b|agend|consulta|valoracion (con|el)/;
 const CIRUGIA = /cirugia|operacion|operar|intervencion/;
 
 export type Analisis = {

@@ -15,6 +15,47 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 **Propuesta:** un solo agente con una puerta por tipo de usuario, que fija el servidor: identidad de la sesión, lista de herramientas por tipo (patrón `Contexto.canal` del grupo de WhatsApp) y minimización por lista blanca. Orden sugerido: médico (ya tiene identidad y filtro), hospital, paciente en "Mi caso" (requiere aprobación de privacidad) y empresa (requiere decidir el modelo de datos y el consentimiento). Hallazgo: hoy un especialista ya entra al asistente con todas las herramientas del equipo (Strapi filtra sus casos); conviene darle su propia lista. Decisiones pendientes del Dr. Parra al final del documento.
 
+### Agente en el grupo de WhatsApp del equipo — 6 de diciembre de 2026
+
+**Encargo (Parte 2 de 3, tal como lo escribió el Dr. Parra):** el agente dentro del grupo de WhatsApp del equipo, listo para activar cuando haya número. El número del negocio crea "Lymbika Equipo" con la Groups API e invita por plantilla. Webhook con verificación de firma. Identifica a cada quien por el WhatsApp de su perfil e ignora a quien no es del equipo. Lee texto, fotos y documentos; si hay info de un caso, propone el registro y pide «confirmo N»; solo guarda lo confirmado y nunca la foto. Contesta cuando lo mencionan. Publica el resumen de la mañana por persona y el aviso de vencidos de 3+ días, con pacientes solo por folio y nombre de pila. Todo por variables de entorno: sin ellas no hace nada. Revisar y reportar los límites reales de la Groups API. Rama `agente/whatsapp-grupo` (backend; sale de `agente/rosa-vencidos`). Sin revisión de Adrián.
+
+**Implementado:**
+- Strapi (`operacion/controllers/grupo.ts`, `utils/grupo.ts`): `POST /operacion/grupo/identificar`, `POST /operacion/grupo/sesion` (JWT de 15 min de esa persona), `GET /operacion/grupo/equipo`, `GET /operacion/grupo/resumen` y `POST /operacion/grupo/resumen/enviado`. Van con `auth: false` y la clave `X-Grupo-Clave` (`GRUPO_WHATSAPP_CLAVE`, 32+ caracteres, comparada en tiempo constante); sin ella responden 404. Equipo = usuario no bloqueado con jornada. Se compara por los últimos 10 dígitos y, si dos perfiles comparten número, no se identifica a nadie. El resumen usa `resumenEquipo()` de la Parte 1 y recuerda el envío en `ultimasCorridas.grupo_resumen`.
+- Servicio (`agente/servicio/src/grupo/`): `config.ts` (todas las variables; `null` = apagado), `firma.ts` (HMAC del cuerpo crudo y handshake), `graph.ts` (crear grupo, enlace, texto al grupo, plantilla de invitación y media en memoria; fetch inyectable), `strapi-grupo.ts`, `extraer.ts` (reglas para el texto; fotos y PDF con `messages.parse` + `zodOutputFormat`), `grupo.ts` (identificación, deduplicación, propuestas numeradas de 24 h que solo confirma su autor, alta con `proponer_alta_caso` + aplicar, tareas con opKey por mensaje, respuestas con `conversar` y resumen) e `index.ts`. `servidor.ts`: `GET`/`POST /whatsapp/webhook` antes de la clave entre servidores; el resumen se programa al arrancar.
+- Agente: `Contexto.canal = "grupo"` → `HERRAMIENTAS_GRUPO` (solo lectura) en el MCP, `allowedTools` y `canUseTool`; `ANEXO_GRUPO` en el prompt; sin la rutina personal. Se exportan las señales de `servicios/whatsapp.ts` para reusarlas.
+- `scripts/grupo-whatsapp.ts crear | estado | invitar [--enviar]`, que respeta el cupo de 8.
+
+**Límites reales de la Groups API** (doc oficial, 06-12-2026): 8 participantes por grupo; ingreso solo por enlace, con plantilla "group invite link" (aprobación de hasta 24 h); requiere OBA y Cloud API; sin botones ni listas, sin editar ni borrar; `from`/`wa_id` pueden faltar; no se envía a un grupo de un solo miembro; hay límite de envío sin cifra publicada; cobro por entrega a cada miembro (servicio gratis solo dentro del tier de 1,000 desde el 1-oct-2026). Detalle en `agente/servicio/README.md`.
+
+**Sin cambios de esquema.** Archivos fuera de la zona del asistente: `.env.example` de Strapi (variable comentada) y `CLAUDE.md` (una línea).
+
+**Pruebas (ejecutadas, Strapi local SQLite, datos sintéticos, puerto 1338):** `PUERTO=1338 bash agente/servicio/scripts/probar.sh` → pasada A 8/8; pasada B 318 pasan, 1 omitida (prueba 6, requiere `ANTHROPIC_API_KEY`). Nuevas: `tests/unit/grupo-whatsapp.test.ts` (22: configuración, firma, handshake, detección, «confirmo N», privacidad del texto, herramientas de solo lectura, resumen, cliente Graph, agente con dobles y webhook en el servidor) y `tests/integracion/24-grupo-whatsapp.test.ts` (7: clave, identificación, sesión, equipo, resumen una vez al día, propuesta → confirmación del autor → tareas, y alta). `probar.sh` exporta una `GRUPO_WHATSAPP_CLAVE` sintética. `tsc --noEmit` de Strapi y del servicio sin errores.
+
+**No probado:** nada contra Meta (no hay número). Quedan sin probar el formato real de los mensajes de grupo con foto o documento (Meta solo publica un ejemplo de texto), cómo aparece una mención del negocio, la lectura real de fotos y PDF con el modelo (el lector se probó con dobles), las respuestas del modelo real y la plantilla de invitación.
+
+**Rollback:** revertir los commits de la rama. Sin variables el grupo no hace nada.
+
+### Rosa en supervisión, proyecto Regulatorio Farma RC y presión sobre vencidos — 6 de diciembre de 2026
+
+**Encargo (Parte 1 de 3, tal como lo escribió el Dr. Parra):** Rosa en supervisión + sanitario/regulatorio sin tareas operativas; proyecto "Regulatorio Farma RC" como tareas de Rosa con fecha y evidencia, arriba de su panel y en el brief de dirección hasta cerrarse, sin trámites inventados; escalamiento de vencidos para todos (1 día recordatorio, 3 días resumen del equipo, 7 días dirección + fecha de compromiso, días de atraso, solo en horario). Rama `agente/rosa-vencidos` en los dos repos. Sin revisión de Adrián.
+
+**Reglas implementadas:**
+- Supervisión = `nivelEquipo: control` (`operacion/utils/equipo.ts`, `esSupervision` / `puedeRecibir`): solo recibe tareas `control` y `regulatorio`. Lo aplican el reparto (`elegirResponsable`, también con responsable preferido), la siguiente tarea al terminar una (`candidataDelArea`), `POST /tareas` y el traspaso en `PUT /tareas/:id` (400) y la sugerencia de `/tareas/reparto`. Sin captura diaria (`aplicaCaptura`). Las personas siguen fuera del código: en Configuración, el perfil de Rosa debe quedar con nivel `control` y áreas `control` + `regulatorio`.
+- Proyectos (`operacion/utils/proyectos.ts`): "Regulatorio Farma RC" (`regulatorio-farma-rc`) existe desde el despliegue, sin requisitos precargados; su estado abierto/cerrado vive en `ajuste-operacion.proyectos`. Requisito = tarea con `proyecto`, tipo `regulatorio`, responsable por defecto supervisión; lo capturan solo supervisión o dirección, con `vencimiento` obligatorio, y no se cierra sin `evidencia`. `GET /operacion/proyectos`, `PUT /operacion/proyectos/:clave` (cerrar exige requisitos y ninguno abierto). Va primero en el panel Hoy (supervisión, dirección y quien tenga requisitos), en el brief de supervisión y de dirección (también direccion_medica) y en la supervisión de las 17:00, dentro de sus topes.
+- Vencidos (`operacion/utils/vencidos.ts`): días de atraso naturales desde el vencimiento original. Rutina nueva `vencidos` (al inicio de la jornada de cada quien, días hábiles, entrega `vencidos` por panel y correo): recordatorio al primer día y, a los 7, petición de fecha de compromiso; `tarea.avisoVencido` evita repetir. A los 3 días: punto "Vencidos de 3 días o más" en la supervisión (y `resumenEquipo()` para el grupo de WhatsApp, Parte 2). A los 7: brief de dirección, cada día hasta resolverse, con si hay compromiso. `PUT /tareas/:id/compromiso` (solo su responsable, tarea vencida, de hoy a 30 días). Reprogramar el vencimiento o traspasar reinicia los avisos. Los días de atraso salen en panel, brief, excepciones, supervisión y `mis_pendientes`.
+- Asistente: `mis_pendientes` trae proyectos, días de atraso y `pideCompromiso`; `crear_tarea` acepta `proyecto`; `actualizar_tarea` acepta `fechaCompromiso`; regla 41 del prompt.
+
+**Cambios de esquema (aditivos):** `tarea.proyecto` (texto), `tarea.fechaCompromiso` (fecha), `tarea.avisoVencido` (enum), `ajuste-operacion.proyectos` (json), valor `vencidos` en `entrega.tipo`. `types/generated` regenerado.
+
+**Archivos fuera de la zona del asistente:** ninguno en el backend.
+
+**Pruebas (ejecutadas, Strapi local SQLite, datos sintéticos, puerto 1338):** `PUERTO=1338 bash agente/servicio/scripts/probar.sh` → pasada A 8/8; pasada B 290 pasan, 1 omitida (prueba 6, requiere `ANTHROPIC_API_KEY`). Nuevas: `tests/unit/rosa-vencidos.test.ts` (19) y `tests/integracion/23-rosa-proyecto-vencidos.test.ts` (7). `npx tsc --noEmit` de Strapi y del servicio sin errores. `probar.sh` acepta `PUERTO` y ya solo apaga el Strapi de su propia copia del repo (antes `pkill` podía apagar el de otro worktree). La semilla de fase 2 da a la persona de control el área `regulatorio`.
+
+**No probado:** el cron real a lo largo de varios días (los avisos se probaron disparando la rutina); envío real de correo; Postgres; conversaciones con el modelo real; el panel en el navegador (frontend: typecheck y lint de los archivos tocados).
+
+**Rollback:** revertir los commits de la rama. Los campos nuevos quedan sin uso; la rutina `vencidos` solo corre con `OPERACION_CRON=true`.
+
+
 ### Precio, descuento y plan de pago, a la Dra. Calleros — 2 de diciembre de 2026
 
 Decisión del Dr. Parra: los escalamientos de precio le llegan a dirección médica, que lleva el modelo de costos con cotizaciones.

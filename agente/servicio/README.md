@@ -154,6 +154,42 @@ Antes, un error de la API llegaba como "El asistente no pudo terminar (success)"
 - **Propuestas:** firmadas con HMAC (usuario, caso, `updatedAt`, cambios exactos, 24 h). El modelo solo maneja el id corto; el token va a la interfaz. Al aplicar se revalida todo y se verifica releyendo el caso.
 - **Aislamiento del SDK:** `tools: []`, `disallowedTools`, `allowedTools` + `permissionMode: "dontAsk"`, `canUseTool`, `settingSources: []`, `strictMcpConfig`, `skills: []`, `env` sin secretos del servicio y `cwd` vacío.
 
+## Grupo de WhatsApp del equipo ("Lymbika Equipo", dic-2026)
+
+Listo para activar cuando haya número; **apagado sin variables** (`.env.example`, bloque del grupo). Es un grupo **interno del equipo**: no cambia la decisión de no conectar ninguna línea de pacientes a un bot (`docs/LINEA_WHATSAPP.md`).
+
+**Qué hace** (`src/grupo/`):
+- `POST /whatsapp/webhook` (Meta). Lo autentica la firma `X-Hub-Signature-256` (HMAC-SHA256 del cuerpo crudo con `WHATSAPP_APP_SECRET`), no `X-Agente-Clave`. El handshake va por `GET` con `WHATSAPP_VERIFY_TOKEN`. Responde 200 y procesa después; cada mensaje se procesa una sola vez (por id).
+- Solo atiende el grupo `WHATSAPP_GRUPO_ID`. Identifica a cada participante por el WhatsApp de su perfil (`POST /api/operacion/grupo/identificar` en Strapi, últimos 10 dígitos). Ignora a quien no es del equipo o llega sin teléfono.
+- **Registra con confirmación escrita.** Con un folio o un teléfono, más un estudio, una cotización, una cita, un pago o un alta (nombre y teléfono), publica «Propuesta N…» y pide «confirmo N». En los grupos no hay botones. Solo quien escribió el mensaje puede confirmar. Al confirmar se crean las tareas (`estudio`, `cotizacion`, `agenda`, `pagos` confidencial; origen `whatsapp`, opKey por mensaje) y el alta (`proponer_alta_caso` + aplicar), todo con la sesión de esa persona. Si hay casos parecidos, contesta «confirmo N <folio>» o «confirmo N nuevo». Las propuestas viven en memoria 24 h: si el servicio se reinicia, se pierden y hay que volver a mandar el dato.
+- **Texto, fotos y documentos.** El texto se lee con reglas, sin modelo (las mismas señales que la importación de chats). Las fotos y los PDF los lee el modelo en memoria (`messages.parse` con salida estructurada) y nunca se guardan. Del archivo solo queda lo confirmado; de un estudio, solo su nombre. Otros formatos (Word, Excel) no se leen. Hay un tope de 6 lecturas o respuestas del modelo por persona y minuto.
+- **Contesta cuando lo mencionan** («asistente», `GRUPO_NOMBRE_AGENTE`) o cuando alguien responde a un mensaje suyo. Usa la sesión de esa persona, solo herramientas de lectura (`HERRAMIENTAS_GRUPO`: pendientes, equipo, guía, búsqueda de casos, estudios, catálogo y tarifas) y un anexo al prompt: de cada paciente, folio y nombre de pila; nada confidencial; texto breve. Lo que publica pasa por un filtro que quita teléfonos.
+- **Resumen de la mañana** a `GRUPO_RESUMEN_HORA` (días hábiles, hora de Juárez): pendientes por persona y «Vencidos de 3 días o más». El texto lo arma Strapi (`GET /api/operacion/grupo/resumen`, `resumenEquipo()`), que también recuerda si ya salió hoy, aunque el servicio se reinicie.
+
+**Sesión.** Strapi emite un JWT de **15 min** de esa persona (`POST /api/operacion/grupo/sesion`, con `X-Grupo-Clave` = `GRUPO_WHATSAPP_CLAVE`, la misma en los dos lados). Así Strapi sigue decidiendo qué ve y qué puede hacer cada quien. Sin esa clave, las rutas del grupo responden 404.
+
+**Activarlo:**
+1. En Meta: Official Business Account (OBA) aprobada, número en Cloud API, app suscrita a la WABA, permiso `whatsapp_business_messaging`. El webhook va a `https://<servicio>/whatsapp/webhook` con tu verify token, suscrito a `messages` y a `group_lifecycle_update`.
+2. Variables en el servicio (Render) y `GRUPO_WHATSAPP_CLAVE` también en Strapi.
+3. `npx tsx scripts/grupo-whatsapp.ts crear` → pon `WHATSAPP_GRUPO_ID`.
+4. Aprueba la plantilla de utilidad "group invite link" de la Template Library (Meta tarda hasta 24 h) → `WHATSAPP_PLANTILLA_INVITACION`.
+5. `npx tsx scripts/grupo-whatsapp.ts invitar` para ver la lista; luego `invitar --enviar`. Solo se invita a quien tiene WhatsApp en su perfil, hasta llenar el cupo.
+
+**Límites reales de la Groups API** (documentación oficial de Meta, consultada el 06-12-2026, Graph v27.0):
+- **8 participantes por grupo como máximo** (error 131204). Contando al número del negocio, el equipo completo probablemente no cabe: hay que decidir quién entra. El script avisa y no invita de más.
+- No se agrega a nadie directamente: solo con enlace de invitación (plantilla). El grupo lo crea el número del negocio, que queda como admin. Un solo negocio por grupo; hasta 10,000 grupos por número. No se puede meter el número en un grupo creado por una persona.
+- Mensajes al grupo: texto, media y plantillas. **No hay botones ni listas**, ni se puede editar o borrar lo enviado. Sobre reacciones y menciones del negocio, la documentación no dice nada.
+- En el webhook, `from` y `contacts[].wa_id` pueden faltar (usuarios con nombre de usuario / BSUID). En ese caso no se identifica a la persona y el mensaje se ignora.
+- No se puede enviar a un grupo con un solo miembro (131020). Hay límite de envío (131208), sin cifra publicada.
+- Cobro por entrega a cada miembro. Desde el 1-oct-2026, los mensajes de servicio solo son gratis dentro del tier gratuito de 1,000, compartido con los chats 1:1. Las plantillas de utilidad (invitaciones) se cobran.
+- La URL de un archivo caduca en 5 min. El tope de imagen es 5 MB; aquí se leen PDF de hasta 10 MB.
+
+**Riesgos de seguridad (para revisión de Adrián):**
+- `GRUPO_WHATSAPP_CLAVE` permite pedir un JWT de cualquier miembro del equipo que tenga WhatsApp en su perfil. Va solo de servidor a servidor, debe ser aleatoria (32+ caracteres) y conviene rotarla.
+- El webhook es público. Su única autenticación es la firma de Meta con `WHATSAPP_APP_SECRET`.
+- Quien cambie el WhatsApp de su perfil cambia quién es en el grupo. Dos perfiles con el mismo número no se identifican.
+- Las respuestas del modelo las ve todo el grupo. Lo confidencial se protege con el prompt y con herramientas de solo lectura, no con un filtro determinista. El filtro determinista solo quita teléfonos.
+
 ## Triage de WhatsApp (pestaña WhatsApp del asistente)
 
 Ninguna línea se conecta a un bot: quien atiende pega el mensaje que llegó (con el teléfono) y el asistente prepara; esa persona envía desde su WhatsApp. No hay recordatorios automáticos al contacto.

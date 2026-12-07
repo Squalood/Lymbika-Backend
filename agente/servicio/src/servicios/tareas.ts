@@ -68,6 +68,8 @@ export const esquemaTarea = z
     responsable: z.string().trim().min(1).max(80).optional(),
     vencimiento: FECHA.optional(),
     tipo: z.enum(TIPOS_SIN_CASO_AGENTE).optional(),
+    /** Requisito de un proyecto (clave de mis_pendientes.proyectos). Strapi exige vencimiento y que lo capture supervisión o dirección. */
+    proyecto: z.string().regex(/^[a-z0-9-]{3,60}$/).optional(),
   })
   .strict();
 
@@ -94,7 +96,8 @@ export async function crearTarea(ctx: Contexto, entrada: z.input<typeof esquemaT
       responsable: responsable?.documentId ?? null,
       vencimiento: e.vencimiento ?? null,
       opKey,
-      ...(caso ? (esCita ? { tipoTrabajo: "cita_especialidad" } : {}) : { tipoTrabajo: e.tipo ?? "administracion_apoyo" }),
+      // Requisito de proyecto: el tipo lo fija el proyecto en Strapi.
+      ...(e.proyecto ? { proyecto: e.proyecto } : caso ? (esCita ? { tipoTrabajo: "cita_especialidad" } : {}) : { tipoTrabajo: e.tipo ?? "administracion_apoyo" }),
     },
   });
   const tarea = resumirTarea(r.data);

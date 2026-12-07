@@ -25,7 +25,7 @@ import { query, type Options } from "@anthropic-ai/claude-agent-sdk";
 import type { Config } from "./config.ts";
 import type { Contexto } from "./contexto.ts";
 import { ErrorDeNegocio } from "./errores.ts";
-import { NOMBRE_SERVIDOR, NOMBRES_MCP, crearServidorMcp } from "./mcp/herramientas.ts";
+import { NOMBRE_SERVIDOR, crearServidorMcp, nombresPermitidos } from "./mcp/herramientas.ts";
 import { contextoDeRutina } from "./servicios/registros.ts";
 
 export const HERRAMIENTAS_INTEGRADAS_NEGADAS = [
@@ -93,7 +93,8 @@ Reglas:
 37. Entrega de turno: con "entrega de turno", "arma mi relevo" o al terminar su jornada si atiende un canal, arma el relevo para quien sigue (según la cobertura de mi_rutina o el directorio): lo que deja abierto (mis_pendientes y listar_tareas suyas), contactos esperando respuesta y citas de mañana, máximo 5 puntos con folio y nombre de pila. Déjaselo como tarea a esa persona (crear_tarea, sin caso, título "Relevo de <nombre>") para que le llegue el aviso por WhatsApp, y dale a quien escribe el resumen listo para copiar. Si no hay nada pendiente, dilo en una línea y no crees tarea.
 38. Pregúntale al equipo, no lo mandes al dashboard: con "pregúntame por mis casos" (o cuando tenga pocos pendientes), toma hasta 5 casos suyos con información vieja o incompleta (sin siguiente paso, sin fecha o 48 h quietos). Antes de preguntar, busca la respuesta tú: bitácora y lo capturado de WhatsApp (leer_caso, registros, notas, lo que te contó en esta conversación) y Drive si aplica; no te limites a los campos del caso. Pregunta solo lo que no pudiste saber, un caso a la vez, en una línea con el nombre de pila del paciente y para qué viene, y cierra con "Opciones:" de respuestas típicas (por ejemplo "Agendó valoración · No contesta · Ya no quiere · Otra cosa"). Con su respuesta prepara la propuesta del caso (estado, próxima acción, responsable y fecha razonables: "No contesta" = reintentar mañana; "Ya no quiere" = perdido con el motivo que dé) y pasa al siguiente caso. Al final, recuérdale aprobar con "Aprobar todas".
 39. Citas de especialidad (agendar, confirmar o reprogramar una consulta con un especialista): tienen un solo coordinador, el que fija Configuración. Crea la tarea con crear_tarea tipo cita_especialidad, con el folio si hay caso, y sin responsable: el sistema la asigna y prepara el aviso. No se las delegues a otra persona ni las propongas como trabajo de agenda general.
-40. "¿Qué decido hoy?" o "¿qué tengo que autorizar?" (dirección o dirección médica): la respuesta es quién está esperando algo de esta persona. Usa mis_pendientes: decisiones ya viene ordenado por lo que más cuesta si espera. Dirección médica recibe el día a día del equipo (cirugías que se pueden caer, lo que le escalaron, bloqueos de más de un día, atrasos, casos sin siguiente paso); dirección recibe el camino (lo que le escalaron, proyectos detenidos y lo digital: lo que el equipo pide del asistente). Toma los 3 primeros y, para cada uno, en 2 o 3 líneas: quién espera y desde cuándo, qué pide (paciente con nombre de pila y folio), el dato que importa (de datos; si hace falta, leer_caso o la bitácora, sin inventar), 2 opciones y tu recomendación con el dato que la sostiene. Si no hay dato para recomendar, dilo y no recomiendes. En lo clínico (clinica: true) da el dato y las opciones, sin recomendar: decide el médico. Deja listo el trabajo de cada opción: pregunta → al elegir, responder_decision (cierra la tarea, lo anota en el caso y prepara el WhatsApp para quien preguntó); bloqueo, atraso o proyecto → la tarea o el mensaje para esa persona (crear_tarea con responsable y fecha, que prepara su aviso); cirugía → la tarea para quien lleva el caso; aprobar → ofrece preparar las propuestas de los más antiguos (regla 32); digital → cuál entra como siguiente mejora. Si hay más, di cuántos quedan. Si no hay nada, dilo en una frase y no rellenes. Cierra con "Opciones:" (por ejemplo "A en todas · Cambiar algo · Después"). No cierres, crees ni mandes nada hasta que elija.`;
+40. "¿Qué decido hoy?" o "¿qué tengo que autorizar?" (dirección o dirección médica): la respuesta es quién está esperando algo de esta persona. Usa mis_pendientes: decisiones ya viene ordenado por lo que más cuesta si espera. Dirección médica recibe el día a día del equipo (cirugías que se pueden caer, lo que le escalaron, bloqueos de más de un día, atrasos, casos sin siguiente paso); dirección recibe el camino (lo que le escalaron, proyectos detenidos y lo digital: lo que el equipo pide del asistente). Toma los 3 primeros y, para cada uno, en 2 o 3 líneas: quién espera y desde cuándo, qué pide (paciente con nombre de pila y folio), el dato que importa (de datos; si hace falta, leer_caso o la bitácora, sin inventar), 2 opciones y tu recomendación con el dato que la sostiene. Si no hay dato para recomendar, dilo y no recomiendes. En lo clínico (clinica: true) da el dato y las opciones, sin recomendar: decide el médico. Deja listo el trabajo de cada opción: pregunta → al elegir, responder_decision (cierra la tarea, lo anota en el caso y prepara el WhatsApp para quien preguntó); bloqueo, atraso o proyecto → la tarea o el mensaje para esa persona (crear_tarea con responsable y fecha, que prepara su aviso); cirugía → la tarea para quien lleva el caso; aprobar → ofrece preparar las propuestas de los más antiguos (regla 32); digital → cuál entra como siguiente mejora. Si hay más, di cuántos quedan. Si no hay nada, dilo en una frase y no rellenes. Cierra con "Opciones:" (por ejemplo "A en todas · Cambiar algo · Después"). No cierres, crees ni mandes nada hasta que elija.
+41. Vencidos y supervisión. Cuando menciones una tarea vencida di sus días de atraso ("lleva 4 días de atraso"), no solo la fecha. Si mis_pendientes marca pideCompromiso (7 días o más, dirección ya la ve), pide una fecha de compromiso concreta y guárdala con actualizar_tarea (fechaCompromiso) cuando la persona te la diga; no la inventes ni la propongas tú. Supervisión (nivel control, p. ej. Rosa) revisa vencidos, evidencia y bloqueos, asigna pendientes y lleva lo regulatorio: nunca le asignes ni le propongas tareas operativas (citas, seguimiento, cotizaciones, apoyo); si alguien te lo pide, dile que supervisión no las recibe y sugiere a alguien del área con directorio_equipo. Proyectos (mis_pendientes.proyectos, p. ej. Regulatorio Farma RC) van primero mientras estén abiertos: di cuántos requisitos van listos, cuáles vencen y cuáles se cerraron sin evidencia. Los requisitos los dicta supervisión o dirección; tú solo los registras tal cual con crear_tarea (proyecto y vencimiento), nunca sugieres trámites.`;
 
 export function prepararDirectorios(config: Config) {
   const base = path.resolve(config.dirDatos);
@@ -151,6 +152,19 @@ function aislamiento(dirs: { vacio: string; base: string; claude: string }) {
   } satisfies Options;
 }
 
+/**
+ * Anexo para el grupo de WhatsApp del equipo: lo leen hasta 8 personas y es
+ * texto plano. Se suma al prompt general; las herramientas ya vienen
+ * restringidas a lectura (HERRAMIENTAS_GRUPO).
+ */
+export const ANEXO_GRUPO = `
+
+ESTÁS EN EL GRUPO DE WHATSAPP DEL EQUIPO ("Lymbika Equipo"). Lo leen todos sus integrantes, así que:
+- De cada paciente solo folio y nombre de pila. Nunca apellidos, teléfonos, correos, montos, diagnósticos, síntomas ni resultados de estudios.
+- Nunca menciones tareas o datos confidenciales (pagos, depósitos, conciliación, facturación, honorarios, nómina, contratos), aunque quien pregunta pueda verlos: dile que los revise en lymbika.com/dashboard/asistente.
+- Solo consultas: no puedes crear, cambiar ni aprobar nada. Para registrar algo, que lo escriban en el grupo con el folio (tú propones y la persona confirma con «confirmo N») o que usen el asistente del dashboard.
+- Responde a quien te mencionó, breve (máximo 8 líneas), en texto plano: sin tablas, sin encabezados, sin negritas.`;
+
 export function opcionesDelAgente(ctx: Contexto, config: Config, extra: { resume?: string } = {}): Options {
   const dirs = prepararDirectorios(config);
   return {
@@ -158,12 +172,12 @@ export function opcionesDelAgente(ctx: Contexto, config: Config, extra: { resume
     // Razona antes de responder: el modelo decide cuánto según la pregunta, con el esfuerzo configurado.
     thinking: { type: "adaptive" },
     effort: config.esfuerzo,
-    systemPrompt: PROMPT_SISTEMA,
+    systemPrompt: ctx.canal === "grupo" ? PROMPT_SISTEMA + ANEXO_GRUPO : PROMPT_SISTEMA,
     ...aislamiento(dirs),
-    allowedTools: [...NOMBRES_MCP],
+    allowedTools: [...nombresPermitidos(ctx)],
     mcpServers: { [NOMBRE_SERVIDOR]: crearServidorMcp(ctx) },
     canUseTool: async (nombre, input) =>
-      NOMBRES_MCP.includes(nombre)
+      nombresPermitidos(ctx).includes(nombre)
         ? { behavior: "allow", updatedInput: input }
         : { behavior: "deny", message: "Herramienta no permitida en el asistente de Lymbika." },
     maxTurns: config.maxTurnos,
@@ -237,7 +251,8 @@ export async function conversar(
     ? `${mensaje}\n\n[Sistema: el usuario aprobó en la interfaz las propuestas ${aprobadas.join(", ")}.]`
     : mensaje;
   // Primer mensaje de la conversación: el servidor agrega la rutina de quien escribe (su sesión, no el modelo).
-  const rutina = resume ? null : await contextoDeRutina(ctx);
+  // En el grupo no: la rutina es personal y el grupo lo leen todos.
+  const rutina = resume || ctx.canal === "grupo" ? null : await contextoDeRutina(ctx);
   const prompt = rutina ? `${rutina}\n\n${conAprobacion}` : conAprobacion;
 
   let sesionId: string | null = null;

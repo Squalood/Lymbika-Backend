@@ -8,6 +8,8 @@
  * - POST /operacion/alertas           urgencia clínica: alerta inmediata.
  * - POST /operacion/escalar           bloqueo / decisión clínica / dirección.
  * - GET  /reportes/cirugias           contar_cirugias(desde, hasta).
+ * - GET  /operacion/proyectos         proyectos sin caso con su avance.
+ * - PUT  /operacion/proyectos/:clave  cerrar o reabrir (supervisión o dirección).
  *
  * Identidad siempre del JWT. El especialista solo cuenta las cirugías de sus
  * casos. Lo confidencial nunca sale hacia quien no lo ve.
@@ -42,7 +44,10 @@ import { RUTINAS, type Rutina, ejecutarRutina } from "../utils/reloj";
 import { capacidadEquipo } from "../utils/rutinas";
 import { cargarSnapshot } from "../utils/snapshot";
 import { quienTeEspera, type Decision, type SugerenciaOp } from "../utils/decisiones";
-import { leerFunciones } from "../utils/ajustes";
+import { guardarAjustes, leerAjustes, leerFunciones } from "../utils/ajustes";
+import { esSupervision } from "../utils/equipo";
+import { combinarProyectos, estadoProyecto, proyectosAbiertos, puedeCapturarProyecto, type EstadoProyecto } from "../utils/proyectos";
+import { diasAtraso, pideCompromiso } from "../utils/vencidos";
 import { rutinaParaPanel } from "../utils/mi-rutina";
 
 const PESO_PRIORIDAD: Record<string, number> = { urgente: 0, alta: 1, normal: 2 };
@@ -100,6 +105,24 @@ async function decisionesDe(m: any, s: any, equipo: any[], hoy: string, ahora: D
       return { ...i, paciente: c ? nombreCorto(c.fullName) : null, servicio: c?.medical_service?.name ?? null };
     });
   return { ...r, items };
+}
+
+/** Avance de un proyecto para el panel: con el nombre de cada responsable, sin ids internos. */
+function proyectoDto(p: EstadoProyecto, equipo: any[], puedeCapturar: boolean) {
+  const nombre = (id: number | null) => (id == null ? null : (equipo.find((x) => x.id === id)?.nombre ?? null));
+  return {
+    clave: p.clave,
+    nombre: p.nombre,
+    estado: p.estado,
+    total: p.total,
+    hechas: p.hechas,
+    abiertas: p.abiertas,
+    vencidas: p.vencidas,
+    sinEvidencia: p.sinEvidencia,
+    cerrable: p.cerrable,
+    puedeCapturar,
+    tareas: p.tareas.map(({ responsableId, ...t }) => ({ ...t, responsable: nombre(responsableId) })),
+  };
 }
 
 export default {
@@ -192,7 +215,7 @@ export default {
         where: { $and: filtros },
         orderBy: [{ vencimiento: "asc" }, { id: "asc" }],
         limit: 100,
-        select: ["documentId", "titulo", "estado", "prioridad", "vencimiento", "aceptacion", "tipoTrabajo", "confidencial", "origen", "opKey", "createdAt"],
+        select: ["documentId", "titulo", "estado", "prioridad", "vencimiento", "aceptacion", "tipoTrabajo", "confidencial", "origen", "opKey", "createdAt", "fechaCompromiso", "proyecto"],
         populate: { caso: { select: ["documentId", "caseNumber", "fullName"], populate: { medical_service: { select: ["name"] } } } },
       }),
       strapi.db.query("api::entrega.entrega").findMany({
@@ -214,6 +237,11 @@ export default {
         tipoTrabajo: t.tipoTrabajo,
         confidencial: Boolean(t.confidencial),
         origen: t.origen ?? null,
+        // Escalamiento de vencidos: días de atraso siempre a la vista y, a los 7, su fecha de compromiso.
+        diasAtraso: diasAtraso(t, hoy),
+        fechaCompromiso: t.fechaCompromiso ?? null,
+        pideCompromiso: pideCompromiso({ estado: t.estado, vencimiento: t.vencimiento ?? null, fechaCompromiso: t.fechaCompromiso ?? null }, hoy),
+        proyecto: t.proyecto ?? null,
         ...(clave ? { captura: clave, accion: ACCION_DE_CAPTURA[clave] ?? null } : {}),
         // Nombre corto y procedimiento: para reconocer al paciente sin el folio.
         caso: t.caso ? { documentId: t.caso.documentId, caseNumber: t.caso.caseNumber, paciente: nombreCorto(t.caso.fullName), servicio: t.caso.medical_service?.name ?? null } : null,
@@ -246,6 +274,12 @@ export default {
     const rosa = esControl || esDireccion ? listaRosa(equipo, s, hoy, ahora, esperadas) : [];
     const sinMov = esDireccion ? casosSinMovimiento(s, hoy) : [];
     const decisiones = esDireccion && m ? await decisionesDe(m, s, equipo, hoy, ahora, doctor) : null;
+    // Proyectos abiertos (Regulatorio Farma RC): arriba del panel de supervisión y
+    // de dirección, y de quien tenga requisitos asignados, hasta que se cierren.
+    const proyectos = doctor
+      ? []
+      : proyectosAbiertos(s, hoy).filter((p) => esSupervision(m) || esDireccion || p.tareas.some((t) => t.responsableId === user.id));
+    const puedeCapturar = puedeCapturarProyecto(m);
 
     ctx.body = {
       data: {
@@ -257,6 +291,7 @@ export default {
         persona: m ? { nombre: m.nombre, horario: `${m.inicio}–${m.fin}`, areas: m.areas, nivel: m.nivel, veConfidencial: ve, enJornada } : null,
         // Función y rutina del documento de rutinas individuales: qué toca ahora y qué registrar.
         rutina,
+        proyectos: proyectos.map((p) => proyectoDto(p, equipo, puedeCapturar)),
         escalados: escalados.map(dto),
         vencidas: comunes.filter((t: any) => t.vencimiento && t.vencimiento < hoy).map(dto),
         hoy: comunes.filter((t: any) => !t.vencimiento || t.vencimiento >= hoy).map(dto),
@@ -404,6 +439,45 @@ export default {
       return;
     }
     ctx.body = { data: r.urgencia ? { tipo: "urgencia", folio: r.urgencia.folio, notificados: r.urgencia.notificados } : { tipo: data.tipo, tarea: r.tarea.documentId, destino: r.destino } };
+  },
+
+  async proyectos(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    if (await doctorDelUsuario(strapi, user.id)) return ctx.forbidden("Solo el equipo de operación.");
+    const hoy = hoyLocal();
+    const [m, s, equipo] = await Promise.all([miembroPorId(strapi, user.id), cargarSnapshot(strapi, hoy), cargarEquipo(strapi)]);
+    const todos = (s.proyectos ?? []).map((p) => estadoProyecto(p, s.tareas, hoy));
+    ctx.body = { data: todos.map((p) => proyectoDto(p, equipo, puedeCapturarProyecto(m))) };
+  },
+
+  /** PUT /operacion/proyectos/:clave — { data: { estado: "cerrado" | "abierto" } }. Cerrar exige requisitos y ninguno abierto. */
+  async estadoProyecto(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    const m = await miembroPorId(strapi, user.id);
+    if (!puedeCapturarProyecto(m)) return ctx.forbidden("Solo supervisión o dirección abren o cierran un proyecto.");
+    const estado = ctx.request.body?.data?.estado;
+    if (!["abierto", "cerrado"].includes(estado)) return ctx.badRequest("estado debe ser abierto o cerrado.");
+    const ajustes = await leerAjustes(strapi);
+    const lista = combinarProyectos(ajustes.proyectos);
+    const p = lista.find((x) => x.clave === ctx.params.clave);
+    if (!p) return ctx.notFound("Proyecto no encontrado.");
+    const hoy = hoyLocal();
+    if (estado === "cerrado" && p.estado !== "cerrado") {
+      const s = await cargarSnapshot(strapi, hoy);
+      const e = estadoProyecto(p, s.tareas, hoy);
+      if (!e.cerrable) {
+        ctx.status = 409;
+        ctx.body = { error: { status: 409, code: "CONFLICT", message: e.total ? `Quedan ${e.abiertas} requisitos abiertos.` : "El proyecto no tiene requisitos capturados." } };
+        return;
+      }
+    }
+    p.estado = estado;
+    p.cerradoEn = estado === "cerrado" ? new Date().toISOString() : null;
+    await guardarAjustes(strapi, { proyectos: lista.map(({ clave, estado: e, cerradoEn }) => ({ clave, estado: e, cerradoEn: cerradoEn ?? null })) });
+    strapi.log.info(`[operacion] proyecto ${p.clave} ${estado} por el usuario ${user.id}`);
+    ctx.body = { data: { clave: p.clave, estado: p.estado, cerradoEn: p.cerradoEn } };
   },
 
   async cirugias(ctx) {

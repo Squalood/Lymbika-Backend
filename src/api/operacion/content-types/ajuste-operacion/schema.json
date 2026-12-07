@@ -5,7 +5,7 @@
     "singularName": "ajuste-operacion",
     "pluralName": "ajustes-operacion",
     "displayName": "Ajustes de operación",
-    "description": "Interruptores de las rutinas del asistente que dirección cambia desde /dashboard/configuracion: envío por correo, la última vez que corrió cada rutina y las funciones y horarios de cada integrante (documento de rutinas individuales). OPERACION_CORREO=false en el servidor apaga el correo aunque aquí esté encendido."
+    "description": "Interruptores de las rutinas del asistente que dirección cambia desde /dashboard/configuracion: envío por correo, la última vez que corrió cada rutina y las funciones y horarios de cada integrante (documento de rutinas individuales). OPERACION_CORREO=false en el servidor apaga el correo aunque aquí esté encendido. `proyectos`: proyectos sin caso que se siguen hasta cerrarse (p. ej. Regulatorio Farma RC); sus requisitos son tareas con `proyecto`."
   },
   "options": {
     "draftAndPublish": false
@@ -20,6 +20,9 @@
       "type": "json"
     },
     "rutinas": {
+      "type": "json"
+    },
+    "proyectos": {
       "type": "json"
     }
   }

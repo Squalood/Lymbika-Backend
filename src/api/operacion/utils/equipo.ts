@@ -125,6 +125,22 @@ export function elegirDisponible(usuarios: any[], ahora: Date): { id: number; do
   return candidatos.find((c) => c.disponible) ?? candidatos[0] ?? null;
 }
 
+// ── Supervisión (perfil de Rosa, dic-2026) ──────────────────────────────────
+
+/**
+ * Supervisión = nivel `control`. Revisa vencidos, evidencia y bloqueos y
+ * asigna pendientes; también lleva lo sanitario/regulatorio. No recibe tareas
+ * operativas de nadie (ni del reparto, ni de un traspaso, ni de Marco): solo
+ * trabajo de control (bloqueos escalados, casos sin responsable) y
+ * regulatorio. Su perfil se captura en Configuración: nivel `control`, áreas
+ * `control` + `regulatorio`. Las personas no están en el código.
+ */
+export const TIPOS_DE_SUPERVISION: readonly TipoTrabajo[] = ["control", "regulatorio"];
+export const esSupervision = (m: { nivel: string } | null | undefined) => m?.nivel === "control";
+/** ¿Esta persona puede recibir una tarea de este tipo? Solo supervisión tiene límite. */
+export const puedeRecibir = (m: { nivel: string } | null | undefined, tipo: string) =>
+  !esSupervision(m) || (TIPOS_DE_SUPERVISION as readonly string[]).includes(tipo);
+
 /** Dirección no hace trabajo operativo (punto 1). */
 export const esOperativo = (m: Miembro) => m.nivel !== "direccion" && m.horasJornada > 0;
 
@@ -176,10 +192,12 @@ export function elegirResponsable(
 ): Eleccion {
   const hoy = opciones.hoy ?? hoyLocal();
   const area = AREA_POR_TIPO[tipo];
-  const delArea = equipo.filter((m) => m.areas.includes(area) && (area === "direccion" || area === "direccion_medica" || esOperativo(m)));
+  const delArea = equipo.filter(
+    (m) => m.areas.includes(area) && (area === "direccion" || area === "direccion_medica" || esOperativo(m)) && puedeRecibir(m, tipo),
+  );
   const preferido = opciones.preferidoId ? equipo.find((m) => m.id === opciones.preferidoId) : undefined;
   const candidatos =
-    preferido && (preferido.areas.includes(area) || (tipo === "seguimiento" && esOperativo(preferido)))
+    preferido && puedeRecibir(preferido, tipo) && (preferido.areas.includes(area) || (tipo === "seguimiento" && esOperativo(preferido)))
       ? [preferido]
       : delArea;
   if (candidatos.length === 0) return { responsable: null, sugerido: null, sobrecarga: false };

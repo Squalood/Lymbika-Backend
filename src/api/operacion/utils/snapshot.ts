@@ -7,6 +7,8 @@
  */
 
 import { incluirCasosDePrueba } from "../../resumen/utils/datos";
+import { leerAjustes } from "./ajustes";
+import { combinarProyectos, type Proyecto } from "./proyectos";
 import { sumarDias } from "../../case/utils/fechas";
 
 export type CasoOp = {
@@ -63,6 +65,12 @@ export type TareaOp = {
   createdAt: string;
   /** Quién la creó (quien escaló o delegó): a quién se le responde una decisión. */
   autorId?: number | null;
+  /** Clave del proyecto sin caso al que pertenece (proyectos.ts). */
+  proyecto?: string | null;
+  /** Fecha que puso la persona al tener 7+ días de atraso (vencidos.ts). */
+  fechaCompromiso?: string | null;
+  /** Último aviso de vencida que ya se le dio a la persona. */
+  avisoVencido?: string | null;
 };
 
 export type EstudioOp = {
@@ -88,6 +96,8 @@ export type Snapshot = {
   actividades: ActividadOp[];
   entregasHoy: EntregaOp[];
   facturas: FacturaOp[] | null; // null = no se pudo leer (ND)
+  /** Proyectos sin caso (abiertos y cerrados). Opcional para las pruebas puras. */
+  proyectos?: Proyecto[];
 };
 
 const iso = (v: any) => (v instanceof Date ? v.toISOString() : v == null ? null : String(v));
@@ -115,7 +125,7 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       },
     }),
     strapi.db.query("api::tarea.tarea").findMany({
-      select: ["documentId", "titulo", "estado", "tipoTrabajo", "confidencial", "prioridad", "vencimiento", "minutosEstimados", "aceptacion", "evidencia", "completadaEn", "bloqueadaDesde", "iniciadaEn", "origen", "opKey", "createdAt"],
+      select: ["documentId", "titulo", "estado", "tipoTrabajo", "confidencial", "prioridad", "vencimiento", "minutosEstimados", "aceptacion", "evidencia", "completadaEn", "bloqueadaDesde", "iniciadaEn", "origen", "opKey", "createdAt", "proyecto", "fechaCompromiso", "avisoVencido"],
       populate: { responsable: { select: ["id"] }, responsableSugerido: { select: ["id"] }, autor: { select: ["id"] }, caso: { select: ["documentId", "caseNumber"] } },
     }),
     strapi.db.query("api::estudio.estudio").findMany({
@@ -133,6 +143,9 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       populate: { destinatario: { select: ["id"] } },
     }),
   ]);
+
+  // leerAjustes nunca lanza: sin ajustes quedan los proyectos iniciales.
+  const proyectos = combinarProyectos((await leerAjustes(strapi)).proyectos);
 
   let facturas: FacturaOp[] | null = null;
   try {
@@ -207,6 +220,9 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       folio: t.caso?.caseNumber ?? null,
       createdAt: iso(t.createdAt)!,
       autorId: t.autor?.id ?? null,
+      proyecto: t.proyecto ?? null,
+      fechaCompromiso: t.fechaCompromiso ?? null,
+      avisoVencido: t.avisoVencido ?? null,
     })),
     estudios: estudios.map((e: any) => ({
       documentId: e.documentId,
@@ -221,5 +237,6 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
     actividades: acts,
     entregasHoy: entregas.map((e: any) => ({ tipo: e.tipo, destinatarioId: e.destinatario?.id ?? null, respondida: Boolean(e.respondidaEn), respondidaEn: iso(e.respondidaEn), fecha: e.fecha })),
     facturas,
+    proyectos,
   };
 }

@@ -18,7 +18,7 @@
  */
 
 import { diaLocal } from "../../case/utils/fechas";
-import { aMinutos, dentroDeHorario, horaLocal, type Miembro } from "./equipo";
+import { aMinutos, dentroDeHorario, esSupervision, horaLocal, puedeRecibir, type Miembro } from "./equipo";
 import { etiquetaRegistro } from "./registros";
 import type { Snapshot, TareaOp } from "./snapshot";
 import { AREA_POR_TIPO, ESTADOS_ABIERTOS, type Area, type TipoTrabajo } from "./tipos";
@@ -40,9 +40,12 @@ export function porPrioridad(a: TareaOp, b: TareaOp) {
   );
 }
 
-/** Captura y supervisión aplican al equipo operativo; dirección y control revisan. */
+/** Captura y supervisión aplican al equipo operativo; dirección y supervisión (nivel control) revisan. */
 export const aplicaCaptura = (m: Miembro) =>
-  m.horasJornada > 0 && !["direccion", "direccion_medica"].includes(m.nivel) && !(m.areas.length === 1 && m.areas[0] === "control");
+  m.horasJornada > 0 &&
+  !["direccion", "direccion_medica"].includes(m.nivel) &&
+  !esSupervision(m) &&
+  !(m.areas.length === 1 && m.areas[0] === "control");
 
 /** Tareas abiertas del día de la persona (vencen hoy, antes o sin fecha), por prioridad. */
 export function tareasDelDia(m: Miembro, s: Snapshot, hoy: string) {
@@ -61,6 +64,7 @@ export function candidataDelArea(m: Miembro, s: Snapshot): TareaOp | null {
       t.estado === "pendiente" &&
       !t.responsableId &&
       m.areas.includes(AREA_POR_TIPO[t.tipo as TipoTrabajo] as Area) &&
+      puedeRecibir(m, t.tipo) &&
       (m.veConfidencial || !t.confidencial),
   );
   const sugeridas = deSuArea.filter((t) => t.sugeridoId === m.id).sort(porPrioridad);

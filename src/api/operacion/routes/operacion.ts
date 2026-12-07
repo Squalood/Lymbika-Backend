@@ -5,6 +5,8 @@
  */
 const leer = { auth: { scope: ['api::case.case.find'] }, policies: [], middlewares: [] };
 const escribir = { auth: { scope: ['api::case.case.update'] }, policies: [], middlewares: [] };
+// Grupo de WhatsApp del equipo: servidor a servidor con X-Grupo-Clave (lo valida el controller; sin GRUPO_WHATSAPP_CLAVE, 404).
+const grupo = { auth: false, policies: [], middlewares: [] };
 
 export default {
   routes: [
@@ -16,6 +18,14 @@ export default {
     { method: 'POST', path: '/operacion/alertas', handler: 'operacion.alerta', config: escribir },
     { method: 'POST', path: '/operacion/escalar', handler: 'operacion.escalar', config: escribir },
     { method: 'GET', path: '/reportes/cirugias', handler: 'operacion.cirugias', config: leer },
+    { method: 'POST', path: '/operacion/grupo/identificar', handler: 'grupo.identificar', config: grupo },
+    { method: 'POST', path: '/operacion/grupo/sesion', handler: 'grupo.sesion', config: grupo },
+    { method: 'GET', path: '/operacion/grupo/equipo', handler: 'grupo.equipo', config: grupo },
+    { method: 'GET', path: '/operacion/grupo/resumen', handler: 'grupo.resumen', config: grupo },
+    { method: 'POST', path: '/operacion/grupo/resumen/enviado', handler: 'grupo.resumenEnviado', config: grupo },
+    // Proyectos sin caso (Regulatorio Farma RC): el controller limita cerrar/reabrir a supervisión o dirección.
+    { method: 'GET', path: '/operacion/proyectos', handler: 'operacion.proyectos', config: leer },
+    { method: 'PUT', path: '/operacion/proyectos/:clave', handler: 'operacion.estadoProyecto', config: escribir },
     // Registros diarios del equipo y contexto individual (rutinas LOS).
     { method: 'GET', path: '/operacion/mi-rutina', handler: 'registros.miRutina', config: leer },
     { method: 'GET', path: '/registros/tipos', handler: 'registros.tipos', config: leer },

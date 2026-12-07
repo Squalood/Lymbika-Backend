@@ -99,6 +99,26 @@ export const HERRAMIENTAS = [
 /** Nombres completos tal como los ve el SDK: mcp__<servidor>__<herramienta>. */
 export const NOMBRES_MCP = HERRAMIENTAS.map((h) => `mcp__${NOMBRE_SERVIDOR}__${h}`);
 
+/**
+ * En el grupo de WhatsApp del equipo el agente solo consulta: nada que escriba,
+ * proponga o abra expedientes, documentos o Excel. Lo que se registra desde el
+ * grupo pasa por "confirmo N" (src/grupo/grupo.ts), sin modelo.
+ */
+export const HERRAMIENTAS_GRUPO = [
+  "mis_pendientes",
+  "directorio_equipo",
+  "guia_operativa",
+  "conocimiento_organizacional",
+  "buscar_casos",
+  "listar_estudios",
+  "consultar_catalogo",
+  "consultar_tarifas",
+] as const satisfies ReadonlyArray<(typeof HERRAMIENTAS)[number]>;
+export const NOMBRES_MCP_GRUPO = HERRAMIENTAS_GRUPO.map((h) => `mcp__${NOMBRE_SERVIDOR}__${h}`);
+
+/** Nombres completos permitidos para este contexto. */
+export const nombresPermitidos = (ctx: Pick<Contexto, "canal">): string[] => (ctx.canal === "grupo" ? NOMBRES_MCP_GRUPO : NOMBRES_MCP);
+
 type Salida = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
 
 async function ejecutar<T>(fn: () => Promise<T>, status: "executed" | "proposed" | "found"): Promise<Salida> {
@@ -184,7 +204,7 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "crear_tarea",
-      'Crea una tarea para alguien del equipo (o "yo"). Con caso (folio): seguimiento del caso. Sin caso: trabajo entre el equipo ("Adilene, prepara el brochure para el jueves"); tipo opcional (administracion_apoyo por defecto; administracion, control, datos, incidencia, decision_direccion; y del cierre de mes: facturacion, pagos, depositos, conciliacion, honorarios, nomina, contratos, que solo crea y recibe quien ve lo confidencial). Citas de especialidad (agendar, confirmar o reprogramar una consulta con un especialista), con o sin caso: tipo cita_especialidad y sin responsable; el sistema la asigna a quien las coordina. Prospectos y visitas a médicos o clientes: tipo comercial; trámites de regulación sanitaria (COFEPRIS, avisos, licencias): tipo regulatorio. vencimiento: YYYY-MM-DD.',
+      'Crea una tarea para alguien del equipo (o "yo"). Con caso (folio): seguimiento del caso. Sin caso: trabajo entre el equipo ("Adilene, prepara el brochure para el jueves"); tipo opcional (administracion_apoyo por defecto; administracion, control, datos, incidencia, decision_direccion; y del cierre de mes: facturacion, pagos, depositos, conciliacion, honorarios, nomina, contratos, que solo crea y recibe quien ve lo confidencial). Citas de especialidad (agendar, confirmar o reprogramar una consulta con un especialista), con o sin caso: tipo cita_especialidad y sin responsable; el sistema la asigna a quien las coordina. Prospectos y visitas a médicos o clientes: tipo comercial; trámites de regulación sanitaria (COFEPRIS, avisos, licencias): tipo regulatorio. Requisito de un proyecto (p. ej. Regulatorio Farma RC): proyecto = su clave de mis_pendientes, con vencimiento obligatorio y el texto tal cual lo dicte la persona (solo supervisión o dirección; nunca propongas requisitos tú). vencimiento: YYYY-MM-DD.',
       esquemaTarea.shape,
       (args) => ejecutar(() => crearTarea(ctx, args), "executed"),
     ),
@@ -289,7 +309,7 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "actualizar_tarea",
-      "Cambia el estado de una tarea PROPIA (en_curso, bloqueada con motivo, hecha con evidencia, cancelada con motivo). tarea = documentId de mis_pendientes.",
+      "Cambia el estado de una tarea PROPIA (en_curso, bloqueada con motivo, hecha con evidencia, cancelada con motivo), o pone su fechaCompromiso (YYYY-MM-DD, de hoy a 30 días) cuando está vencida y mis_pendientes dice pideCompromiso. tarea = documentId de mis_pendientes. Los requisitos de un proyecto solo se cierran con evidencia.",
       esquemaActualizarTarea.shape,
       (args) => ejecutar(() => actualizarTarea(ctx, args), "executed"),
     ),
@@ -368,5 +388,8 @@ export function crearHerramientas(ctx: Contexto) {
 }
 
 export function crearServidorMcp(ctx: Contexto) {
-  return createSdkMcpServer({ name: NOMBRE_SERVIDOR, version: "0.1.0", tools: crearHerramientas(ctx) });
+  const todas = crearHerramientas(ctx);
+  const permitidas: readonly string[] = HERRAMIENTAS_GRUPO;
+  const tools = ctx.canal === "grupo" ? todas.filter((t) => permitidas.includes(t.name)) : todas;
+  return createSdkMcpServer({ name: NOMBRE_SERVIDOR, version: "0.1.0", tools });
 }
