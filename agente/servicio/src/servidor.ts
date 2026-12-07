@@ -7,7 +7,7 @@
  *
  *   GET  /salud                 → { ok: true, modelo }  (modelo: ok | falla + código | sin_clave | sin_verificar)
  *   POST /chat                  → { mensaje, sesionId?, aprobar?: string[], entrante?: { mensaje, telefono?, nombre? } }
- *                                 ← { respuesta, sesionId, propuestas[], tarjetas[], costoUsd, triage? }
+ *                                 ← { respuesta, sesionId, propuestas[], tarjetas[], graficas[], costoUsd, triage? }
  *                                 `entrante` = mensaje de WhatsApp que una persona pegó para atenderlo
  *                                 (triage.ts). Con síntomas, queja, precio o tema clínico se escala sin modelo.
  *   POST /propuestas/aplicar    → { token }   (botón Aprobar; funciona sin IA)
@@ -47,6 +47,7 @@ import { esLoopback, leerConfig, type Config } from "./config.ts";
 import { resolverUsuario, verificarEquipo, type Contexto } from "./contexto.ts";
 import { ErrorDeNegocio, fallo } from "./errores.ts";
 import { AlmacenPropuestas, aplicarPropuestaFirmada } from "./servicios/propuestas.ts";
+import { aplicarGraficas } from "./servicios/graficas.ts";
 import { MAX_CHAT, esquemaImportar, importarChat } from "./servicios/whatsapp.ts";
 import { firmaValida, responderHandshake } from "./grupo/firma.ts";
 import { armarGrupo, type Grupo } from "./grupo/index.ts";
@@ -255,6 +256,7 @@ export function crearServidor(config: Config = leerConfig(), opciones: { grupo?:
       almacen,
       aprobadas: new Set(),
       emitidas: [],
+      graficas: [],
       ahora: () => new Date(),
     };
   }
@@ -292,8 +294,11 @@ export function crearServidor(config: Config = leerConfig(), opciones: { grupo?:
       if (e.peticionId) progreso.delete(e.peticionId);
     }
     if (r.sesionId) duenoDeSesion.set(r.sesionId, ctx.usuario.id);
+    // Solo quedan los marcadores de gráficas que el servidor armó en esta petición.
+    const { texto, graficas } = aplicarGraficas(r.texto, ctx.graficas ?? []);
     return {
-      respuesta: r.texto,
+      respuesta: texto,
+      graficas,
       sesionId: r.sesionId,
       propuestas: ctx.emitidas,
       tarjetas: ctx.tarjetas ?? [],

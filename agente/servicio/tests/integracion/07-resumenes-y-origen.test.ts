@@ -51,6 +51,9 @@ describe("prueba 7: resumen diario (fecha = R)", () => {
     expect(folios(t.listas.prospectosQuirurgicos)).toEqual(["F09", "F10"]);
     // 15 del conjunto F menos 3 cerrados (F11, F12, F15) + 4 mutables abiertos.
     expect(t.casosAbiertos).toBe(16);
+    // Casos por etapa (gráfica del asistente): solo conteos y suman los abiertos.
+    expect(Object.values(t.porEtapa as Record<string, number>).reduce((a, b) => a + b, 0)).toBe(16);
+    expect(t.porEtapa.closed_won ?? 0).toBe(0);
     // La cirugía sin confirmar se marca.
     const f06 = t.listas.cirugias7d.find((c: any) => c.caseNumber === "LYM-TEST-F06");
     expect(f06.surgeryDateConfirmed).toBe(false);
