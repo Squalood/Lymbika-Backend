@@ -414,6 +414,8 @@ async function mensajeDeTriage(ctx: Contexto, entrante: Entrante, peticion: stri
   let caso = "sin teléfono: pide a la persona el teléfono del contacto si hace falta";
   if (entrante.telefono && entrante.telefono.replace(/\D/g, "").length >= 4) {
     const r = await buscarCasos(ctx, { telefono: entrante.telefono });
+    // C5: lo único que el modelo puede leer o ligar mientras atiende este mensaje.
+    entrante.casos = r.resultados.map((c: any) => ({ documentId: c.documentId, folio: c.folio ?? null }));
     caso =
       r.total === 0
         ? "no hay caso con ese teléfono (si pide consulta, propón el alta con proponer_alta_caso, canal whatsapp; el teléfono ya lo tengo)"
