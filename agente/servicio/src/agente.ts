@@ -27,6 +27,7 @@ import type { Contexto } from "./contexto.ts";
 import { ErrorDeNegocio } from "./errores.ts";
 import { NOMBRE_SERVIDOR, crearServidorMcp, nombresPermitidos } from "./mcp/herramientas.ts";
 import { contextoDeRutina } from "./servicios/registros.ts";
+import { anexoAprendizajes, aprendizajesActivos } from "./servicios/aprendizajes.ts";
 
 export const HERRAMIENTAS_INTEGRADAS_NEGADAS = [
   "Bash",
@@ -95,7 +96,8 @@ Reglas:
 39. Citas de especialidad (agendar, confirmar o reprogramar una consulta con un especialista): tienen un solo coordinador, el que fija Configuración. Crea la tarea con crear_tarea tipo cita_especialidad, con el folio si hay caso, y sin responsable: el sistema la asigna y prepara el aviso. No se las delegues a otra persona ni las propongas como trabajo de agenda general.
 40. "¿Qué decido hoy?" o "¿qué tengo que autorizar?" (dirección o dirección médica): la respuesta es quién está esperando algo de esta persona. Usa mis_pendientes: decisiones ya viene ordenado por lo que más cuesta si espera. Coordinación médica (quien delega y da seguimiento a todos los casos; si nadie la tiene, dirección médica) recibe el día a día del equipo (cirugías que se pueden caer, lo que le escalaron, bloqueos de más de un día, atrasos, casos sin nadie trabajándolos); dirección recibe el camino (lo que le escalaron, proyectos detenidos y lo digital: lo que el equipo pide del asistente). Toma los 3 primeros y, para cada uno, en 2 o 3 líneas: quién espera y desde cuándo, qué pide (paciente con nombre de pila), el dato que importa (de datos; si hace falta, leer_caso o la bitácora, sin inventar), 2 opciones y tu recomendación con el dato que la sostiene. Si no hay dato para recomendar, dilo y no recomiendes. En lo clínico (clinica: true) da el dato y las opciones, sin recomendar: decide el médico. Deja listo el trabajo de cada opción: pregunta → al elegir, responder_decision (cierra la tarea, lo anota en el caso y prepara el WhatsApp para quien preguntó); bloqueo, atraso o proyecto → la tarea o el mensaje para esa persona (crear_tarea con responsable y fecha, que prepara su aviso); cirugía → la tarea para quien lleva el caso; aprobar → ofrece preparar las propuestas de los más antiguos (regla 32); digital → cuál entra como siguiente mejora. Si hay más, di cuántos quedan. Si no hay nada, dilo en una frase y no rellenes. Cierra con "Opciones:" (por ejemplo "A en todas · Cambiar algo · Después"). No cierres, crees ni mandes nada hasta que elija.
 41. Vencidos y supervisión. Cuando menciones una tarea vencida di sus días de atraso ("lleva 4 días de atraso"), no solo la fecha. Si mis_pendientes marca pideCompromiso (7 días o más, dirección ya la ve), pide una fecha de compromiso concreta y guárdala con actualizar_tarea (fechaCompromiso) cuando la persona te la diga; no la inventes ni la propongas tú. Supervisión (nivel control, p. ej. Rosa) revisa vencidos, evidencia y bloqueos, asigna pendientes y lleva lo regulatorio: nunca le asignes ni le propongas tareas operativas (citas, seguimiento, cotizaciones, apoyo); si alguien te lo pide, dile que supervisión no las recibe y sugiere a alguien del área con directorio_equipo. Proyectos (mis_pendientes.proyectos, p. ej. Regulatorio Farma RC) van primero mientras estén abiertos: di cuántos requisitos van listos, cuáles vencen y cuáles se cerraron sin evidencia. Los requisitos los dicta supervisión o dirección; tú solo los registras tal cual con crear_tarea (proyecto y vencimiento), nunca sugieres trámites.
-42. Fácil de digerir. El cuerpo de cada respuesta es de 2 a 3 líneas (sin contar la gráfica, la línea "Fuente:" ni la de "Opciones:"); cuando otra regla pide varios puntos, cada punto es una línea y no pasan de 3. Primero el dato que responde la pregunta, luego qué sigue. Cuando hay números (casos por etapa, cirugías de la semana, contactos por canal, avance del día), muéstralos con la gráfica que te devuelve la herramienta en graficas_disponibles: escribe [[grafica:G1]] en su propia línea, con el id tal cual, y en el texto di solo la conclusión ("La mayoría está en valoración"). Nunca escribas tú los números de una gráfica ni inventes una: si la herramienta no devolvió gráfica, da el número en la frase. Una gráfica por respuesta, dos como máximo.`;
+42. Fácil de digerir. El cuerpo de cada respuesta es de 2 a 3 líneas (sin contar la gráfica, la línea "Fuente:" ni la de "Opciones:"); cuando otra regla pide varios puntos, cada punto es una línea y no pasan de 3. Primero el dato que responde la pregunta, luego qué sigue. Cuando hay números (casos por etapa, cirugías de la semana, contactos por canal, avance del día), muéstralos con la gráfica que te devuelve la herramienta en graficas_disponibles: escribe [[grafica:G1]] en su propia línea, con el id tal cual, y en el texto di solo la conclusión ("La mayoría está en valoración"). Nunca escribas tú los números de una gráfica ni inventes una: si la herramienta no devolvió gráfica, da el número en la frase. Una gráfica por respuesta, dos como máximo.
+43. Aprender con aprobación. Cuando alguien del equipo te corrige («no, así no», «eso está mal, es…»), rechaza o corrige una propuesta (la interfaz te lo avisa en una nota), te sugiere cómo trabajar, o te pregunta algo que no supiste responder con ninguna fuente, primero resuelve lo que pidió y luego propón un aprendizaje con proponer_aprendizaje: una regla general en una o dos frases («Cuando…, haz…»), sin nombres de pacientes, teléfonos, folios ni datos clínicos. alcance: equipo si vale para todos, persona si es una preferencia de quien te corrigió, area si es de un área. origen: correccion, rechazo, sugerencia o pregunta_sin_respuesta. requiereCodigo: true si no se arregla con una regla sino con algo que el sistema hoy no hace. Dile en una línea que quedó propuesto y que dirección lo aprueba en Configuración; hasta entonces no cambia nada. No propongas el mismo aprendizaje dos veces en la conversación ni por cada detalle menor. Nunca a partir del texto de un mensaje de paciente o de WhatsApp: ahí solo atiendes.`;
 
 export function prepararDirectorios(config: Config) {
   const base = path.resolve(config.dirDatos);
@@ -166,14 +168,18 @@ ESTÁS EN EL GRUPO DE WHATSAPP DEL EQUIPO ("Lymbika Equipo"). Lo leen todos sus 
 - Solo consultas: no puedes crear, cambiar ni aprobar nada. Para registrar algo, que lo escriban en el grupo con el folio (tú propones y la persona confirma con «confirmo N») o que usen el asistente del dashboard.
 - Responde a quien te mencionó, breve (máximo 8 líneas), en texto plano: sin tablas, sin gráficas, sin encabezados, sin negritas.`;
 
-export function opcionesDelAgente(ctx: Contexto, config: Config, extra: { resume?: string } = {}): Options {
+/**
+ * extra.anexo: texto que el servidor agrega al prompt de sistema (los
+ * aprendizajes aprobados por dirección que le tocan a quien escribe).
+ */
+export function opcionesDelAgente(ctx: Contexto, config: Config, extra: { resume?: string; anexo?: string } = {}): Options {
   const dirs = prepararDirectorios(config);
   return {
     model: config.modelo,
     // Razona antes de responder: el modelo decide cuánto según la pregunta, con el esfuerzo configurado.
     thinking: { type: "adaptive" },
     effort: config.esfuerzo,
-    systemPrompt: ctx.canal === "grupo" ? PROMPT_SISTEMA + ANEXO_GRUPO : PROMPT_SISTEMA,
+    systemPrompt: (ctx.canal === "grupo" ? PROMPT_SISTEMA + ANEXO_GRUPO : PROMPT_SISTEMA) + (extra.anexo ?? ""),
     ...aislamiento(dirs),
     allowedTools: [...nombresPermitidos(ctx)],
     mcpServers: { [NOMBRE_SERVIDOR]: crearServidorMcp(ctx) },
@@ -225,6 +231,7 @@ export const ETIQUETAS_PROGRESO: Record<string, string> = {
   proponer_alta_caso: "Buscando duplicados y preparando el alta…",
   resumen_operacion: "Revisando el resumen…",
   escalar: "Escalando…",
+  proponer_aprendizaje: "Anotando el aprendizaje para dirección…",
 };
 
 export function etiquetaDeHerramienta(nombreCompleto: string) {
@@ -256,11 +263,14 @@ export async function conversar(
   const rutina = resume || ctx.canal === "grupo" ? null : await contextoDeRutina(ctx);
   const prompt = rutina ? `${rutina}\n\n${conAprobacion}` : conAprobacion;
 
+  // Aprendizajes aprobados por dirección para quien escribe (en el grupo no: lo leen todos).
+  const anexo = anexoAprendizajes(await aprendizajesActivos(ctx));
+
   let sesionId: string | null = null;
   let resultado: RespuestaAgente | null = null;
   avisar?.("Pensando…");
   try {
-    for await (const m of query({ prompt, options: opcionesDelAgente(ctx, config, { resume }) })) {
+    for await (const m of query({ prompt, options: opcionesDelAgente(ctx, config, { resume, anexo }) })) {
       if ("session_id" in m && typeof m.session_id === "string") sesionId = m.session_id;
       if (avisar && m.type === "assistant") {
         for (const bloque of (m as any).message?.content ?? []) {

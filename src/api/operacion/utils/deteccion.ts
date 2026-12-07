@@ -125,7 +125,7 @@ export async function resolverSolas(strapi: any, s: Snapshot): Promise<number> {
   for (const t of s.tareas.filter((t) => abierta(t) && t.opKey)) {
     if (PREFIJOS_VIEJOS.some((p) => t.opKey!.startsWith(p))) {
       cerrar.push({ documentId: t.documentId, razon: "Resuelto por Lymbika IA: esta revisión ya no aplica; coordinación médica delega y da seguimiento a los casos." });
-    } else if (t.opKey.startsWith("det:coordinar:") && t.casoDocumentId) {
+    } else if (t.opKey!.startsWith("det:coordinar:") && t.casoDocumentId) {
       // Se cierra sola cuando alguien más ya tiene trabajo abierto en el caso, o el caso se cerró.
       const otros = s.tareas.some((x) => x.documentId !== t.documentId && x.casoDocumentId === t.casoDocumentId && abierta(x));
       if (otros || abiertoCaso.get(t.casoDocumentId) === false)
