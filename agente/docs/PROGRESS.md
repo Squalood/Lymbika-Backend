@@ -9,6 +9,28 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Arreglos C5, C7, C9 y C10 de la revisión de Adrián; C11 y C12 revisados — 6 de diciembre de 2026
+
+**Encargo (Parte C):** arreglar C5 (prioridad, antes de encender el grupo de WhatsApp), C7, C9 y C10 de `REVISION_ADRIAN_2026-11-30.md`; revisar si C11 y C12 quedaron resueltos con el P0 de privacidad y marcarlos.
+
+**C5 (inyección desde WhatsApp):** con un mensaje entrante (`ctx.entrante`), el modelo solo tiene `HERRAMIENTAS_TRIAGE`: leer el caso de ese teléfono, horarios, catálogo, tarifas, proponer respuesta, mensaje al médico, alta (con aprobación) y escalar contacto. Sin `registrar_actividad`, `crear_tarea`, `actualizar_tarea`, `escalar`, `marcar_contacto`, `registrar_trabajo`, `aplicar_propuesta`, `buscar_casos` ni `leer_expediente` (lista en `allowedTools`, `canUseTool` y el servidor MCP). Otro caso: FORBIDDEN. En `proponer_respuesta_whatsapp` el médico y la especialidad salen de su agenda en Strapi, nombre y teléfono del caso o del mensaje pegado, y cada horario manual debe ser día/fecha y hora (sin nombres, folios, teléfonos ni enlaces). `escalar_contacto` arma motivo y resumen en el servidor. La conversación que sigue (cuando la persona escribe) vuelve a tener todas las herramientas.
+
+**C7 (frontend):** la notificación del sistema solo dice tipo y folio; el cuerpo pide abrir el asistente.
+
+**C9:** `cargarEquipo` exige un rol con `api::case.case.find` (la misma regla del dashboard y del asistente). Quien deja el equipo sin ser bloqueado ya no recibe rutinas ni tareas.
+
+**C10:** las rutinas se calculan otra vez «para correo» (`operacion/utils/modo-correo.ts`): títulos de tareas, próximas acciones y tipos de estudio se cambian por folio y tipo. El panel conserva el detalle. El resumen diario y el semanal ya no llevan nombre de pila ni próxima acción (`closeReason` es una enumeración y se conserva). El aviso de sugerencia ya no lleva su texto, solo quién, tipo, página y longitud.
+
+**C11 y C12:** siguen pendientes. El P0 (PR #10: C2, C3 y C6) solo tocó el backend, y estos dos están en el frontend (`asistente.tsx` y `sondeo-avisos.tsx`). Quedan anotados así en la revisión.
+
+**Archivos fuera de la zona del asistente:** `src/api/sugerencia/utils/notificar-sugerencia.ts` (zona del asistente según CLAUDE.md, `sugerencia`) y ninguno más. `case` no se tocó: los roles se leen con una consulta propia en `operacion/utils/equipo.ts`.
+
+**Pruebas (ejecutadas, Strapi local SQLite, datos sintéticos, puerto 1338):** `PUERTO=1338 bash agente/servicio/scripts/probar.sh` → pasada A 8/8; pasada B 326 pasan, 1 omitida (41 archivos). Prueba de C5 en `18-triage-whatsapp`: un mensaje con instrucciones no escribe nada ni filtra otros casos. También `unit/c5-horarios` (3) y `unit/revision-c9-c10` (4: rol del equipo; brief, excepciones y vencidos sin títulos en el correo y con detalle en el panel), además de `unit/correo-y-cron` ajustada. `tsc` del servicio y de Strapi sin errores. Frontend: `tsc`, `eslint .` y `next build` (URLs locales inexistentes) OK.
+
+**No probado:** con el modelo real (que la lista corta no le impida atender bien un mensaje normal); envío SMTP real.
+
+**Rollback:** revertir los commits de la rama. No hay cambios de esquema.
+
 ### Diseño: el mismo agente para médico, paciente, empresa y hospital — 6 de diciembre de 2026
 
 **Encargo (Parte 3 de 3):** proponer en `agente/docs/USUARIOS.md` cómo atendería después el mismo agente al médico, al paciente, a la empresa o institución y al hospital o clínica: qué ve cada uno, qué puede hacer y qué nunca. Solo diseño. Rama `agente/usuarios-diseno` (desde `main`). Sin código, sin pruebas que correr. Sin revisión de Adrián.
