@@ -20,6 +20,7 @@
  * dentro del horario de cada quien (reloj.ts). Funciones puras: se prueban sin Strapi.
  */
 
+import { enCorreo, tareaEnCorreo } from "./modo-correo";
 import type { Miembro } from "./equipo";
 import type { Item, Reporte } from "./rutinas";
 import type { Snapshot, TareaOp } from "./snapshot";
@@ -66,6 +67,7 @@ export function avisoPendiente(t: Pick<TareaOp, "estado" | "vencimiento" | "fech
 /** Etiqueta de una tarea para quien la lee; lo confidencial sin detalle si no lo ve. */
 function etiqueta(t: TareaOp, ve: boolean) {
   if (t.confidencial && !ve) return "Tarea confidencial";
+  if (enCorreo()) return tareaEnCorreo(t);
   return t.folio && !t.titulo.includes(t.folio) ? `${t.folio}: ${t.titulo}` : t.titulo;
 }
 

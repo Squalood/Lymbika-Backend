@@ -48,6 +48,7 @@ import {
   esquemaEscalarContacto,
   esquemaMarcarContacto,
   esquemaPedirAgenda,
+  exigirCasoDelEntrante,
   formaBuscarHorarios,
   formaCita,
   formaRespuesta,
@@ -117,8 +118,30 @@ export const HERRAMIENTAS_GRUPO = [
 ] as const satisfies ReadonlyArray<(typeof HERRAMIENTAS)[number]>;
 export const NOMBRES_MCP_GRUPO = HERRAMIENTAS_GRUPO.map((h) => `mcp__${NOMBRE_SERVIDOR}__${h}`);
 
+/**
+ * C5: mientras se atiende un mensaje de WhatsApp de un contacto (texto
+ * externo que puede traer instrucciones), solo leer el caso de ese teléfono,
+ * horarios, catálogo y tarifas, y preparar cosas que una persona revisa:
+ * la respuesta, el mensaje al médico, el alta (con aprobación) y el escalado
+ * (con resumen del servidor). Nada que escriba en casos o tareas por sí solo
+ * (registrar_actividad, crear_tarea, actualizar_tarea, escalar, marcar_contacto,
+ * registrar_trabajo…) y nada que lea otros casos.
+ */
+export const HERRAMIENTAS_TRIAGE = [
+  "leer_caso",
+  "buscar_horarios",
+  "consultar_catalogo",
+  "consultar_tarifas",
+  "proponer_respuesta_whatsapp",
+  "pedir_agenda_medico",
+  "proponer_alta_caso",
+  "escalar_contacto",
+] as const satisfies ReadonlyArray<(typeof HERRAMIENTAS)[number]>;
+export const NOMBRES_MCP_TRIAGE = HERRAMIENTAS_TRIAGE.map((h) => `mcp__${NOMBRE_SERVIDOR}__${h}`);
+
 /** Nombres completos permitidos para este contexto. */
-export const nombresPermitidos = (ctx: Pick<Contexto, "canal">): string[] => (ctx.canal === "grupo" ? NOMBRES_MCP_GRUPO : NOMBRES_MCP);
+export const nombresPermitidos = (ctx: Pick<Contexto, "canal" | "entrante">): string[] =>
+  ctx.canal === "grupo" ? NOMBRES_MCP_GRUPO : ctx.entrante ? NOMBRES_MCP_TRIAGE : NOMBRES_MCP;
 
 type Salida = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
 
@@ -169,7 +192,11 @@ export function crearHerramientas(ctx: Contexto) {
       "leer_caso",
       "Lee un caso por folio (LYM-…) o documentId: etapa, próxima acción, responsable, fechas, canal y origen.",
       { caso: esquemaReferencia },
-      (args) => ejecutar(() => leerCaso(ctx, args), "found"),
+      (args) =>
+        ejecutar(async () => {
+          await exigirCasoDelEntrante(ctx, args.caso);
+          return leerCaso(ctx, args);
+        }, "found"),
       { annotations: { readOnlyHint: true } },
     ),
     tool(
@@ -407,7 +434,7 @@ export function crearHerramientas(ctx: Contexto) {
 
 export function crearServidorMcp(ctx: Contexto) {
   const todas = crearHerramientas(ctx);
-  const permitidas: readonly string[] = HERRAMIENTAS_GRUPO;
-  const tools = ctx.canal === "grupo" ? todas.filter((t) => permitidas.includes(t.name)) : todas;
+  const permitidas: readonly string[] | null = ctx.canal === "grupo" ? HERRAMIENTAS_GRUPO : ctx.entrante ? HERRAMIENTAS_TRIAGE : null;
+  const tools = permitidas ? todas.filter((t) => permitidas.includes(t.name)) : todas;
   return createSdkMcpServer({ name: NOMBRE_SERVIDOR, version: "0.1.0", tools });
 }

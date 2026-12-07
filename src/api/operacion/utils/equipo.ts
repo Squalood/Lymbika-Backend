@@ -90,9 +90,29 @@ export function aMiembro(u: any): Miembro | null {
   };
 }
 
+/**
+ * Roles del equipo: los que pueden leer casos (api::case.case.find). Es la
+ * misma regla que `miembrosDelEquipo` (case/utils/alcance.ts), el dashboard y
+ * el asistente (`verificarEquipo`).
+ */
+export async function rolesDelEquipo(strapi: any): Promise<number[]> {
+  const permisos = await strapi.db.query("plugin::users-permissions.permission").findMany({
+    where: { action: "api::case.case.find" },
+    populate: { role: { select: ["id"] } },
+  });
+  return [...new Set<number>(permisos.map((p: any) => p.role?.id).filter(Boolean))];
+}
+
+/**
+ * Equipo de las rutinas y del reparto (C9): jornada capturada, no bloqueado y
+ * con un rol del equipo. A quien deja el equipo y se le quita el rol sin
+ * bloquearlo ya no le llegan correos de rutina ni tareas.
+ */
 export async function cargarEquipo(strapi: any): Promise<Miembro[]> {
+  const roles = await rolesDelEquipo(strapi);
+  if (!roles.length) return [];
   const usuarios = await strapi.db.query("plugin::users-permissions.user").findMany({
-    where: { horasJornada: { $notNull: true }, blocked: { $ne: true } },
+    where: { horasJornada: { $notNull: true }, blocked: { $ne: true }, role: { id: { $in: roles } } },
     select: CAMPOS_MIEMBRO,
   });
   return usuarios.map(aMiembro).filter(Boolean) as Miembro[];

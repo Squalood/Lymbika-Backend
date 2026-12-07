@@ -24,6 +24,7 @@ import type { RutinaEsperada } from "./jornada";
 import * as R from "./rutinas";
 import { avisoVencidosPersona } from "./vencidos";
 import { cargarSnapshot } from "./snapshot";
+import { paraCorreo } from "./modo-correo";
 import { cargarRegistros, correoManana, horaManana, lunesDe, recibeCorreoManana, type RegistroDia } from "./manana";
 import { contextoDeAsignacion } from "./tareas";
 
@@ -218,13 +219,15 @@ export async function ejecutarRutina(
     // Brief: con menos de 5 pendientes, sus primeras tareas del día son de captura.
     if (rutina === "brief" && (await completarConCaptura(strapi, m, s, hoy, ahora))) s = await cargarSnapshot(strapi, hoy);
     const reporte = calcular(rutina, m, s, equipo, hoy, ahora, rutinas, registros);
+    // C10: el correo lleva folio y conteos; títulos y próximas acciones, solo en el panel.
+    const reporteCorreo = reporte ? paraCorreo(() => calcular(rutina, m, s, equipo, hoy, ahora, rutinas, registros)) : null;
     if (!reporte) {
       // 13:30 sin excepciones: no se manda nada (y tampoco se marca, por si
       // aparece una excepción antes de que termine su jornada).
       resultados.push({ rutina, persona: m.nombre, entregada: false, motivo: "nada que reportar" });
       continue;
     }
-    const r = await entregar(strapi, m, TIPO[rutina], hoy, reporte, opKey);
+    const r = await entregar(strapi, m, TIPO[rutina], hoy, reporte, opKey, reporteCorreo ?? reporte);
     // Vencidos: se marca en cada tarea qué aviso ya se dio, para no repetirlo mañana.
     if (rutina === "vencidos" && r.creada) await marcarAvisos(strapi, (reporte.datos?.avisos as Array<{ tarea: string; aviso: string }>) ?? []);
     resultados.push({ rutina, persona: m.nombre, entregada: r.creada, correo: r.correo, puntos: reporte.items.length, motivo: r.creada ? undefined : r.correo });

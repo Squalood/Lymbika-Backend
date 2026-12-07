@@ -8,6 +8,7 @@
  * se reporta como "ND", nunca como cero.
  */
 
+import { enCorreo, tareaEnCorreo } from "./modo-correo";
 import { diaLocal, sumarDias } from "../../case/utils/fechas";
 import { ultimoAvance } from "./jornada";
 import { cargaMinutos, capacidadMinutos, esOperativo, esSupervision, type Miembro } from "./equipo";
@@ -40,6 +41,7 @@ const ref = (folio: string | null | undefined) => folio ?? "sin caso";
 /** Etiqueta para una tarea; si es confidencial y el lector no la ve, sin detalle. */
 function textoTarea(t: TareaOp, veConfidencial: boolean) {
   if (t.confidencial && !veConfidencial) return "Tarea confidencial";
+  if (enCorreo()) return tareaEnCorreo(t);
   // Sin repetir el folio si el título ya lo trae ("Retomar LYM-…: 48 h sin movimiento").
   return t.folio && !t.titulo.includes(t.folio) ? `${t.folio}: ${t.titulo}` : t.titulo;
 }
@@ -67,7 +69,7 @@ export function cirugiasEnRiesgo(s: Snapshot, hoy: string) {
     if (!dia || c.estado === "closed_lost" || dia < hoy || dia > sumarDias(hoy, 7)) continue;
     const pendientes = s.estudios.filter((e) => e.casoDocumentId === c.documentId && e.requerido && sinResultado(e));
     if (pendientes.length && dia <= sumarDias(hoy, 3)) {
-      res.push({ caso: c, motivo: `cirugía ${dia}: ${pendientes.map((e) => e.tipo).join(", ")} sin resultado` });
+      res.push({ caso: c, motivo: `cirugía ${dia}: ${enCorreo() ? `${pendientes.length} estudio${pendientes.length === 1 ? "" : "s"}` : pendientes.map((e) => e.tipo).join(", ")} sin resultado` });
     }
   }
   return res;
@@ -81,7 +83,7 @@ export function cirugiasConPendientes(s: Snapshot, hoy: string) {
     if (!dia || c.estado === "closed_lost" || dia < hoy || dia > sumarDias(hoy, 7)) continue;
     const pendientes: string[] = [];
     const est = s.estudios.filter((e) => e.casoDocumentId === c.documentId && e.requerido && sinResultado(e));
-    if (est.length) pendientes.push(`estudios sin resultado (${est.map((e) => e.tipo).join(", ")})`);
+    if (est.length) pendientes.push(enCorreo() ? `${est.length} estudio${est.length === 1 ? "" : "s"} sin resultado` : `estudios sin resultado (${est.map((e) => e.tipo).join(", ")})`);
     if (!c.surgeryDateConfirmed) pendientes.push("fecha sin confirmar");
     if (pendientes.length) res.push({ caso: c, pendientes: [...pendientes, `pago: ${ND}`] });
   }
@@ -141,7 +143,7 @@ export function brief(m: Miembro, s: Snapshot, hoy: string, ahora: Date, equipo:
     const revisar = c.nextReviewDate && c.nextReviewDate <= hoy;
     if (vence || revisar) {
       items.push({
-        texto: `${c.folio}: ${c.nextAction ?? "sin siguiente paso"} (${vence ? `vence ${c.nextActionDue}` : `revisión ${c.nextReviewDate}`})`,
+        texto: `${c.folio}: ${enCorreo() ? (c.nextAction ? "siguiente paso" : "sin siguiente paso") : (c.nextAction ?? "sin siguiente paso")} (${vence ? `vence ${c.nextActionDue}` : `revisión ${c.nextReviewDate}`})`,
         folio: c.folio,
         caso: c.documentId,
         impacto: c.priority === "urgent" || c.emergencyFlag ? 100 : vence && c.nextActionDue! < hoy ? 70 : 55,
@@ -180,7 +182,7 @@ export function brief(m: Miembro, s: Snapshot, hoy: string, ahora: Date, equipo:
     }
     for (const e of s.estudios.filter((e) => sinResultado(e) && (!e.fechaPrometida || e.fechaPrometida < hoy))) {
       items.push({
-        texto: `Estudio ${e.fechaPrometida ? `vencido (${e.fechaPrometida})` : "sin fecha"}: ${ref(e.folio)} ${e.tipo} — ${e.estado}`,
+        texto: `Estudio ${e.fechaPrometida ? `vencido (${e.fechaPrometida})` : "sin fecha"}: ${ref(e.folio)} ${enCorreo() ? "estudio" : e.tipo} — ${e.estado}`,
         folio: e.folio,
         caso: e.casoDocumentId,
         impacto: e.fechaPrometida ? 65 : 45,
@@ -345,7 +347,7 @@ export function reporteDia(m: Miembro, s: Snapshot, hoy: string): Reporte {
         folio: t.folio,
         tarea: t.documentId,
         impacto: 60,
-        siguientePaso: caso?.nextAction ?? t.titulo,
+        siguientePaso: enCorreo() ? undefined : (caso?.nextAction ?? t.titulo),
       };
     }),
   ];

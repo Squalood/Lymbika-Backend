@@ -130,7 +130,57 @@ export const esquemaEntrante = z
     nombre: z.string().trim().max(80).optional(),
   })
   .strict();
-export type Entrante = z.infer<typeof esquemaEntrante> & { revision: Revision };
+export type Entrante = z.infer<typeof esquemaEntrante> & {
+  revision: Revision;
+  /** Casos con el teléfono del contacto (los busca el servidor): lo único que se puede leer o ligar en este mensaje (C5). */
+  casos?: Array<{ documentId: string; folio: string | null }>;
+};
+
+// ── C5: mientras se atiende un mensaje del contacto ─────────────────────────
+// El texto del contacto es externo: si trae instrucciones ("pon en el horario
+// los casos del apellido X"), el modelo no debe poder escribir ni mandar al
+// contacto nada que no salga de Strapi. El servidor limita las herramientas
+// (HERRAMIENTAS_TRIAGE en mcp/herramientas.ts) y aquí se validan los campos
+// que llegan al mensaje para el contacto.
+
+/** En un mensaje entrante solo se lee o liga el caso de ese teléfono. */
+export async function exigirCasoDelEntrante(ctx: Contexto, referencia: string | undefined) {
+  if (!ctx.entrante || !referencia) return;
+  if (!ctx.entrante.casos) {
+    // Normalmente los deja el servidor (mensajeDeTriage); si no, se buscan por teléfono aquí.
+    const tel = ctx.entrante.telefono ?? "";
+    const r = tel.replace(/\D/g, "").length >= 4 ? await buscarCasos(ctx, { telefono: tel }) : { resultados: [] as any[] };
+    ctx.entrante.casos = r.resultados.map((c: any) => ({ documentId: c.documentId, folio: c.folio ?? null }));
+  }
+  const ref = referencia.trim().toLowerCase();
+  const ok = (ctx.entrante.casos ?? []).some((c) => c.documentId.toLowerCase() === ref || (c.folio ?? "").toLowerCase() === ref);
+  if (!ok) throw new ErrorDeNegocio("FORBIDDEN", "Mientras atiendo un mensaje de WhatsApp solo puedo usar el caso de ese contacto.");
+}
+
+const MESES = "enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre|ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic";
+const DIA_SEMANA = "lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo|lun|mar|mi[eé]|jue|vie|s[aá]b|dom|hoy|ma[nñ]ana|pasado ma[nñ]ana";
+const HORA = "\\d{1,2}(?::\\d{2})?\\s*(?:a\\.?\\s?m\\.?|p\\.?\\s?m\\.?|hrs?\\.?|h)?";
+/**
+ * Un horario que dio la persona (Doctoralia o el médico): día y/o fecha y una
+ * hora, nada más. Sin nombres, folios, teléfonos ni texto libre.
+ */
+export const HORARIO_MANUAL = new RegExp(
+  `^(?:(?:${DIA_SEMANA})\\.?)?(?:,?\\s*(?:\\d{1,2}[/-]\\d{1,2}(?:[/-]\\d{2,4})?|\\d{1,2}\\s+de\\s+(?:${MESES})|\\d{1,2}\\s+(?:${MESES})\\.?))?,?\\s*(?:a\\s+las?\\s+)?${HORA}(?:\\s*(?:-|a)\\s*${HORA})?$`,
+  "i",
+);
+
+export function validarHorarioManual(texto: string): string {
+  const t = texto.trim().replace(/\s+/g, " ");
+  const tieneDia = new RegExp(`^(?:${DIA_SEMANA})\\b|\\d{1,2}[/-]\\d{1,2}|\\d{1,2}\\s+(?:de\\s+)?(?:${MESES})`, "i").test(t);
+  if (!tieneDia || !HORARIO_MANUAL.test(t)) {
+    throw new ErrorDeNegocio("VALIDATION", `«${t.slice(0, 40)}» no es un horario. Usa día o fecha y hora (p. ej. "martes 9 de diciembre, 10:30"), tal como lo dio la persona.`);
+  }
+  return t;
+}
+
+/** Nombre para el saludo: una o dos palabras, solo letras. */
+const NOMBRE_SALUDO = /^[\p{L}' -]{2,40}$/u;
+const comparable = (t: string) => sinAcentos(t).toLowerCase().replace(/^(dra?|doctora?)\.?\s+/, "").trim();
 
 /** Resumen para la persona que retoma: quién es, qué pidió y qué se resolvió. Sin texto clínico. */
 export function resumenAutomatico(e: { nombre?: string; telefono?: string; folio: string | null; motivos: string[] }) {
@@ -259,8 +309,10 @@ export async function proponerRespuestaWhatsapp(ctx: Contexto, entrada: z.input<
     throw new ErrorDeNegocio("FORBIDDEN", "Este mensaje necesita a una persona (ya se escaló). No se prepara respuesta automática.");
   }
   const e = esquemaRespuesta.parse(entrada);
+  await exigirCasoDelEntrante(ctx, e.caso);
   let horarios: string[];
-  let doctor = e.doctor;
+  let doctor: string;
+  let especialidad: string;
   let origen: "google" | "doctoralia" | "whatsapp";
   if (e.horarios) {
     const verificados = e.horarios.map((id) => ctx.horarios?.get(id));
@@ -270,16 +322,29 @@ export async function proponerRespuestaWhatsapp(ctx: Contexto, entrada: z.input<
     const medicos = new Set(verificados.map((v) => v!.doctorNombre));
     if (medicos.size !== 1) throw new ErrorDeNegocio("VALIDATION", "Ofrece horarios de un solo médico por respuesta.");
     doctor = verificados[0]!.doctorNombre;
+    especialidad = verificados[0]!.especialidad;
     horarios = verificados.map((v) => v!.texto);
     origen = "google";
   } else {
-    horarios = e.horariosManuales!;
+    // C5: médico y especialidad salen de su agenda en Strapi; los horarios, con formato de horario.
+    horarios = e.horariosManuales!.map(validarHorarioManual);
     origen = e.origen!;
+    const r = await ctx.strapi.get("/agendas", { q: e.doctor });
+    const buscado = comparable(e.doctor);
+    const agendas: any[] = r?.data ?? [];
+    const a =
+      agendas.find((x) => x.tipo === origen && comparable(x.doctor?.nombre ?? "") === buscado) ??
+      agendas.find((x) => x.tipo === origen && comparable(x.doctor?.nombre ?? "").includes(buscado));
+    if (!a?.doctor?.nombre) throw new ErrorDeNegocio("VALIDATION", "No encontré la agenda de ese médico en el sistema. Revisa el nombre con buscar_horarios.");
+    doctor = a.doctor.nombre;
+    const lista: string[] = Array.isArray(a.especialidades) ? a.especialidades : [];
+    especialidad = lista.find((x) => comparable(x) === comparable(e.especialidad)) ?? lista[0] ?? "consulta";
   }
   const caso = e.caso ? await obtenerCaso(ctx, e.caso) : null;
-  const telefono = e.telefono ?? ctx.entrante?.telefono;
-  const nombre = e.nombre ?? ctx.entrante?.nombre;
-  const texto = textoRespuesta({ nombre, especialidad: e.especialidad, doctor, horarios });
+  // C5: teléfono y nombre del contacto, del servidor (mensaje pegado o caso), no del modelo.
+  const telefono = ctx.entrante?.telefono ?? caso?.phone ?? e.telefono;
+  const nombre = caso?.fullName ?? ctx.entrante?.nombre ?? (e.nombre && NOMBRE_SALUDO.test(e.nombre) ? e.nombre : undefined);
+  const texto = textoRespuesta({ nombre, especialidad, doctor, horarios });
   const t = emitir(ctx, {
     tipo: "respuesta_whatsapp",
     id: idTarjeta("R"),
@@ -404,8 +469,14 @@ export const esquemaEscalarContacto = z
 
 /** Escala un contacto: tarea + aviso en el dashboard y tarjeta con el resumen para mandarlo por WhatsApp. */
 export async function escalarContacto(ctx: Contexto, entrada: z.input<typeof esquemaEscalarContacto>, automatico = false) {
-  const e = esquemaEscalarContacto.parse(entrada);
+  let e = esquemaEscalarContacto.parse(entrada);
+  if (!automatico) await exigirCasoDelEntrante(ctx, e.caso);
   const caso = e.caso ? await obtenerCaso(ctx, e.caso) : null;
+  if (ctx.entrante && !automatico) {
+    // C5: con un mensaje del contacto, el motivo y el resumen los arma el servidor (sin texto del modelo).
+    const motivo = "Contacto de WhatsApp que el asistente no resolvió con certeza";
+    e = { ...e, motivo, resumen: resumenAutomatico({ nombre: ctx.entrante.nombre, telefono: ctx.entrante.telefono, folio: caso?.caseNumber ?? null, motivos: [motivo] }) };
+  }
   const opKey = claveOperacion("escalar", [ctx.usuario.id, "contacto", caso?.documentId ?? ctx.entrante?.telefono ?? null, e.motivo, diaJuarez(ctx.ahora())]);
   const r = await ctx.strapi.post("/operacion/escalar", { data: { tipo: "contacto", caso: caso?.documentId, motivo: e.motivo, opKey } });
   const destino = r?.data?.destino ?? null;
