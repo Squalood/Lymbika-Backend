@@ -26,7 +26,8 @@
         "cierre",
         "recordatorio",
         "vencidos",
-        "manana"
+        "manana",
+        "mejoras"
       ],
       "required": true
     },

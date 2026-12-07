@@ -9,6 +9,23 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Aprendizajes: memoria con aprobación — 7 de diciembre de 2026 (PR sin fusionar)
+
+**Encargo:** que el asistente mejore con el uso, con aprobación de dirección. Rama `agente/aprendizaje` en backend y frontend.
+
+- **Colección `aprendizaje` (aditiva):** texto, alcance (equipo/persona/área), origen (corrección, rechazo, sugerencia, pregunta sin respuesta), tema, `requiereCodigo`, estado (propuesta/aprobada/retirada), `propuestoPor`, `aprobadoPor`, `aprobadoEn`, `opKey`. No cabe en `sugerencia`: esa guarda el comentario libre del equipo con su propio ciclo (nueva/revisada/hecha); un aprendizaje es una regla que se inyecta al agente, con alcance y aprobación.
+- **Rutas** (permiso `case.find`, sin cambios en el admin): `POST /aprendizajes` (nace propuesta, autor = JWT, idempotente), `GET /aprendizajes/activos` (los que le tocan a quien pregunta, máx. 40, recientes primero), `GET /aprendizajes` y `PUT /aprendizajes/:id` (solo direccion/direccion_medica; cada cambio en la bitácora de Configuración).
+- **Sin datos de pacientes:** al proponer y al editar se rechazan folios, correos, teléfonos, términos clínicos y nombres de pacientes de los casos.
+- **Agente:** herramienta `proponer_aprendizaje` + regla 43 del prompt (corrección, rechazo o edición de propuesta, sugerencia, pregunta sin respuesta). Fuera de `HERRAMIENTAS_TRIAGE` y `HERRAMIENTAS_GRUPO`, y la llamada directa con mensaje entrante o en el grupo da FORBIDDEN (C5). Los aprobados se agregan al prompt de sistema; en el grupo no.
+- **Rutina `mejoras`** (viernes 9:00, direccion y direccion_medica): sugerencias de la semana, rechazos/ediciones por tema, preguntas sin respuesta y los 3 cambios que más ayudarían, separados en «aprobar con un clic» y «necesita código». En el correo, las sugerencias sin su texto (C10). `entrega.tipo` gana `mejoras` (enum aditivo).
+- **Frontend:** pestaña «Aprendizajes» en /dashboard/configuracion (aprobar de un clic, editar, retirar, activos de 40 y el último resumen del viernes con «aprobar los que se resuelven con una regla»); nombre de la rutina en «Rutinas»; las notas de rechazo/corrección de propuesta invitan a proponer un aprendizaje.
+
+**Pruebas (Strapi local SQLite, datos sintéticos, puerto 1338):** pasada A OK; pasada B 380 pasan, 1 omitida (47 archivos). Prueba 27: una corrección genera un aprendizaje propuesto; sin aprobación el prompt no cambia; aprobado, el prompt lo lleva; con mensaje de paciente la herramienta no está permitida y la llamada directa da FORBIDDEN; no se guardan datos de pacientes; resumen del viernes solo para dirección. Unitarias 215/215.
+
+**Pendiente:** al desplegar, Strapi crea la tabla `aprendizajes` y el valor nuevo de `entrega.tipo` (aditivos) en Neon.
+
+**Revisión de Adrián:** sin revisión de Adrián.
+
 ### Coordinación médica: Marco delega y da seguimiento; Lymbika IA resuelve sola — 7 de diciembre de 2026
 
 - **Área nueva `coordinacion_medica`** (se asigna en Configuración; sin nombres en la semilla): delega y da seguimiento a todos los casos. Recibe decisiones clínicas, la tarea de urgencia clínica, revisión de estudios sin médico con cuenta, «Escalados», el día a día de «¿Qué decido hoy?», el brief clínico y los postoperatorios 1/7/30. Ve y coordina cualquier caso aunque sea especialista. Sin nadie con el área, dirección médica es el respaldo (comportamiento anterior).

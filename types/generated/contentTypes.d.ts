@@ -600,6 +600,90 @@ export interface ApiAgendaMedicoAgendaMedico
   };
 }
 
+export interface ApiAprendizajeAprendizaje extends Struct.CollectionTypeSchema {
+  collectionName: 'aprendizajes';
+  info: {
+    description: 'Regla que el asistente propone al usar (correcci\u00F3n, rechazo, sugerencia o pregunta sin respuesta). Solo cambia su comportamiento cuando direcci\u00F3n la aprueba. Sin datos de pacientes.';
+    displayName: 'Aprendizaje';
+    pluralName: 'aprendizajes';
+    singularName: 'aprendizaje';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    alcance: Schema.Attribute.Enumeration<['equipo', 'persona', 'area']> &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'equipo'>;
+    aprobadoEn: Schema.Attribute.DateTime;
+    aprobadoPor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    area: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 40;
+      }>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    estado: Schema.Attribute.Enumeration<
+      ['propuesta', 'aprobada', 'retirada']
+    > &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'propuesta'>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::aprendizaje.aprendizaje'
+    > &
+      Schema.Attribute.Private;
+    opKey: Schema.Attribute.String &
+      Schema.Attribute.Private &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 200;
+      }>;
+    origen: Schema.Attribute.Enumeration<
+      ['correccion', 'rechazo', 'sugerencia', 'pregunta_sin_respuesta']
+    > &
+      Schema.Attribute.Required;
+    persona: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    propuestoPor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    publishedAt: Schema.Attribute.DateTime;
+    requiereCodigo: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
+    tema: Schema.Attribute.Enumeration<
+      [
+        'casos',
+        'tareas',
+        'whatsapp',
+        'citas',
+        'cotizaciones',
+        'estudios',
+        'reportes',
+        'equipo',
+        'otro',
+      ]
+    > &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'otro'>;
+    texto: Schema.Attribute.Text &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 500;
+      }>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface ApiCajaPosCajaPos extends Struct.CollectionTypeSchema {
   collectionName: 'cajas_pos';
   info: {
@@ -1190,6 +1274,7 @@ export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
         'recordatorio',
         'vencidos',
         'manana',
+        'mejoras',
       ]
     > &
       Schema.Attribute.Required;
@@ -3516,6 +3601,7 @@ declare module '@strapi/strapi' {
       'api::about-page.about-page': ApiAboutPageAboutPage;
       'api::actividad.actividad': ApiActividadActividad;
       'api::agenda-medico.agenda-medico': ApiAgendaMedicoAgendaMedico;
+      'api::aprendizaje.aprendizaje': ApiAprendizajeAprendizaje;
       'api::caja-pos.caja-pos': ApiCajaPosCajaPos;
       'api::case.case': ApiCaseCase;
       'api::catalogo-cirugia.catalogo-cirugia': ApiCatalogoCirugiaCatalogoCirugia;

@@ -28,7 +28,7 @@ import { recibeCorreoManana, type MetaSemana } from "./manana";
 
 const UID = "api::entrega.entrega";
 
-export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos";
+export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos" | "mejoras";
 
 /** Lo que se queda solo en el panel: se ve al entrar, no llena la bandeja de correo. */
 export const SOLO_PANEL: readonly TipoEntrega[] = ["excepciones", "pregunta", "reporte_dia"];
@@ -42,6 +42,7 @@ function saludo(tipo: TipoEntrega, nombre: string | null) {
   if (tipo === "supervision") return `Hola${n}. Así va el equipo hoy:`;
   if (tipo === "recordatorio") return `Hola${n}, hoy todavía no registras avances. Entra dos minutos y empieza por aquí:`;
   if (tipo === "vencidos") return `Hola${n}. Estas tareas ya pasaron su fecha:`;
+  if (tipo === "mejoras") return `Hola${n}. Esto le enseñó o le pidió el equipo al asistente esta semana; los 3 cambios que más ayudarían:`;
   return null;
 }
 

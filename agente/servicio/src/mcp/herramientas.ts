@@ -27,6 +27,7 @@ import { aplicarPropuesta, formaCambios, proponerActualizacion } from "../servic
 import { esquemaResumen, reporteOrigen, resumenOperacion } from "../servicios/reportes.ts";
 import { consultarCatalogo, consultarTarifas, esquemaCatalogo, esquemaTarifas } from "../servicios/catalogo.ts";
 import { esquemaAlta, proponerAltaCaso } from "../servicios/alta.ts";
+import { esquemaAprendizaje, proponerAprendizaje } from "../servicios/aprendizajes.ts";
 import { consultarRegistros, esquemaConsultarRegistros, esquemaRegistrar, miRutina, registrarTrabajo, TIPOS_REGISTRO } from "../servicios/registros.ts";
 import {
   actualizarTarea,
@@ -96,6 +97,7 @@ export const HERRAMIENTAS = [
   "registrar_trabajo",
   "consultar_registros",
   "escalar_contacto",
+  "proponer_aprendizaje",
 ] as const;
 
 /** Nombres completos tal como los ve el SDK: mcp__<servidor>__<herramienta>. */
@@ -428,6 +430,13 @@ export function crearHerramientas(ctx: Contexto) {
       "Pasa un contacto de WhatsApp a una persona (Valeshka, o su respaldo fuera de horario) cuando no tienes alta certeza de qué pide o pide algo fuera de consulta y horarios. motivo corto; resumen: quién es (nombre de pila y últimos 4 dígitos), qué pidió y qué alcanzaste a resolver, sin texto clínico. Crea la tarea en el dashboard y la interfaz muestra el botón para avisarle por WhatsApp.",
       esquemaEscalarContacto.shape,
       (args) => ejecutar(() => escalarContacto(ctx, args), "executed"),
+    ),
+    // ── Memoria con aprobación (nunca en el grupo ni con un mensaje entrante: C5) ──
+    tool(
+      "proponer_aprendizaje",
+      "Propone a dirección un aprendizaje (regla general de trabajo) cuando alguien del equipo te corrige, rechaza o edita una propuesta, te sugiere algo, o no supiste responder. Queda como propuesta: no cambia nada hasta que dirección la aprueba en Configuración. Sin nombres de pacientes, teléfonos, folios ni datos clínicos (si los trae, se rechaza).",
+      esquemaAprendizaje.shape,
+      (args) => ejecutar(() => proponerAprendizaje(ctx, args), "proposed"),
     ),
   ];
 }
