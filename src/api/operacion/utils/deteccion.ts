@@ -1,18 +1,25 @@
 /**
- * Detección proactiva (encargo LOS, puntos 3, 15 y 16). Corre cada 2 h y
- * convierte condiciones en tareas que aparecen en el siguiente brief:
+ * Detección proactiva. Corre cada 2 h. La fuente de verdad es el trabajo abierto
+ * (Mi trabajo), no los campos viejos de la tabla de operaciones (siguiente paso,
+ * responsable del siguiente paso): esos ya no se capturan.
  *
- * - caso activo sin siguiente paso, sin responsable o 48 h sin movimiento;
- * - cirugía en 7 días con pendientes (estudios sin resultado, fecha sin confirmar);
- * - seguimiento postoperatorio a los días 1, 7 y 30;
- * - estudio requerido sin resultado 3 días antes de la cirugía (riesgo).
+ * - Caso activo que nadie está trabajando (sin ninguna tarea abierta) y con
+ *   movimiento reciente: una sola tarea a coordinación médica para que lo delegue.
+ *   Los casos quietos de antes no generan tareas (van al brief de coordinación).
+ * - Cirugía en 7 días con pendientes: al área que le toca (no a una persona fija).
+ * - Seguimiento postoperatorio días 1, 7 y 30: a coordinación médica.
+ * - Estudio requerido sin resultado 3 días antes de la cirugía (riesgo).
  *
- * Idempotente: la opKey lleva la condición y el caso (y el día o la marca
- * cuando la condición puede repetirse). Mientras haya una tarea abierta con la
- * misma condición no se crea otra.
+ * Lymbika IA resuelve sola lo que ya no aplica: cierra las tareas de detección
+ * abiertas cuya condición desapareció (p. ej. alguien ya tomó el caso) y las de
+ * reglas viejas («Definir siguiente paso», «Asignar responsable», «Retomar 48 h»).
+ *
+ * Idempotente: la opKey lleva la condición y el caso. Mientras haya una tarea
+ * abierta con la misma condición no se crea otra.
  */
-
 import { sumarDias } from "../../case/utils/fechas";
+import { coordinacionMedica } from "./equipo";
+import { abierta } from "./jornada";
 import { cirugiasConPendientes, cirugiasEnRiesgo } from "./rutinas";
 import type { Snapshot } from "./snapshot";
 import { type Contexto, crearTareaServidor, hayTareaAbierta, type NuevaTarea } from "./tareas";
@@ -22,24 +29,28 @@ export type Hallazgo = NuevaTarea & { prefijo: string };
 const POSTOP = [1, 7, 30];
 
 /** Funciones puras: qué tareas habría que crear con esta foto. */
-export function hallazgos(s: Snapshot, hoy: string, ahora: Date): Hallazgo[] {
-  const res: Hallazgo[] = [];
-  const hace48 = new Date(ahora.getTime() - 48 * 3600_000).toISOString();
+/** Casos con trabajo abierto: alguien ya lo está llevando. */
+export function casosConTrabajo(s: Snapshot): Set<string> {
+  return new Set(s.tareas.filter((t) => t.casoDocumentId && abierta(t)).map((t) => t.casoDocumentId!));
+}
 
-  for (const c of s.casos.filter((c) => c.abierto)) {
-    if (!c.nextAction) {
-      const prefijo = `det:sin_paso:${c.documentId}`;
-      res.push({ prefijo, opKey: `${prefijo}:${hoy}`, casoDocumentId: c.documentId, titulo: `Definir siguiente paso de ${c.folio}`, tipo: "seguimiento", origen: "deteccion", vencimiento: hoy, preferidoId: c.ownerId, minutos: 10 });
-    }
-    if (!c.ownerId) {
-      const prefijo = `det:sin_resp:${c.documentId}`;
-      res.push({ prefijo, opKey: `${prefijo}:${hoy}`, casoDocumentId: c.documentId, titulo: `Asignar responsable a ${c.folio}`, tipo: "control", origen: "deteccion", vencimiento: hoy, minutos: 5 });
-    }
-    const ultimo = [c.ultimaActividad, c.updatedAt].filter(Boolean).sort().pop()!;
-    if (ultimo < hace48) {
-      const prefijo = `det:quieto:${c.documentId}`;
-      res.push({ prefijo, opKey: `${prefijo}:${hoy}`, casoDocumentId: c.documentId, titulo: `Retomar ${c.folio}: 48 h sin movimiento`, tipo: "seguimiento", origen: "deteccion", vencimiento: hoy, preferidoId: c.ownerId, minutos: 15 });
-    }
+/** Caso activo que nadie trabaja: sin ninguna tarea abierta. `reciente` = movimiento en las últimas 48 h. */
+export function casosSinTrabajo(s: Snapshot, ahora: Date) {
+  const hace48 = new Date(ahora.getTime() - 48 * 3600_000).toISOString();
+  const conTrabajo = casosConTrabajo(s);
+  return s.casos
+    .filter((c) => c.abierto && !conTrabajo.has(c.documentId))
+    .map((c) => ({ caso: c, reciente: [c.ultimaActividad, c.updatedAt, c.createdAt].filter(Boolean).sort().pop()! >= hace48 }));
+}
+
+/** Funciones puras: qué tareas habría que crear con esta foto. `coordinadorId`: quien delega y da seguimiento. */
+export function hallazgos(s: Snapshot, hoy: string, ahora: Date, coordinadorId: number | null = null): Hallazgo[] {
+  const res: Hallazgo[] = [];
+
+  for (const { caso: c, reciente } of casosSinTrabajo(s, ahora)) {
+    if (!reciente) continue;
+    const prefijo = `det:coordinar:${c.documentId}`;
+    res.push({ prefijo, opKey: prefijo, casoDocumentId: c.documentId, titulo: "Coordinar el caso: nadie tiene la siguiente acción", tipo: "seguimiento", origen: "deteccion", vencimiento: hoy, responsableFijoId: coordinadorId, minutos: 5 });
   }
 
   for (const r of cirugiasConPendientes(s, hoy)) {
@@ -55,7 +66,7 @@ export function hallazgos(s: Snapshot, hoy: string, ahora: Date): Hallazgo[] {
       origen: "seguimiento_paciente",
       vencimiento: sumarDias(dia, -3) < hoy ? hoy : sumarDias(dia, -3),
       prioridad: "alta",
-      preferidoId: estudios ? null : r.caso.ownerId,
+      // Al área que le toca (logística o seguimiento), no al responsable viejo del caso.
       minutos: 20,
     });
   }
@@ -72,14 +83,18 @@ export function hallazgos(s: Snapshot, hoy: string, ahora: Date): Hallazgo[] {
       // Se crea el día que toca (o hasta 2 días después si el servidor estuvo caído).
       if (objetivo > hoy || objetivo < sumarDias(hoy, -2)) continue;
       const prefijo = `pac:postop${n}:${c.documentId}`;
-      res.push({ prefijo, opKey: prefijo, casoDocumentId: c.documentId, titulo: `Seguimiento postoperatorio día ${n} de ${c.folio}`, tipo: "seguimiento", origen: "seguimiento_paciente", vencimiento: objetivo, prioridad: n === 1 ? "alta" : "normal", preferidoId: c.ownerId, minutos: 15 });
+      res.push({ prefijo, opKey: prefijo, casoDocumentId: c.documentId, titulo: `Seguimiento postoperatorio día ${n} de ${c.folio}`, tipo: "seguimiento", origen: "seguimiento_paciente", vencimiento: objetivo, prioridad: n === 1 ? "alta" : "normal", responsableFijoId: coordinadorId, minutos: 15 });
     }
   }
   return res;
 }
 
+/** Reglas de detección que ya no existen: sus tareas abiertas se cierran solas. */
+const PREFIJOS_VIEJOS = ["det:sin_paso:", "det:sin_resp:", "det:quieto:", "captura:sin_siguiente:"];
+
 export async function ejecutarDeteccion(strapi: any, s: Snapshot, ctx: Contexto, ahora: Date) {
-  const lista = hallazgos(s, ctx.hoy, ahora);
+  const coordinador = coordinacionMedica(ctx.equipo)[0]?.id ?? null;
+  const lista = hallazgos(s, ctx.hoy, ahora, coordinador);
   let creadas = 0;
   let sobrecargas = 0;
   for (const h of lista) {
@@ -93,5 +108,33 @@ export async function ejecutarDeteccion(strapi: any, s: Snapshot, ctx: Contexto,
       strapi.log.error(`[operacion] detección ${h.prefijo}: ${error.message}`);
     }
   }
-  return { revisados: lista.length, creadas, sobrecargas };
+  const resueltas = await resolverSolas(strapi, s).catch((error: any) => {
+    strapi.log.error(`[operacion] detección (resolver solas): ${error.message}`);
+    return 0;
+  });
+  return { revisados: lista.length, creadas, sobrecargas, resueltas };
+}
+
+/**
+ * Lymbika IA cierra lo que ya no aplica (cancelada, con la razón como motivo):
+ * reglas viejas y «Coordinar el caso» cuando alguien ya tiene trabajo abierto en él.
+ */
+export async function resolverSolas(strapi: any, s: Snapshot): Promise<number> {
+  const abiertoCaso = new Map(s.casos.map((c) => [c.documentId, c.abierto]));
+  const cerrar: Array<{ documentId: string; razon: string }> = [];
+  for (const t of s.tareas.filter((t) => abierta(t) && t.opKey)) {
+    if (PREFIJOS_VIEJOS.some((p) => t.opKey!.startsWith(p))) {
+      cerrar.push({ documentId: t.documentId, razon: "Resuelto por Lymbika IA: esta revisión ya no aplica; coordinación médica delega y da seguimiento a los casos." });
+    } else if (t.opKey.startsWith("det:coordinar:") && t.casoDocumentId) {
+      // Se cierra sola cuando alguien más ya tiene trabajo abierto en el caso, o el caso se cerró.
+      const otros = s.tareas.some((x) => x.documentId !== t.documentId && x.casoDocumentId === t.casoDocumentId && abierta(x));
+      if (otros || abiertoCaso.get(t.casoDocumentId) === false)
+        cerrar.push({ documentId: t.documentId, razon: "Resuelto por Lymbika IA: el caso ya tiene a alguien con la siguiente acción." });
+    }
+  }
+  // «cancelada», no «hecha»: no cuenta como trabajo de nadie; el motivo queda como explicación.
+  for (const c of cerrar) {
+    await strapi.documents("api::tarea.tarea").update({ documentId: c.documentId, data: { estado: "cancelada", motivo: c.razon } as any });
+  }
+  return cerrar.length;
 }

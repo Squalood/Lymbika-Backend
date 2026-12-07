@@ -70,6 +70,7 @@ export const ETIQUETA_AREA: Record<string, string> = {
   comercial: "Comercial",
   regulatorio: "Regulatorio",
   direccion_medica: "Dirección médica",
+  coordinacion_medica: "Coordinación médica",
   direccion: "Dirección",
 };
 

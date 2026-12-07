@@ -39,7 +39,7 @@ describe("lector de chats", () => {
   it("el resumen no lleva texto del paciente ni síntomas", () => {
     const a = analizarChat(CHAT, "2026-11-29");
     expect(a.resumen).not.toMatch(/fiebre|dolor|transferencia del anticipo|Lucía/i);
-    expect(a.resumen).toMatch(/se avisó a dirección médica/);
+    expect(a.resumen).toMatch(/se avisó a coordinación médica/);
   });
 
   it("los síntomas que pregunta el equipo no disparan la alerta", () => {

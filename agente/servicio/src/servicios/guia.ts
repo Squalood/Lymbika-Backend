@@ -9,7 +9,7 @@
 import { z } from "zod";
 import type { Contexto } from "../contexto.ts";
 
-export const AREAS = ["seguimiento", "cotizaciones", "agenda", "administracion", "control", "datos", "direccion_medica", "direccion"] as const;
+export const AREAS = ["seguimiento", "cotizaciones", "agenda", "administracion", "control", "datos", "direccion_medica", "coordinacion_medica", "direccion"] as const;
 
 export const esquemaGuia = z
   .object({

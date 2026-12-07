@@ -203,6 +203,15 @@ export type Eleccion =
  * caso) si es del área o si el tipo es de seguimiento de su caso; si no, quien
  * del área tenga más capacidad libre. Si nadie tiene capacidad, no asigna.
  */
+/**
+ * Quien delega y da seguimiento a los casos (área «coordinacion_medica», p. ej. el
+ * especialista que coordina). Si nadie la tiene configurada, dirección médica.
+ */
+export function coordinacionMedica(equipo: Miembro[]): Miembro[] {
+  const c = equipo.filter((m) => m.areas.includes("coordinacion_medica"));
+  return c.length ? c : equipo.filter((m) => m.nivel === "direccion_medica" || m.areas.includes("direccion_medica"));
+}
+
 export function elegirResponsable(
   equipo: Miembro[],
   tareas: TareaCarga[],
@@ -213,8 +222,10 @@ export function elegirResponsable(
   const hoy = opciones.hoy ?? hoyLocal();
   const area = AREA_POR_TIPO[tipo];
   const delArea = equipo.filter(
-    (m) => m.areas.includes(area) && (area === "direccion" || area === "direccion_medica" || esOperativo(m)) && puedeRecibir(m, tipo),
+    (m) => m.areas.includes(area) && (area === "direccion" || area === "direccion_medica" || area === "coordinacion_medica" || esOperativo(m)) && puedeRecibir(m, tipo),
   );
+  // Sin nadie en coordinación médica configurado, lo clínico cae en dirección médica (respaldo).
+  if (area === "coordinacion_medica" && !delArea.length) delArea.push(...coordinacionMedica(equipo));
   const preferido = opciones.preferidoId ? equipo.find((m) => m.id === opciones.preferidoId) : undefined;
   const candidatos =
     preferido && puedeRecibir(preferido, tipo) && (preferido.areas.includes(area) || (tipo === "seguimiento" && esOperativo(preferido)))
@@ -223,7 +234,7 @@ export function elegirResponsable(
   if (candidatos.length === 0) return { responsable: null, sugerido: null, sobrecarga: false };
 
   // Decisiones de dirección no consumen jornada operativa: siempre se asignan.
-  if (area === "direccion" || area === "direccion_medica") return { responsable: candidatos[0], sobrecarga: false };
+  if (area === "direccion" || area === "direccion_medica" || area === "coordinacion_medica") return { responsable: candidatos[0], sobrecarga: false };
 
   const libres = candidatos
     .map((m) => ({ m, libre: capacidadMinutos(m) - cargaMinutos(m, tareas, hoy) }))

@@ -84,7 +84,7 @@ describe.skipIf(!semilla().hasOwnProperty("fase2"))("prueba 10: operación", () 
     expect(ok.json.data.responsableAnterior.documentId).toBe(f.equipo.seguimiento.documentId);
   });
 
-  it("escalamiento: bloqueo a control; clínico y precio a dirección médica; contrato a dirección", async () => {
+  it("escalamiento: bloqueo a control; clínico (sin coordinación médica configurada) y precio a dirección médica; contrato a dirección", async () => {
     const op = await api(jwt("cotizaciones"), "POST", "/operacion/escalar", { data: { tipo: "operativo", tarea: f.tareas.cotizG06, motivo: "Hospital no responde", opKey: "prueba10:esc:op" } });
     expect(op.json.data.destino).toMatch(/^Rita/);
     const cl = await api(jwt("seguimiento"), "POST", "/operacion/escalar", { data: { tipo: "clinico", caso: f.casos.G01, motivo: "¿Se opera sin estudio?", opKey: "prueba10:esc:cl" } });

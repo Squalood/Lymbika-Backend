@@ -160,7 +160,7 @@ describe("nunca sin pendientes: captura", () => {
     expect(crear.map((i) => i.clave)).toEqual(["whatsapp_hoy", "whatsapp_ayer", "importar_hoy"]);
     // Las de hoy (abiertas o hechas) no se repiten.
     const yaHecha = tarea({ estado: "hecha", completadaEn: a("09:40").toISOString(), opKey: opKeyCaptura("whatsapp_hoy", m, HOY) });
-    expect(capturasPorCrear(m, snap({ ...s, tareas: [...s.tareas, yaHecha] }), HOY, a("10:00")).map((i) => i.clave)).toEqual(["whatsapp_ayer", "importar_hoy", "sin_siguiente"]);
+    expect(capturasPorCrear(m, snap({ ...s, tareas: [...s.tareas, yaHecha] }), HOY, a("10:00")).map((i) => i.clave)).toEqual(["whatsapp_ayer", "importar_hoy", "bitacora"]);
     expect(capturasPorCrear(m, s, HOY, a("20:00"))).toEqual([]); // fuera de jornada
     expect(claveCaptura(opKeyCaptura("bitacora", m, HOY))).toBe("bitacora");
   });

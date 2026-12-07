@@ -15,7 +15,7 @@
  *               coordinación no ha resuelto.
  *   atraso    — alguien de su dominio acumula trabajo vencido hace 2 días o
  *               más: quitarle algo o decirle qué va primero.
- *   aprobar   — casos abiertos sin siguiente paso o sin responsable: el
+ *   aprobar   — casos abiertos sin nadie trabajándolos (sin tarea abierta): el
  *               asistente los prepara y ella solo aprueba (regla 32).
  * Dirección (el camino):
  *   pregunta  — decisiones que le escalaron (precio, porcentaje, excepción).
@@ -30,7 +30,7 @@
  */
 
 import { diaLocal, sumarDias } from "../../case/utils/fechas";
-import type { Miembro } from "./equipo";
+import { coordinacionMedica, type Miembro } from "./equipo";
 import type { CasoOp, EstudioOp, Snapshot, TareaOp } from "./snapshot";
 import { ESTADOS_ABIERTOS } from "./tipos";
 
@@ -129,9 +129,11 @@ export function quienTeEspera(
   ahora: Date,
   sugerencias: SugerenciaOp[] = [],
 ): Decisiones {
-  const medica = lector.nivel === "direccion_medica";
-  // El día a día va a dirección médica; dirección lo recibe solo si no hay nadie ahí.
-  const diaADia = medica || !equipo.some((m) => m.nivel === "direccion_medica");
+  const coordina = coordinacionMedica(equipo).some((m) => m.id === lector.id);
+  const medica = lector.nivel === "direccion_medica" || coordina;
+  // El día a día va a quien coordina (coordinación médica; si no hay, dirección médica);
+  // dirección lo recibe solo si no hay nadie en ninguna de las dos.
+  const diaADia = coordina || coordinacionMedica(equipo).length === 0;
   const camino = !medica;
   const porId = new Map(equipo.map((m) => [m.id, m]));
   const casoPorDoc = new Map(s.casos.map((c) => [c.documentId, c]));
@@ -266,8 +268,10 @@ export function quienTeEspera(
 
   // ── 5. Casos esperando tu Aprobar (los prepara el asistente) ─────────────
   if (diaADia) {
+    // Fuente de verdad: el trabajo abierto (Mi trabajo), no los campos viejos de la tabla de operaciones.
+    const conTrabajo = new Set(s.tareas.filter((t) => t.casoDocumentId && abierta(t)).map((t) => t.casoDocumentId!));
     const sinPaso = s.casos
-      .filter((c) => c.abierto && (!c.nextAction?.trim() || c.ownerId == null))
+      .filter((c) => c.abierto && !conTrabajo.has(c.documentId))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
     if (sinPaso.length) {
       const desde = diaLocal(sinPaso[0].createdAt);
@@ -277,7 +281,7 @@ export function quienTeEspera(
         avisarA: null,
         desde,
         dias: diasEntre(desde, hoy),
-        que: `${sinPaso.length} ${sinPaso.length === 1 ? "caso abierto" : "casos abiertos"} sin siguiente paso o sin responsable`,
+        que: `${sinPaso.length} ${sinPaso.length === 1 ? "caso abierto" : "casos abiertos"} sin nadie trabajándolo`,
         datos: [`Los más antiguos: ${sinPaso.slice(0, 5).map((c) => c.folio).join(", ")}`],
         folio: null,
         caso: null,

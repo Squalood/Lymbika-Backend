@@ -176,7 +176,8 @@ describe("¿Qué decido hoy? — dirección médica, el día a día del equipo",
     // Atrasos solo de su dominio (cotizaciones sí, agenda no); la captura no cuenta.
     expect(atr).toMatchObject({ espera: "Omar", tarea: e.atrasoOmar.documentId, dias: 4 });
     expect(r.items.some((i) => i.tarea === e.atrasoMarco.documentId)).toBe(false);
-    expect(apr.datos).toEqual([`Los más antiguos: ${e.sinPaso.folio}`]);
+    // Casos sin nadie trabajándolos (sin tarea abierta), del más antiguo al más nuevo.
+    expect(apr.datos[0]).toMatch(new RegExp(`^Los más antiguos: ${e.sinPaso.folio}`));
     // Ni proyectos ni lo digital: eso es el camino de dirección.
     expect(r.porClase).toMatchObject({ proyecto: 0, digital: 0, pregunta: 0 });
   });

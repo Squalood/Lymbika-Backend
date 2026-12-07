@@ -11,7 +11,7 @@
 import { enCorreo, tareaEnCorreo } from "./modo-correo";
 import { diaLocal, sumarDias } from "../../case/utils/fechas";
 import { ultimoAvance } from "./jornada";
-import { cargaMinutos, capacidadMinutos, esOperativo, esSupervision, type Miembro } from "./equipo";
+import { cargaMinutos, capacidadMinutos, coordinacionMedica, esOperativo, esSupervision, type Miembro } from "./equipo";
 import { itemsProyectos } from "./proyectos";
 import { avisoEquipo, diasAtraso, itemsDireccion, porPersona, textoDias, vencidosDelEquipo, DIAS_EQUIPO } from "./vencidos";
 import { casosSinMovimiento, contactosDelDia, cumplimientoPorPersona, listaRosa, type RutinaEsperada } from "./jornada";
@@ -234,7 +234,14 @@ export function brief(m: Miembro, s: Snapshot, hoy: string, ahora: Date, equipo:
       relleno.push({ texto: `Revisión programada ${c.nextReviewDate} de ${c.folio}: confirmar cita`, folio: c.folio, caso: c.documentId, impacto: 35 });
     }
   }
-  if (m.areas.includes("direccion_medica")) {
+  // Lo clínico del día es de quien coordina (delega y da seguimiento); sin nadie configurado, de dirección médica.
+  const coordina = equipo.length ? coordinacionMedica(equipo).some((x) => x.id === m.id) : m.areas.includes("direccion_medica");
+  // La fuente de verdad es el trabajo abierto: un caso con tarea abierta ya lo lleva alguien.
+  const conTrabajo = new Set(s.tareas.filter((t) => t.casoDocumentId && abierta(t)).map((t) => t.casoDocumentId!));
+  if (coordina) {
+    const quietos = s.casos.filter((c) => c.abierto && !conTrabajo.has(c.documentId));
+    if (quietos.length)
+      items.push({ texto: `${quietos.length === 1 ? "1 caso" : `${quietos.length} casos`} sin nadie trabajándolo`, impacto: 60, siguientePaso: "Delegar con «Coordinar este caso» o cerrarlos" });
     for (const r of cirugiasEnRiesgo(s, hoy)) {
       items.push({ texto: `Cirugía en riesgo ${r.caso.folio}: ${r.motivo}`, folio: r.caso.folio, caso: r.caso.documentId, impacto: 90, siguientePaso: "Decidir si se reprograma" });
     }
@@ -242,9 +249,10 @@ export function brief(m: Miembro, s: Snapshot, hoy: string, ahora: Date, equipo:
       items.push({ texto: `Urgente abierto: ${c.folio}`, folio: c.folio, caso: c.documentId, impacto: 95, siguientePaso: "Confirmar valoración clínica" });
     }
     for (const c of s.casos.filter((c) => c.abierto && diaCirugia(c) && diaCirugia(c)! >= hoy && diaCirugia(c)! <= sumarDias(hoy, 7))) {
+      if (conTrabajo.has(c.documentId)) continue;
       relleno.push({ texto: `Cirugía ${diaCirugia(c)} ${c.folio} (${c.especialista ?? "sin especialista"}, ${c.hospital ?? "sin hospital"}): visto bueno médico`, folio: c.folio, caso: c.documentId, impacto: 50 });
     }
-    for (const c of s.casos.filter((c) => c.abierto && c.surgeryIndicated === "unsure")) {
+    for (const c of s.casos.filter((c) => c.abierto && !conTrabajo.has(c.documentId) && c.surgeryIndicated === "unsure")) {
       relleno.push({ texto: `${c.folio}: indicación quirúrgica sin definir`, folio: c.folio, caso: c.documentId, impacto: 40, siguientePaso: "Revisar con el especialista" });
     }
   }
@@ -256,12 +264,8 @@ export function brief(m: Miembro, s: Snapshot, hoy: string, ahora: Date, equipo:
     if (porAceptar.length) relleno.push({ texto: `Control: ${porAceptar.length} traspaso${porAceptar.length === 1 ? "" : "s"} sin aceptar`, impacto: 45 });
     const sinEvidencia = s.tareas.filter((t) => t.estado === "hecha" && t.completadaEn && diaLocal(t.completadaEn) === hoy && !t.evidencia);
     if (sinEvidencia.length) relleno.push({ texto: `Control: ${sinEvidencia.length} tarea${sinEvidencia.length === 1 ? "" : "s"} completada${sinEvidencia.length === 1 ? "" : "s"} hoy sin evidencia`, impacto: 42 });
-    const sinPaso = s.casos.filter((c) => c.abierto && !c.nextAction);
-    if (sinPaso.length) relleno.push({ texto: `Control: ${sinPaso.length} casos activos sin siguiente paso`, impacto: 40 });
-  }
-  // Relleno general para completar 5: casos sin siguiente paso, postoperatorios.
-  for (const c of s.casos.filter((c) => c.abierto && !c.nextAction && (c.ownerId === m.id || (!c.ownerId && m.areas.includes("seguimiento"))))) {
-    relleno.push({ texto: `${c.folio} sin siguiente paso`, folio: c.folio, caso: c.documentId, impacto: 35, siguientePaso: "Definir siguiente paso, responsable y fecha" });
+    const sinNadie = s.casos.filter((c) => c.abierto && !conTrabajo.has(c.documentId));
+    if (sinNadie.length) relleno.push({ texto: `Control: ${sinNadie.length} casos activos sin nadie trabajándolos`, impacto: 40 });
   }
 
   if (m.areas.includes("control")) {

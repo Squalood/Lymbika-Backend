@@ -15,7 +15,8 @@ export const AREAS = [
   "datos", // datos e incidencias técnicas
   "comercial", // médicos y clientes prospecto, visitas a médicos
   "regulatorio", // regulación sanitaria (COFEPRIS, avisos, licencias)
-  "direccion_medica", // decisiones clínicas y escalamiento clínico
+  "direccion_medica", // urgencias clínicas (aviso) y respaldo si nadie coordina
+  "coordinacion_medica", // delega y da seguimiento a todos los casos; decisiones clínicas y escalamiento clínico
   "direccion", // precio, contrato, gasto extraordinario
 ] as const;
 export type Area = (typeof AREAS)[number];
@@ -71,12 +72,12 @@ export const AREA_POR_TIPO: Record<TipoTrabajo, Area> = {
   control: "control",
   datos: "datos",
   incidencia: "datos",
-  decision_clinica: "direccion_medica",
+  decision_clinica: "coordinacion_medica",
   decision_direccion: "direccion",
   comercial: "comercial",
   regulatorio: "regulatorio",
-  // Va al usuario del médico del caso (responsableFijoId); si el médico no tiene cuenta, a dirección médica.
-  revision_estudio: "direccion_medica",
+  // Va al usuario del médico del caso (responsableFijoId); si el médico no tiene cuenta, a coordinación médica.
+  revision_estudio: "coordinacion_medica",
 };
 
 /** Punto 18: solo las ven quienes tienen `veConfidencial` en su perfil. */
