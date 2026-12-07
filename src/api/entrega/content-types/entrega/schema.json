@@ -25,7 +25,8 @@
         "alerta",
         "cierre",
         "recordatorio",
-        "vencidos"
+        "vencidos",
+        "manana"
       ],
       "required": true
     },
