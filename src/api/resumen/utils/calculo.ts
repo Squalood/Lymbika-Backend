@@ -192,7 +192,9 @@ export function resumenDiario(casos: CasoResumen[], o: OpcionesDiario) {
   }
   if (o.incluirCotizaciones === false) delete (listas as any).cotizacionesPorVencer;
   const conteos = Object.fromEntries(Object.entries(listas).map(([k, v]) => [k, v.length]));
-  return { fecha: o.hoy, casosAbiertos: casos.filter(esAbierto).length, conteos, listas };
+  const abiertos = casos.filter(esAbierto);
+  // porEtapa: solo conteos (sin nombres); el asistente lo usa para la gráfica de casos por etapa.
+  return { fecha: o.hoy, casosAbiertos: abiertos.length, porEtapa: contar(abiertos.map((c) => c.estado), "sin_etapa"), conteos, listas };
 }
 
 /** Un diario por responsable (nextActionOwner). Los casos sin responsable solo van en el total. */

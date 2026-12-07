@@ -9,6 +9,7 @@ import { ClienteStrapi } from "./strapi/cliente.ts";
 import { ErrorDeNegocio } from "./errores.ts";
 import type { AlmacenPropuestas, PropuestaParaUI } from "./servicios/propuestas.ts";
 import type { Entrante, Tarjeta } from "./servicios/triage.ts";
+import type { Grafica } from "./servicios/graficas.ts";
 
 export type Usuario = { id: number; documentId: string; nombre: string };
 
@@ -24,6 +25,11 @@ export type Contexto = {
   ahora: () => Date;
   /** Tarjetas sin aprobación (respuesta para WhatsApp, escalado…) que el servidor entrega a la interfaz. */
   tarjetas?: Tarjeta[];
+  /**
+   * Gráficas armadas en esta petición con lo que devolvieron las herramientas
+   * (graficas.ts). Sin la lista (grupo de WhatsApp: texto plano) no se arman.
+   */
+  graficas?: Grafica[];
   /** Mensaje de WhatsApp que la persona pegó para atender, ya revisado (triage.ts). */
   entrante?: Entrante;
   /** Horarios verificados en esta petición (id → horario): lo único que se puede ofrecer. */
