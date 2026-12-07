@@ -23,7 +23,7 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 **C11 y C12:** siguen pendientes. El P0 (PR #10: C2, C3 y C6) solo tocó el backend, y estos dos están en el frontend (`asistente.tsx` y `sondeo-avisos.tsx`). Quedan anotados así en la revisión.
 
-**Archivos fuera de la zona del asistente:** `src/api/sugerencia/utils/notificar-sugerencia.ts` (zona del asistente según CLAUDE.md, `sugerencia`) y ninguno más. `case` no se tocó: los roles se leen con una consulta propia en `operacion/utils/equipo.ts`.
+**Archivos fuera de la zona del asistente:** ninguno (`sugerencia`, `resumen` y `operacion` están en la zona). `case` no se tocó: los roles se leen con una consulta propia en `operacion/utils/equipo.ts`.
 
 **Pruebas (ejecutadas, Strapi local SQLite, datos sintéticos, puerto 1338):** `PUERTO=1338 bash agente/servicio/scripts/probar.sh` → pasada A 8/8; pasada B 326 pasan, 1 omitida (41 archivos). Prueba de C5 en `18-triage-whatsapp`: un mensaje con instrucciones no escribe nada ni filtra otros casos. También `unit/c5-horarios` (3) y `unit/revision-c9-c10` (4: rol del equipo; brief, excepciones y vencidos sin títulos en el correo y con detalle en el panel), además de `unit/correo-y-cron` ajustada. `tsc` del servicio y de Strapi sin errores. Frontend: `tsc`, `eslint .` y `next build` (URLs locales inexistentes) OK.
 
