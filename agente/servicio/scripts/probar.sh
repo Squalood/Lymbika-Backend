@@ -16,6 +16,8 @@ mkdir -p "$RAIZ/.tmp"
 # Otro puerto si 1337 lo usa otra copia del repo (worktree): Strapi y vitest lo siguen.
 PUERTO="${PUERTO:-1337}"
 export PORT="$PUERTO" STRAPI_URL="http://127.0.0.1:$PUERTO"
+# Rutas del grupo de WhatsApp (prueba 24): clave sintética, solo local.
+export GRUPO_WHATSAPP_CLAVE="${GRUPO_WHATSAPP_CLAVE:-clave-sintetica-del-grupo-solo-pruebas-0123456789}"
 
 if curl -s -o /dev/null "$STRAPI_URL/_health"; then
   echo "[probar] ya hay algo escuchando en :$PUERTO; apágalo o usa PUERTO=<otro> (las pruebas necesitan una BD recién sembrada)." >&2

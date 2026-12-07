@@ -25,7 +25,7 @@ import { query, type Options } from "@anthropic-ai/claude-agent-sdk";
 import type { Config } from "./config.ts";
 import type { Contexto } from "./contexto.ts";
 import { ErrorDeNegocio } from "./errores.ts";
-import { NOMBRE_SERVIDOR, NOMBRES_MCP, crearServidorMcp } from "./mcp/herramientas.ts";
+import { NOMBRE_SERVIDOR, crearServidorMcp, nombresPermitidos } from "./mcp/herramientas.ts";
 import { contextoDeRutina } from "./servicios/registros.ts";
 
 export const HERRAMIENTAS_INTEGRADAS_NEGADAS = [
@@ -152,6 +152,19 @@ function aislamiento(dirs: { vacio: string; base: string; claude: string }) {
   } satisfies Options;
 }
 
+/**
+ * Anexo para el grupo de WhatsApp del equipo: lo leen hasta 8 personas y es
+ * texto plano. Se suma al prompt general; las herramientas ya vienen
+ * restringidas a lectura (HERRAMIENTAS_GRUPO).
+ */
+export const ANEXO_GRUPO = `
+
+ESTÁS EN EL GRUPO DE WHATSAPP DEL EQUIPO ("Lymbika Equipo"). Lo leen todos sus integrantes, así que:
+- De cada paciente solo folio y nombre de pila. Nunca apellidos, teléfonos, correos, montos, diagnósticos, síntomas ni resultados de estudios.
+- Nunca menciones tareas o datos confidenciales (pagos, depósitos, conciliación, facturación, honorarios, nómina, contratos), aunque quien pregunta pueda verlos: dile que los revise en lymbika.com/dashboard/asistente.
+- Solo consultas: no puedes crear, cambiar ni aprobar nada. Para registrar algo, que lo escriban en el grupo con el folio (tú propones y la persona confirma con «confirmo N») o que usen el asistente del dashboard.
+- Responde a quien te mencionó, breve (máximo 8 líneas), en texto plano: sin tablas, sin encabezados, sin negritas.`;
+
 export function opcionesDelAgente(ctx: Contexto, config: Config, extra: { resume?: string } = {}): Options {
   const dirs = prepararDirectorios(config);
   return {
@@ -159,12 +172,12 @@ export function opcionesDelAgente(ctx: Contexto, config: Config, extra: { resume
     // Razona antes de responder: el modelo decide cuánto según la pregunta, con el esfuerzo configurado.
     thinking: { type: "adaptive" },
     effort: config.esfuerzo,
-    systemPrompt: PROMPT_SISTEMA,
+    systemPrompt: ctx.canal === "grupo" ? PROMPT_SISTEMA + ANEXO_GRUPO : PROMPT_SISTEMA,
     ...aislamiento(dirs),
-    allowedTools: [...NOMBRES_MCP],
+    allowedTools: [...nombresPermitidos(ctx)],
     mcpServers: { [NOMBRE_SERVIDOR]: crearServidorMcp(ctx) },
     canUseTool: async (nombre, input) =>
-      NOMBRES_MCP.includes(nombre)
+      nombresPermitidos(ctx).includes(nombre)
         ? { behavior: "allow", updatedInput: input }
         : { behavior: "deny", message: "Herramienta no permitida en el asistente de Lymbika." },
     maxTurns: config.maxTurnos,
@@ -238,7 +251,8 @@ export async function conversar(
     ? `${mensaje}\n\n[Sistema: el usuario aprobó en la interfaz las propuestas ${aprobadas.join(", ")}.]`
     : mensaje;
   // Primer mensaje de la conversación: el servidor agrega la rutina de quien escribe (su sesión, no el modelo).
-  const rutina = resume ? null : await contextoDeRutina(ctx);
+  // En el grupo no: la rutina es personal y el grupo lo leen todos.
+  const rutina = resume || ctx.canal === "grupo" ? null : await contextoDeRutina(ctx);
   const prompt = rutina ? `${rutina}\n\n${conAprobacion}` : conAprobacion;
 
   let sesionId: string | null = null;

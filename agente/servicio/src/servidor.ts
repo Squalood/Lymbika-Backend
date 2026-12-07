@@ -14,6 +14,9 @@
  *   POST /importar-whatsapp     → { texto, caso?, peticionId? }  (sin IA; el chat no se guarda)
  *                                 ← { analisis, caso, candidatos, alerta, propuestas[] }
  *   GET  /progreso/:peticionId  → { etapa, enCurso, listo?, estado?, cuerpo? }  (solo para quien la pidió)
+ *   GET  /whatsapp/webhook      → handshake de Meta (hub.challenge)     ┐ solo con las variables del grupo
+ *   POST /whatsapp/webhook      → mensajes del grupo del equipo         ┘ (src/grupo/); sin X-Agente-Clave:
+ *                                 los autentica la firma X-Hub-Signature-256 sobre el cuerpo crudo.
  *
  * Chat asíncrono (`asincrono: true` con `peticionId`): /chat responde 202 en
  * cuanto valida y el trabajo sigue aquí; el resultado (estado HTTP y cuerpo,
@@ -45,6 +48,12 @@ import { resolverUsuario, verificarEquipo, type Contexto } from "./contexto.ts";
 import { ErrorDeNegocio, fallo } from "./errores.ts";
 import { AlmacenPropuestas, aplicarPropuestaFirmada } from "./servicios/propuestas.ts";
 import { MAX_CHAT, esquemaImportar, importarChat } from "./servicios/whatsapp.ts";
+import { firmaValida, responderHandshake } from "./grupo/firma.ts";
+import { armarGrupo, type Grupo } from "./grupo/index.ts";
+import { programarResumen } from "./grupo/grupo.ts";
+
+// Meta manda lotes pequeños (un cambio por entrada); 512 KB es de sobra.
+const MAX_CUERPO_WEBHOOK = 512 * 1024;
 
 const MAX_CUERPO = 32 * 1024;
 // Un chat exportado puede ser largo; solo esa ruta acepta más (en memoria, no se guarda).
@@ -106,6 +115,22 @@ function responder(res: http.ServerResponse, estado: number, cuerpo: unknown) {
   res.end(JSON.stringify(cuerpo));
 }
 
+function leerCrudo(req: http.IncomingMessage, maximo: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    let tam = 0;
+    const partes: Buffer[] = [];
+    req.on("data", (c: Buffer) => {
+      tam += c.length;
+      if (tam > maximo) {
+        reject(new ErrorDeNegocio("VALIDATION", "Cuerpo demasiado grande."));
+        req.destroy();
+      } else partes.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(partes)));
+    req.on("error", reject);
+  });
+}
+
 function leerCuerpo(req: http.IncomingMessage, maximo = MAX_CUERPO): Promise<unknown> {
   return new Promise((resolve, reject) => {
     let tam = 0;
@@ -128,7 +153,41 @@ function leerCuerpo(req: http.IncomingMessage, maximo = MAX_CUERPO): Promise<unk
   });
 }
 
-export function crearServidor(config: Config = leerConfig()) {
+/**
+ * Webhook del grupo de WhatsApp. Responde 200 en cuanto la firma es válida y
+ * procesa después (Meta reintenta si tarda); cada mensaje se procesa una vez.
+ */
+async function atenderWebhook(req: http.IncomingMessage, res: http.ServerResponse, grupo: Grupo) {
+  if (req.method === "GET") {
+    const challenge = responderHandshake(new URL(req.url ?? "/", "http://local"), grupo.config.verifyToken);
+    res.writeHead(challenge ? 200 : 403, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+    return void res.end(challenge ?? "");
+  }
+  if (req.method !== "POST") {
+    res.writeHead(405);
+    return void res.end();
+  }
+  const crudo = await leerCrudo(req, MAX_CUERPO_WEBHOOK);
+  if (!firmaValida(crudo, req.headers["x-hub-signature-256"], grupo.config.appSecret)) {
+    console.error(JSON.stringify({ origen: "grupo", evento: "firma_invalida" }));
+    res.writeHead(401);
+    return void res.end();
+  }
+  let payload: unknown;
+  try {
+    payload = JSON.parse(crudo.toString("utf8"));
+  } catch {
+    res.writeHead(400);
+    return void res.end();
+  }
+  res.writeHead(200);
+  res.end();
+  void grupo.agente.procesar(payload);
+}
+
+/** `grupo`: undefined = se arma de las variables de entorno; null = apagado (pruebas). */
+export function crearServidor(config: Config = leerConfig(), opciones: { grupo?: Grupo | null } = {}) {
+  const grupo = opciones.grupo === undefined ? armarGrupo(config) : opciones.grupo;
   // Sin `produccion` explícito (pruebas, usos directos) se deduce del host.
   const exigeClave = config.produccion ?? !esLoopback(config.host);
   const almacen = new AlmacenPropuestas();
@@ -253,6 +312,9 @@ export function crearServidor(config: Config = leerConfig()) {
         return responder(res, 200, { ok: true, modelo: m.estado, ...(m.estado === "falla" ? { motivo: m.codigo } : {}) });
       }
 
+      // Webhook del grupo: lo autentica la firma de Meta, no X-Agente-Clave.
+      if (grupo && req.url?.split("?")[0] === "/whatsapp/webhook") return await atenderWebhook(req, res, grupo);
+
       // Clave entre servidores: antes de leer el cuerpo o consultar a Strapi.
       // `motivo` deja al frontend distinguirlo de una sesión vencida: es un
       // problema de configuración, no algo que el usuario pueda resolver.
@@ -376,7 +438,14 @@ async function mensajeDeTriage(ctx: Contexto, entrante: Entrante, peticion: stri
 // Arranque directo: `npm start`.
 if (import.meta.url === `file://${process.argv[1]}`) {
   const config = leerConfig();
-  crearServidor(config).listen(config.puerto, config.host, () => {
+  const grupo = armarGrupo(config);
+  console.log(
+    grupo
+      ? `[agente] grupo de WhatsApp: activo (grupo ${grupo.config.grupoId ? "configurado" : "SIN WHATSAPP_GRUPO_ID: solo handshake"}; resumen ${grupo.config.resumen.activo ? `${String(grupo.config.resumen.hora).padStart(2, "0")}:${String(grupo.config.resumen.minuto).padStart(2, "0")}` : "apagado"})`
+      : "[agente] grupo de WhatsApp: apagado (faltan variables WHATSAPP_* / GRUPO_WHATSAPP_CLAVE)",
+  );
+  if (grupo?.config.grupoId && grupo.config.resumen.activo) programarResumen(grupo.config, grupo.strapi, grupo.agente);
+  crearServidor(config, { grupo }).listen(config.puerto, config.host, () => {
     console.log(`[agente] escuchando en http://${config.host}:${config.puerto} (Strapi: ${config.strapiUrl}, modelo: ${config.modelo}, esfuerzo: ${config.esfuerzo})`);
     console.log(`[agente] ${describirClave(process.env.ANTHROPIC_API_KEY)}`);
     if (config.produccion && !config.claveServidor) {
