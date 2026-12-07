@@ -183,7 +183,7 @@ export default ({ strapi }) => {
       if (typeof id !== "string" || !/^[a-z0-9]{20,32}$/.test(id)) return ctx.notFound("No encontré ese aprendizaje.");
       const d = ctx.request.body?.data ?? {};
       return responder(ctx, async () => {
-        const antes = await strapi.db.query(UID).findOne({ where: { documentId: id }, populate: { persona: { select: ["id", "documentId"] } } });
+        const antes = await strapi.db.query(UID).findOne({ where: { documentId: id }, populate: { persona: { select: ["id", "documentId"] }, propuestoPor: { select: ["id"] } } });
         if (!antes) throw new Invalido("No encontré ese aprendizaje.");
         const data: Record<string, unknown> = {};
         if (d.texto !== undefined) {
@@ -193,7 +193,8 @@ export default ({ strapi }) => {
           if (dato) throw new Invalido(`No se guarda: ${dato}`);
           data.texto = t;
         }
-        if (d.alcance !== undefined) Object.assign(data, await alcanceValido(strapi, d, antes.persona?.id ?? null));
+        // «Una persona» sin indicar quién: la que ya tenía o, si no, quien lo propuso.
+        if (d.alcance !== undefined) Object.assign(data, await alcanceValido(strapi, d, antes.persona?.id ?? antes.propuestoPor?.id ?? null));
         if (d.tema !== undefined) {
           const tema = de(TEMAS, d.tema);
           if (!tema) throw new Invalido("Tema inválido.");

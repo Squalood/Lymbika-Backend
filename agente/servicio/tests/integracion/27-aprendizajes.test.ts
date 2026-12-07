@@ -85,6 +85,13 @@ describe.skipIf(!semilla().hasOwnProperty("fase2"))("prueba 27: aprendizajes", (
     expect(await activos("agenda")).toContain(nuevo);
     expect((await api(jwt("direccion"), "PUT", `/aprendizajes/${id}`, { data: { estado: "retirada" } })).status).toBe(200);
     expect(await activos("agenda")).not.toContain(nuevo);
+    // De equipo a «una persona»: queda para quien lo propuso.
+    const r = await api(jwt("direccion"), "PUT", `/aprendizajes/${id}`, { data: { alcance: "persona", estado: "aprobada" } });
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(r.json.data.persona.documentId).toBe(f.equipo.agenda.documentId);
+    expect(await activos("agenda")).toContain(nuevo);
+    expect(await activos("seguimiento")).not.toContain(nuevo);
+    expect((await api(jwt("direccion"), "PUT", `/aprendizajes/${id}`, { data: { estado: "retirada" } })).status).toBe(200);
   });
 
   it("nunca guarda datos de pacientes (al proponer ni al editar)", async () => {
