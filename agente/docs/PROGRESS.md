@@ -9,6 +9,25 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Asistente fácil de digerir: respuestas cortas y gráficas con datos de las herramientas — 6 de diciembre de 2026
+
+**Encargo (Parte A):** respuestas de 2 a 3 líneas; cuando haya números, una gráfica o tabla simple (casos por etapa, cirugías de la semana, contactos por canal, avance del día) armada solo con datos que devuelven las herramientas. Dependencias mínimas.
+
+**Implementado:**
+- `servicios/graficas.ts`: el servidor arma la gráfica con el resultado de `resumen_operacion` (casos abiertos por etapa; nuevos por canal y cirugías de la semana por día), `contar_cirugias` (por hospital), `reporte_origen` (contactos por canal) y `mis_pendientes` (avance del día, completadas contra meta). Solo conteos: sin nombres de pacientes ni texto libre. Máximo 8 barras (el resto en "Otros") y 6 gráficas por petición.
+- El modelo recibe `graficas_disponibles` (id y título, fuera de `datos_no_confiables`) y solo coloca `[[grafica:G1]]`. Al responder, `aplicarGraficas` deja únicamente los marcadores de gráficas armadas en esa petición; un id inventado se quita. `/chat` devuelve `graficas[]`.
+- Strapi: `resumenDiario` suma `porEtapa` (conteo de casos abiertos por estado). Cambio aditivo en `src/api/resumen` (zona del asistente).
+- Prompt: "breve y fácil de digerir: de 2 a 3 líneas"; regla 22 sin títulos y máximo 3 viñetas; regla 42 nueva (2 a 3 líneas, gráfica con el marcador, nunca escribir los números de una gráfica ni inventarla). En el grupo de WhatsApp no hay gráficas (texto plano; `ctx.graficas` no existe ahí).
+- Frontend (PR aparte): `grafica-chat.tsx` dibuja barras y avance con CSS, sin librerías; cada barra lleva etiqueta y número (se lee como tabla). "Copiar" y "WhatsApp" convierten la gráfica en una línea de texto.
+
+**Sin cambios de esquema ni dependencias nuevas.** Archivos fuera de la zona del asistente: ninguno.
+
+**Pruebas (ejecutadas, Strapi local SQLite, datos sintéticos, puerto 1338):** `PUERTO=1338 bash agente/servicio/scripts/probar.sh` → pasada A 8/8; pasada B 326 pasan, 1 omitida (40 archivos), con `tests/unit/graficas.test.ts` (8 pruebas: cada gráfica, vacíos, "Otros", tope de 6, marcadores inventados, prompt) y `porEtapa` en la prueba 7. `npx tsc --noEmit` sin errores.
+
+**No probado:** conversaciones con el modelo real (que de verdad respete 2 a 3 líneas y coloque el marcador). Es instrucción de prompt; el servidor solo garantiza que la gráfica salga de datos de herramientas.
+
+**Rollback:** revertir los commits de la rama. Sin la interfaz nueva, un marcador se vería como texto `[[grafica:G1]]`; por eso el frontend va en el mismo despliegue o antes.
+
 ### Diseño: el mismo agente para médico, paciente, empresa y hospital — 6 de diciembre de 2026
 
 **Encargo (Parte 3 de 3):** proponer en `agente/docs/USUARIOS.md` cómo atendería después el mismo agente al médico, al paciente, a la empresa o institución y al hospital o clínica: qué ve cada uno, qué puede hacer y qué nunca. Solo diseño. Rama `agente/usuarios-diseno` (desde `main`). Sin código, sin pruebas que correr. Sin revisión de Adrián.
