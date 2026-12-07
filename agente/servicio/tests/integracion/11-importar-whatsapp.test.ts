@@ -107,7 +107,8 @@ describe.skipIf(!conFase2)("prueba 11: importar chat de WhatsApp", () => {
     const visiblesMario = await api(jwt("seguimiento"), "GET", `/tareas?caso=${casoLucia}`);
     const porTipo = Object.fromEntries(visiblesMario.json.data.map((t: any) => [t.tipoTrabajo, t.responsable?.nombre ?? null]));
     expect(porTipo.cotizacion).toMatch(/^Olga/);
-    expect(porTipo.agenda).toMatch(/^Vera/);
+    // Agenda se reparte por carga entre quienes tienen el área (Vera, o Ramona si la prueba 19 ya la dio de alta).
+    expect(porTipo.agenda).toMatch(/^(Vera|Ramona)/);
     expect(porTipo.pagos).toBeUndefined(); // seguimiento no ve el pago
     const control = await api(jwt("control"), "GET", `/tareas?caso=${casoLucia}`);
     expect(control.json.data.some((t: any) => t.confidencial)).toBe(false);

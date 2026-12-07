@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { cargaMinutos, elegirResponsable, momentoDe, type Miembro } from "../../../../src/api/operacion/utils/equipo.ts";
 import { brief, excepciones, supervision, wbr } from "../../../../src/api/operacion/utils/rutinas.ts";
-import { hallazgos } from "../../../../src/api/operacion/utils/deteccion.ts";
+import { hallazgos, resolverSolas } from "../../../../src/api/operacion/utils/deteccion.ts";
 import { agruparCirugias } from "../../../../src/api/operacion/utils/cirugias.ts";
 import { momentoRutina } from "../../../../src/api/operacion/utils/reloj.ts";
 import type { CasoOp, Snapshot, TareaOp } from "../../../../src/api/operacion/utils/snapshot.ts";
@@ -155,8 +155,10 @@ describe("horarios (regla 12)", () => {
 
 describe("brief", () => {
   it("rellena con trabajo útil del área hasta al menos 5 puntos", () => {
-    const casos = Array.from({ length: 6 }, () => caso({ nextAction: null, ownerId: 1 }));
-    const r = brief(seguimiento, snap({ casos, tareas: [tarea({ titulo: "Llamar" })] }), HOY, AHORA)!;
+    // Ya no rellena con «sin siguiente paso» (campo viejo de la tabla de operaciones): rellena con citas por confirmar.
+    const agenda = miembro(3, { areas: ["agenda"] });
+    const casos = Array.from({ length: 6 }, () => caso({ nextReviewDate: "2026-12-03" }));
+    const r = brief(agenda, snap({ casos, tareas: [tarea({ titulo: "Llamar" })] }), HOY, AHORA)!;
     expect(r.items.length).toBeGreaterThanOrEqual(5);
     expect(r.items.length).toBeLessThanOrEqual(10);
   });
@@ -232,17 +234,29 @@ describe("WBR", () => {
 });
 
 describe("detección", () => {
-  it("sin siguiente paso, sin responsable y 48 h sin movimiento", () => {
-    const c = caso({ nextAction: null, ownerId: null, updatedAt: "2026-11-29T10:00:00.000Z" });
-    const claves = hallazgos(snap({ casos: [c] }), HOY, AHORA).map((h) => h.prefijo.split(":")[1]);
-    expect(claves).toEqual(expect.arrayContaining(["sin_paso", "sin_resp", "quieto"]));
+  // La fuente de verdad es el trabajo abierto, no los campos viejos de la tabla de operaciones.
+  it("caso reciente que nadie trabaja → «Coordinar el caso» a coordinación médica (sin reglas viejas)", () => {
+    const c = caso({ nextAction: null, ownerId: null });
+    const h = hallazgos(snap({ casos: [c] }), HOY, AHORA, 9);
+    expect(h.map((x) => x.prefijo.split(":")[1])).toEqual(["coordinar"]);
+    expect(h[0].responsableFijoId).toBe(9);
+    expect(h[0].titulo).not.toMatch(/LYM-/);
   });
-  it("postoperatorio día 1, 7 y 30 el día que toca", () => {
+  it("caso con trabajo abierto no genera nada aunque no tenga «siguiente paso» en la tabla", () => {
+    const c = caso({ nextAction: null, ownerId: null });
+    expect(hallazgos(snap({ casos: [c], tareas: [tarea({ casoDocumentId: c.documentId, folio: c.folio })] }), HOY, AHORA, 9)).toEqual([]);
+  });
+  it("caso quieto de antes (más de 48 h, sin trabajo) no genera tarea: va al brief de coordinación", () => {
+    const c = caso({ createdAt: "2026-11-01T10:00:00.000Z", updatedAt: "2026-11-29T10:00:00.000Z" });
+    expect(hallazgos(snap({ casos: [c] }), HOY, AHORA, 9)).toEqual([]);
+  });
+  it("postoperatorio día 1, 7 y 30 el día que toca, a coordinación médica", () => {
     const c1 = caso({ estado: "closed_won", abierto: false, surgeryDate: "2026-12-01T17:00:00.000Z" });
-    const c7 = caso({ estado: "in_follow_up", surgeryDate: "2026-11-25T17:00:00.000Z" });
+    const c7 = caso({ estado: "in_follow_up", surgeryDate: "2026-11-25T17:00:00.000Z", createdAt: "2026-11-01T10:00:00.000Z", updatedAt: "2026-11-01T10:00:00.000Z" });
     const c30 = caso({ estado: "closed_won", abierto: false, surgeryDate: "2026-11-02T17:00:00.000Z" });
-    const p = hallazgos(snap({ casos: [c1, c7, c30] }), HOY, AHORA).map((h) => h.prefijo.split(":")[1]);
-    expect(p).toEqual(expect.arrayContaining(["postop1", "postop7", "postop30"]));
+    const h = hallazgos(snap({ casos: [c1, c7, c30] }), HOY, AHORA, 9);
+    expect(h.map((x) => x.prefijo.split(":")[1])).toEqual(expect.arrayContaining(["postop1", "postop7", "postop30"]));
+    expect(h.filter((x) => x.prefijo.startsWith("pac:postop")).every((x) => x.responsableFijoId === 9 && !x.preferidoId)).toBe(true);
   });
   it("cirugía en riesgo si un estudio requerido no tiene resultado 3 días antes", () => {
     const c = caso({ estado: "scheduled", surgeryDate: "2026-12-04T17:00:00.000Z", surgeryDateConfirmed: true });
@@ -250,6 +264,57 @@ describe("detección", () => {
     const h = hallazgos(snap({ casos: [c], estudios }), HOY, AHORA);
     expect(h.find((x) => x.prefijo.startsWith("est:riesgo"))?.prioridad).toBe("urgente");
     expect(h.find((x) => x.prefijo.startsWith("pac:preop"))?.tipo).toBe("logistica_quirurgica");
+    // Los pendientes de cirugía van al área que le toca, no al responsable viejo del caso.
+    expect(h.find((x) => x.prefijo.startsWith("pac:preop"))?.preferidoId).toBeUndefined();
+  });
+});
+
+describe("Lymbika IA resuelve sola lo que ya no aplica", () => {
+  const strapiFalso = () => {
+    const cambios: Array<{ documentId: string; data: any }> = [];
+    return { cambios, documents: () => ({ update: async (x: { documentId: string; data: any }) => void cambios.push(x) }) };
+  };
+  it("cancela las reglas viejas de la tabla de operaciones, con el motivo (no cuentan como hechas)", async () => {
+    const c = caso({});
+    const viejas = [
+      tarea({ opKey: `det:sin_paso:${c.documentId}:2026-12-01`, casoDocumentId: c.documentId }),
+      tarea({ opKey: `det:quieto:${c.documentId}:2026-12-01`, casoDocumentId: c.documentId }),
+      tarea({ opKey: `det:sin_resp:${c.documentId}:2026-12-01`, casoDocumentId: c.documentId }),
+      tarea({ opKey: "captura:sin_siguiente:u1:2026-12-02" }),
+    ];
+    const otra = tarea({ opKey: "captura:bitacora:u1:2026-12-02" });
+    const st = strapiFalso();
+    expect(await resolverSolas(st, snap({ casos: [c], tareas: [...viejas, otra] }))).toBe(4);
+    expect(st.cambios.map((x) => x.documentId).sort()).toEqual(viejas.map((t) => t.documentId).sort());
+    expect(st.cambios.every((x) => x.data.estado === "cancelada" && /Resuelto por Lymbika IA/.test(x.data.motivo))).toBe(true);
+  });
+  it("«Coordinar el caso» se cierra cuando alguien más ya trabaja el caso; si no, sigue abierta", async () => {
+    const c = caso({});
+    const coordinar = tarea({ opKey: `det:coordinar:${c.documentId}`, casoDocumentId: c.documentId });
+    const st1 = strapiFalso();
+    expect(await resolverSolas(st1, snap({ casos: [c], tareas: [coordinar] }))).toBe(0);
+    const st2 = strapiFalso();
+    const trabajo = tarea({ opKey: "coordinar:x", casoDocumentId: c.documentId });
+    expect(await resolverSolas(st2, snap({ casos: [c], tareas: [coordinar, trabajo] }))).toBe(1);
+    expect(st2.cambios[0]).toMatchObject({ documentId: coordinar.documentId, data: { estado: "cancelada" } });
+  });
+});
+
+describe("coordinación médica", () => {
+  const marco = miembro(9, { areas: ["coordinacion_medica"], nivel: "operativo" });
+  it("las decisiones clínicas van a coordinación médica, no a dirección médica", () => {
+    expect(elegirResponsable([...EQUIPO, marco], [], "decision_clinica", 15, { hoy: HOY }).responsable?.id).toBe(9);
+  });
+  it("sin nadie en coordinación médica, dirección médica es el respaldo", () => {
+    expect(elegirResponsable(EQUIPO, [], "decision_clinica", 15, { hoy: HOY }).responsable?.id).toBe(dirMedica.id);
+  });
+  it("el brief de lo clínico y de casos sin nadie le llega a coordinación, no a dirección médica", () => {
+    const quieto = caso({ createdAt: "2026-11-01T10:00:00.000Z", updatedAt: "2026-11-01T10:00:00.000Z", surgeryIndicated: "unsure" });
+    const s = snap({ casos: [quieto] });
+    const deMarco = brief(marco, s, HOY, AHORA, [...EQUIPO, marco])!.items.map((i) => i.texto).join(" | ");
+    expect(deMarco).toMatch(/1 caso sin nadie trabajándolo/);
+    const deDir = brief(dirMedica, s, HOY, AHORA, [...EQUIPO, marco])?.items.map((i) => i.texto).join(" | ") ?? "";
+    expect(deDir).not.toMatch(/sin nadie trabajándolo|indicación quirúrgica/);
   });
 });
 

@@ -9,6 +9,15 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Coordinación médica: Marco delega y da seguimiento; Lymbika IA resuelve sola — 7 de diciembre de 2026
+
+- **Área nueva `coordinacion_medica`** (se asigna en Configuración; sin nombres en la semilla): delega y da seguimiento a todos los casos. Recibe decisiones clínicas, la tarea de urgencia clínica, revisión de estudios sin médico con cuenta, «Escalados», el día a día de «¿Qué decido hoy?», el brief clínico y los postoperatorios 1/7/30. Ve y coordina cualquier caso aunque sea especialista. Sin nadie con el área, dirección médica es el respaldo (comportamiento anterior).
+- **Dirección médica** deja de recibir eso cuando hay coordinación configurada; las urgencias clínicas le siguen llegando como aviso, por seguridad.
+- **Fuente de verdad = trabajo abierto**, no la tabla de operaciones (siguiente paso, responsable del siguiente paso): se quitan «Definir siguiente paso», «Asignar responsable», «Retomar 48 h» y la captura «Definir el siguiente paso de los casos…». En su lugar: caso reciente sin ninguna tarea abierta → una sola «Coordinar el caso» a coordinación; casos quietos → una línea en su brief.
+- **Lymbika IA resuelve sola**: al correr la detección cancela (no «hecha»: no cuenta como trabajo de nadie) las tareas abiertas de las reglas viejas y «Coordinar el caso» cuando alguien ya trabaja el caso, con el motivo.
+- Pendientes de cirugía: al área que le toca, no al responsable viejo del caso.
+- Pruebas: unitarias nuevas (detección, routing, brief, cierre automático); 11 y 19 ajustadas (reparto por carga en agenda, 4 capturas); 19 da de baja a su persona de prueba al terminar.
+
 ### «Mi trabajo»: recorrido especialista → equipo → especialista — 7 de diciembre de 2026
 
 **Encargo:** pantalla de entrada «Mi trabajo» (qué le toca a cada persona, por qué hoy y la acción lista), «Coordinar este caso» para el especialista, pendientes en paralelo por área, borrador del mensaje al paciente con «Borrador listo» como estado real, estudio incorporado → «Estudio disponible para revisión» → indicación del médico → siguiente acción del equipo, escalados para dirección médica, y ningún folio ni ID técnico visible.

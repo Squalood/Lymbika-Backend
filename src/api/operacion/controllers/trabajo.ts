@@ -20,7 +20,7 @@
 import { CAMPOS_USUARIO, FORMATO_OPKEY, casoVisible, doctorDelUsuario, filtroCasoDeDoctor, nombreDeUsuario } from "../../case/utils/alcance";
 import { ConflictoOpKey } from "../../actividad/services/actividad";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
-import { miembroPorId, type Miembro } from "../utils/equipo";
+import { cargarEquipo, miembroPorId, type Miembro } from "../utils/equipo";
 import { nombrePaciente } from "../utils/pacientes";
 import { crearTareaServidor } from "../utils/tareas";
 import { ESTADOS_ABIERTOS, type TipoTrabajo } from "../utils/tipos";
@@ -91,11 +91,13 @@ function opKeyDe(body: any): string {
 
 async function quienSoy(strapi: any, user: any) {
   const [m, doctor] = await Promise.all([miembroPorId(strapi, user.id), doctorDelUsuario(strapi, user.id)]);
-  return { m, doctor, ve: Boolean(m?.veConfidencial) };
+  // Coordinación médica delega y da seguimiento a todos los casos: aunque sea especialista, ve cualquier caso.
+  const coordina = Boolean(m?.areas.includes("coordinacion_medica"));
+  return { m, doctor, ve: Boolean(m?.veConfidencial), coordina, alcance: coordina ? null : doctor };
 }
 
 /** Tarea con lo necesario para operarla, si quien la pide puede verla. */
-async function cargarTarea(strapi: any, id: unknown, yo: { userId: number; doctor: any; ve: boolean }) {
+async function cargarTarea(strapi: any, id: unknown, yo: { userId: number; doctor: any; ve: boolean; alcance?: any }) {
   if (typeof id !== "string" || !DOC_ID.test(id)) throw noEncontrado();
   const t = await strapi.db.query(TAREA).findOne({
     where: { documentId: id },
@@ -107,8 +109,9 @@ async function cargarTarea(strapi: any, id: unknown, yo: { userId: number; docto
   });
   if (!t) throw noEncontrado();
   if (t.confidencial && !yo.ve) throw noEncontrado();
-  if (yo.doctor) {
-    if (!t.caso || !(await casoVisible(strapi, t.caso.documentId, yo.doctor))) throw noEncontrado();
+  const alcance = yo.alcance === undefined ? yo.doctor : yo.alcance;
+  if (alcance) {
+    if (!t.caso || !(await casoVisible(strapi, t.caso.documentId, alcance))) throw noEncontrado();
   }
   return t;
 }
@@ -134,11 +137,14 @@ export default ({ strapi }) => ({
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();
     const hoy = hoyLocal();
-    const { m, doctor, ve } = await quienSoy(strapi, user);
+    const { m, doctor, ve, coordina, alcance } = await quienSoy(strapi, user);
+    // Escalados: los ve quien coordina; dirección médica solo si nadie tiene coordinación médica (respaldo).
+    const veEscalados =
+      coordina || m?.nivel === "direccion" || (m?.nivel === "direccion_medica" && !(await cargarEquipo(strapi)).some((x) => x.areas.includes("coordinacion_medica")));
 
     const filtros: any[] = [{ responsable: { id: { $eq: user.id } } }, { estado: { $in: [...ESTADOS_ABIERTOS] } }];
     if (!ve) filtros.push({ confidencial: { $ne: true } });
-    if (doctor) filtros.push({ caso: filtroCasoDeDoctor(doctor) });
+    if (alcance) filtros.push({ caso: filtroCasoDeDoctor(alcance) });
     const mias = await strapi.db.query(TAREA).findMany({ where: { $and: filtros }, select: SELECT_TAREA, populate: POPULATE_TAREA, orderBy: [{ vencimiento: "asc" }, { id: "asc" }], limit: 100 });
 
     // Nuevos de especialistas: lo que pidieron los consultorios y nadie ha tomado (todo el equipo lo ve).
@@ -161,7 +167,7 @@ export default ({ strapi }) => ({
         });
 
     // Dirección: todo lo escalado del equipo, con responsable actual y a quién se espera.
-    const escaladas = esDireccion(m)
+    const escaladas = veEscalados
       ? (
           await strapi.db.query(TAREA).findMany({
             where: {
@@ -229,7 +235,7 @@ export default ({ strapi }) => ({
         perfil: doctor ? "medico" : esDireccion(m) ? "direccion" : "equipo",
         pendientes: ordenar(mias.map(a)),
         nuevosEspecialistas: doctor ? null : nuevos.map(a),
-        escalados: esDireccion(m) ? escaladas.map(a) : null,
+        escalados: veEscalados ? escaladas.map(a) : null,
         misCasos,
       },
     };
@@ -239,9 +245,9 @@ export default ({ strapi }) => ({
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();
     try {
-      const { doctor, ve } = await quienSoy(strapi, user);
+      const { doctor, ve, alcance } = await quienSoy(strapi, user);
       const id = ctx.params.documentId;
-      if (typeof id !== "string" || !DOC_ID.test(id) || !(await casoVisible(strapi, id, doctor))) throw new ErrorHttp(404, "No encontré ese caso.");
+      if (typeof id !== "string" || !DOC_ID.test(id) || !(await casoVisible(strapi, id, alcance))) throw new ErrorHttp(404, "No encontré ese caso.");
       const c = await strapi.db.query(CASO).findOne({
         where: { documentId: id },
         select: ["id", "documentId", "fullName", "estado", "estadoContacto", "nextAction", "nextActionDue", "surgeryDate", "updatedAt"],
@@ -321,9 +327,10 @@ export default ({ strapi }) => ({
     try {
       const body = ctx.request.body ?? {};
       const opKey = opKeyDe(body);
-      const doctor = await doctorDelUsuario(strapi, user.id);
-      if (!doctor) throw prohibido("«Coordinar este caso» es para el especialista del caso.");
-      const caso = await casoVisible(strapi, body.caso, doctor);
+      const { m, doctor, alcance, coordina } = await quienSoy(strapi, user);
+      if (!doctor && !coordina) throw prohibido("«Coordinar este caso» es para el especialista o coordinación médica.");
+      const quien = doctor?.doctorName ?? m?.nombre ?? "Coordinación médica";
+      const caso = await casoVisible(strapi, body.caso, alcance);
       if (!caso) throw new ErrorHttp(404, "No encontré ese caso.");
       const lista = Array.isArray(body.necesidades) ? body.necesidades : [];
       if (!lista.length || lista.length > 5) throw invalido("Indica de 1 a 5 cosas que necesitas del equipo.");
@@ -348,7 +355,7 @@ export default ({ strapi }) => ({
           tipo: def.tipo,
           origen: "medico",
           opKey: `${opKey}:${i}`,
-          motivo: `${doctor.doctorName} pidió: ${n.detalle || def.accion("")}${nota ? `. Nota: ${nota}` : ""}`,
+          motivo: `${quien} pidió: ${n.detalle || def.accion("")}${nota ? `. Nota: ${nota}` : ""}`,
           estudioDocumentId,
           porAceptar: true,
           autorId: user.id,
@@ -360,7 +367,7 @@ export default ({ strapi }) => ({
         casoDocumentId: caso.documentId,
         autorId: user.id,
         tipo: "nota",
-        texto: `${doctor.doctorName} pidió al equipo: ${necesidades.map((n) => NECESIDADES[n.tipo].accion(n.detalle).toLowerCase()).join("; ")}${nota ? `. Nota: ${nota}` : ""}`,
+        texto: `${quien} pidió al equipo: ${necesidades.map((n) => NECESIDADES[n.tipo].accion(n.detalle).toLowerCase()).join("; ")}${nota ? `. Nota: ${nota}` : ""}`,
         opKey: `${opKey}:nota`,
         tipoRegistro: "solicitud_medico",
       });
@@ -459,7 +466,7 @@ export default ({ strapi }) => ({
       const yo = await quienSoy(strapi, user);
       const t = await cargarTarea(strapi, ctx.params.id, { userId: user.id, ...yo });
       const decision = requiereDecision(t);
-      const puede = t.responsable?.id === user.id || (decision && esDireccion(yo.m)) || (!yo.doctor && esControl(yo.m));
+      const puede = t.responsable?.id === user.id || (decision && (esDireccion(yo.m) || yo.coordina)) || (!yo.doctor && esControl(yo.m));
       if (!puede) throw prohibido();
       const evidencia = textoLimpio(body.evidencia, 500);
       if (decision && !evidencia) throw invalido("Escribe la decisión.");

@@ -15,7 +15,7 @@
 
 import { hoyLocal } from "../../case/utils/fechas";
 import { entregar } from "./entregar";
-import { CAMPOS_MIEMBRO, cargarEquipo, dentroDeHorario, elegirDisponible, type Miembro } from "./equipo";
+import { CAMPOS_MIEMBRO, cargarEquipo, dentroDeHorario, elegirDisponible, type Miembro, coordinacionMedica } from "./equipo";
 import { contextoDeAsignacion, crearTareaServidor } from "./tareas";
 
 /**
@@ -41,7 +41,9 @@ export async function alertarUrgencia(strapi: any, datos: { casoDocumentId?: str
   const ahora = new Date();
   const hoy = hoyLocal(ahora);
   const equipo = await cargarEquipo(strapi);
-  const destinos = porNivel(equipo, "direccion_medica");
+  // La tarea es de quien coordina (delega y da seguimiento); el aviso, también a dirección médica por seguridad.
+  const coordinan = coordinacionMedica(equipo);
+  const destinos = [...coordinan, ...porNivel(equipo, "direccion_medica")].filter((m, i, l) => l.findIndex((x) => x.id === m.id) === i);
   const folio = (await folioDe(strapi, datos.casoDocumentId)) ?? "sin folio";
   const marca = datos.marca ?? String(ahora.getTime());
   const reporte = {
@@ -60,7 +62,7 @@ export async function alertarUrgencia(strapi: any, datos: { casoDocumentId?: str
     entregas.push(await entregar(strapi, m, "alerta", hoy, reporte, `alerta:${datos.casoDocumentId ?? "sin_caso"}:${m.documentId}:${marca}`));
   }
   let tarea = null;
-  if (destinos[0]) {
+  if (coordinan[0]) {
     tarea = await crearTareaServidor(strapi, {
       casoDocumentId: datos.casoDocumentId ?? null,
       titulo: `Urgencia clínica: valorar ${folio}`,
@@ -69,11 +71,11 @@ export async function alertarUrgencia(strapi: any, datos: { casoDocumentId?: str
       prioridad: "urgente",
       vencimiento: hoy,
       opKey: `urgencia:${datos.casoDocumentId ?? "sin_caso"}:${marca}`,
-      responsableFijoId: destinos[0].id,
+      responsableFijoId: coordinan[0].id,
       minutos: 15,
     });
   } else {
-    strapi.log.error(`[operacion] urgencia en ${folio}: no hay nadie con nivel direccion_medica en el equipo`);
+    strapi.log.error(`[operacion] urgencia en ${folio}: no hay nadie en coordinación ni dirección médica`);
   }
   return { folio, notificados: destinos.length, entregas, tarea };
 }
@@ -168,7 +170,7 @@ export async function escalar(
     datos.tipo === "operativo"
       ? porArea(ctx.equipo, "control")[0]
       : datos.tipo === "clinico"
-        ? porNivel(ctx.equipo, "direccion_medica")[0]
+        ? coordinacionMedica(ctx.equipo)[0]
         : datos.tipo === "precio"
           ? (porNivel(ctx.equipo, "direccion_medica")[0] ?? porNivel(ctx.equipo, "direccion")[0])
           : porNivel(ctx.equipo, "direccion")[0];

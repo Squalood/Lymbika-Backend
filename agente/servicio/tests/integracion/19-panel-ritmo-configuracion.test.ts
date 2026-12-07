@@ -9,7 +9,7 @@
  * tests/unit/jornada.test.ts con horas fijas.
  */
 
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { STRAPI_URL, api, exigirStrapi, semilla } from "../ayuda.ts";
 
 let s: any;
@@ -30,6 +30,12 @@ beforeAll(async () => {
   mario = s.fase2.equipo.seguimiento.jwt;
 });
 
+// Limpieza: Ramona sale del equipo al terminar, para que el reparto por carga de las
+// demás pruebas (agenda → Vera) no dependa del orden en que corren los archivos.
+afterAll(async () => {
+  if (ramona?.documentId) await api(dir, "PUT", `/operacion/configuracion/equipo/${ramona.documentId}`, { data: { activo: false } });
+});
+
 describe("prueba 19: configuración, panel Hoy, ritmo y avisos", () => {
   it("configuración: solo dirección; lee equipo, agendas, médicos, triage y rutinas", async () => {
     expect((await api(mario, "GET", "/operacion/configuracion")).status).toBe(403);
@@ -44,7 +50,7 @@ describe("prueba 19: configuración, panel Hoy, ritmo y avisos", () => {
     expect(c.roles.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("alta de una persona nueva: contraseña temporal una vez, entra y su panel nunca está vacío (5 capturas con botón)", async () => {
+  it("alta de una persona nueva: contraseña temporal una vez, entra y su panel nunca está vacío (4 capturas con botón)", async () => {
     const roles = (await api(dir, "GET", "/operacion/configuracion")).json.data.roles;
     const alta = await api(dir, "POST", "/operacion/configuracion/equipo", {
       data: {
@@ -74,12 +80,13 @@ describe("prueba 19: configuración, panel Hoy, ritmo y avisos", () => {
     const hoy = (await api(jwt, "GET", "/operacion/hoy")).json.data;
     expect(hoy.persona).toMatchObject({ nombre: "Ramona Ritmo", enJornada: true });
     const capturas = hoy.hoy.filter((t: any) => t.captura);
-    expect(capturas.length).toBe(5);
+    // WhatsApp hoy y ayer, importar chats y bitácora («Definir siguiente paso» ya no es captura: lo delega coordinación médica).
+    expect(capturas.length).toBe(4);
     expect(capturas.map((t: any) => t.accion)).toContain("atender_whatsapp");
     expect(hoy.avance).toMatchObject({ completadas: 0, meta: 5, faltan: 5, porcentaje: 0 });
     expect(hoy.captura.length).toBeGreaterThan(0);
     // Otra vez: no se duplican.
-    expect((await api(jwt, "GET", "/operacion/hoy")).json.data.hoy.filter((t: any) => t.captura).length).toBe(5);
+    expect((await api(jwt, "GET", "/operacion/hoy")).json.data.hoy.filter((t: any) => t.captura).length).toBe(4);
 
     // La bitácora de configuración dice quién la dio de alta, sin contraseña.
     const bit = (await api(dir, "GET", "/operacion/configuracion")).json.data.bitacora;

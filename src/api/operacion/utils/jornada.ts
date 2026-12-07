@@ -168,9 +168,9 @@ export function planCaptura(m: Miembro, s: Snapshot): ItemCaptura[] {
   if (!area || !aplicaCaptura(m)) return [];
   const tipo = TIPO_DEL_AREA[area]!;
   const propios = m.areas.flatMap((a) => (CAPTURA_DEL_AREA[a] ?? []).map((i) => ({ ...i, tipo: TIPO_DEL_AREA[a] ?? tipo })));
-  const sinSiguiente = s.casos.filter((c) => c.abierto && !c.nextAction && (c.ownerId === m.id || c.coordinadorId === m.id || c.ownerId == null)).length;
+  // «Definir el siguiente paso» ya no es captura del equipo: coordinación médica delega cada caso
+  // (Mi trabajo) y la detección le avisa de los que nadie trabaja.
   const comunes: ItemCaptura[] = [
-    ...(sinSiguiente ? [{ clave: "sin_siguiente", titulo: `Definir el siguiente paso de los casos que no lo tienen (${sinSiguiente})`, tipo, accion: "casos_sin_siguiente" as const }] : []),
     { clave: "bitacora", titulo: "Registrar en la bitácora lo que avanzaste hoy en tus casos", tipo, accion: "bitacora" },
   ];
   const vistos = new Set<string>();

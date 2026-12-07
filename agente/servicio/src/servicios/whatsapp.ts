@@ -11,7 +11,7 @@
  * - Estudio → propuesta de estudio (responsable: cotizaciones).
  * - Cotización → tarea de cotización. Cita → fechas + tarea de agenda.
  * - Pago o comprobante → tarea confidencial de pagos (para administración).
- * - Síntomas → alerta inmediata a dirección médica, sin aprobación.
+ * - Síntomas → alerta inmediata a coordinación y dirección médica, sin aprobación.
  * Todo lo demás solo con el botón Aprobar.
  */
 
@@ -164,7 +164,7 @@ export function analizarChat(texto: string, hoy: string): Analisis {
     citas.length ? `Cita: ${citas.join(", ")}.` : null,
     cirugia ? `Fecha de cirugía mencionada: ${cirugia}.` : null,
     pago ? "Menciona un pago o comprobante (pasa a administración)." : null,
-    sintomas ? "Menciona síntomas: se avisó a dirección médica." : null,
+    sintomas ? "Menciona síntomas: se avisó a coordinación médica." : null,
   ];
   return {
     mensajes: mensajes.length,
@@ -210,7 +210,7 @@ export async function importarChat(ctx: Contexto, entrada: z.input<typeof esquem
   // Síntomas: alerta inmediata, sin aprobación (punto 8 y 17). Solo folio.
   let alerta: unknown = null;
   if (a.sintomas) {
-    avisar?.("Avisando a dirección médica…");
+    avisar?.("Avisando a coordinación médica…");
     const opKey = claveOperacion("alerta-chat", [ctx.usuario.id, caso?.documentId ?? a.paciente.telefono ?? a.paciente.nombre, hoy]);
     alerta = (await ctx.strapi.post("/operacion/alertas", { data: { caso: caso?.documentId, fuente: "chat de WhatsApp", opKey } }))?.data ?? null;
   }

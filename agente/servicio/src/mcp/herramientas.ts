@@ -366,7 +366,7 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "escalar",
-      "Escala: operativo (bloqueo → responsable y control), clinico (decisión clínica → dirección médica), precio (precio, descuento o plan de pago → dirección médica), direccion (contrato o gasto extraordinario → dirección), urgencia (urgencia clínica → alerta inmediata). Solo folio y motivo breve, sin datos clínicos.",
+      "Escala: operativo (bloqueo → responsable y control), clinico (decisión clínica → coordinación médica), precio (precio, descuento o plan de pago → dirección médica), direccion (contrato o gasto extraordinario → dirección), urgencia (urgencia clínica → alerta inmediata). Solo folio y motivo breve, sin datos clínicos.",
       esquemaEscalar.shape,
       (args) => ejecutar(() => escalar(ctx, args), "executed"),
     ),
