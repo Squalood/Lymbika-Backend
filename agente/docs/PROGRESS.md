@@ -21,8 +21,9 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 - Idempotencia: toda escritura lleva `opKey`; tareas, estudios y bitácora se deduplican por los índices únicos existentes. Confirmar el envío dos veces deja un solo registro.
 - No hay envío automático al paciente: la persona abre WhatsApp con el borrador y confirma «Ya lo envié».
 - Prompt del agente: pacientes como «nombre · acción»; folios e IDs solo dentro de las herramientas.
+- Nombre del paciente **completo, sin abreviar** (pedido de la usuaria, buena práctica de identificación): `nombrePaciente` sustituye a `nombreCorto` en «Mi trabajo», bandeja, panel Hoy y avisos dentro de la app. Las pruebas 02 y 19, que exigían el nombre abreviado, se actualizaron. La notificación de pantalla bloqueada sigue sin nombre (C7).
 
-**Pruebas (ejecutadas, Strapi local SQLite, datos sintéticos, puerto 1338):** `PUERTO=1338 bash agente/servicio/scripts/probar.sh` → pasada A 8/8; pasada B 356 pasan, 1 omitida (45 archivos), incluida la nueva prueba 26 (recorrido completo, idempotencia y ausencia de folios). Unitarias 200/200.
+**Pruebas (ejecutadas, Strapi local SQLite, datos sintéticos, puerto 1338):** `PUERTO=1338 bash agente/servicio/scripts/probar.sh` → pasada A 8/8; pasada B 356 pasan, 1 omitida (45 archivos), incluida la nueva prueba 26 (también comprueba que nadie aparece esperándose a sí mismo) (recorrido completo, idempotencia y ausencia de folios). Unitarias 200/200.
 
 **Pendiente / integraciones:** canal de WhatsApp no conectado (queda «Borrador listo» + confirmación manual); despliegue requiere que Strapi cree las columnas nuevas (aditivas) en Neon; el grupo de WhatsApp del equipo sigue usando folio para «confirmo N».
 

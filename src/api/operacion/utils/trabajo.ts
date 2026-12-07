@@ -11,7 +11,7 @@
  */
 
 import { CAMPOS_USUARIO, nombreDeUsuario } from "../../case/utils/alcance";
-import { nombreCorto } from "./pacientes";
+import { nombrePaciente } from "./pacientes";
 import { AREA_POR_TIPO, ESTADOS_ABIERTOS, type TipoTrabajo } from "./tipos";
 
 export const TAREA = "api::tarea.tarea";
@@ -157,9 +157,9 @@ function accionDe(t: any, estado: EstadoVisual, esMia: boolean): { tipo: TipoAcc
  * Tarea → pendiente. `yoId` decide si "Tomar" es para mí; `hoy` el atraso.
  * `esperas` trae, por caso, el trabajo abierto de otras personas.
  */
-export function aPendiente(t: any, yoId: number, hoy: string, esperas: Map<string, Array<{ persona: string; accion: string; tareaId: string }>> = new Map()): Pendiente {
+export function aPendiente(t: any, yoId: number, hoy: string, esperas: Map<string, Array<{ persona: string; accion: string; tareaId: string; responsableId: number | null }>> = new Map()): Pendiente {
   const c = t.caso ?? null;
-  const paciente = c ? nombreCorto(c.fullName) : null;
+  const paciente = c ? nombrePaciente(c.fullName) : null;
   const accion = capital(sinFolio(t.titulo)) || "Pendiente";
   const fecha = t.vencimiento ? String(t.vencimiento).slice(0, 10) : null;
   const diasAtraso = fecha && fecha < hoy ? diasEntre(fecha, hoy) : 0;
@@ -222,7 +222,7 @@ export function aPendiente(t: any, yoId: number, hoy: string, esperas: Map<strin
     distintivo,
     estudio: t.estudio?.documentId ? { documentId: t.estudio.documentId, tipo: t.estudio.tipo, estado: t.estudio.estado, nota: t.estudio.nota ?? null, motivoRevision: t.estudio.motivoRevision ?? null, documentoId: t.estudio.documentoId ?? null } : null,
     borrador: b ? { estado: b.estado === "enviado" ? "enviado" : "listo", texto: b.texto, enviadoEn: b.enviadoEn ?? null } : null,
-    esperaA: c ? (esperas.get(c.documentId) ?? []).filter((e) => e.tareaId !== t.documentId).map(({ persona, accion }) => ({ persona, accion })) : [],
+    esperaA: c ? (esperas.get(c.documentId) ?? []).filter((e) => e.tareaId !== t.documentId && e.responsableId !== yoId).map(({ persona, accion }) => ({ persona, accion })) : [],
     creadoEn: t.createdAt ? new Date(t.createdAt).toISOString() : null,
   };
 }
@@ -246,7 +246,7 @@ export function ordenar(p: Pendiente[]): Pendiente[] {
  * confidencial si quien mira no lo ve.
  */
 export async function esperasPorCaso(strapi: any, casoIds: number[], veConfidencial: boolean) {
-  const mapa = new Map<string, Array<{ persona: string; accion: string; tareaId: string }>>();
+  const mapa = new Map<string, Array<{ persona: string; accion: string; tareaId: string; responsableId: number | null }>>();
   if (!casoIds.length) return mapa;
   const filas = await strapi.db.query(TAREA).findMany({
     where: {
@@ -264,7 +264,7 @@ export async function esperasPorCaso(strapi: any, casoIds: number[], veConfidenc
     const k = f.caso?.documentId;
     if (!k) continue;
     const persona = f.responsable ? nombreDeUsuario(f.responsable) : `Por asignar · ${ETIQUETA_AREA[AREA_POR_TIPO[f.tipoTrabajo as TipoTrabajo] ?? ""] ?? "Equipo"}`;
-    mapa.set(k, [...(mapa.get(k) ?? []), { persona, accion: capital(sinFolio(f.titulo)), tareaId: f.documentId }]);
+    mapa.set(k, [...(mapa.get(k) ?? []), { persona, accion: capital(sinFolio(f.titulo)), tareaId: f.documentId, responsableId: f.responsable?.id ?? null }]);
   }
   return mapa;
 }

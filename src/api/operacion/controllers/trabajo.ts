@@ -21,7 +21,7 @@ import { CAMPOS_USUARIO, FORMATO_OPKEY, casoVisible, doctorDelUsuario, filtroCas
 import { ConflictoOpKey } from "../../actividad/services/actividad";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { miembroPorId, type Miembro } from "../utils/equipo";
-import { nombreCorto } from "../utils/pacientes";
+import { nombrePaciente } from "../utils/pacientes";
 import { crearTareaServidor } from "../utils/tareas";
 import { ESTADOS_ABIERTOS, type TipoTrabajo } from "../utils/tipos";
 import {
@@ -205,7 +205,7 @@ export default ({ strapi }) => ({
         const suyas = abiertas.filter((t: any) => t.caso?.documentId === c.documentId).map(a);
         return {
           documentId: c.documentId,
-          paciente: nombreCorto(c.fullName),
+          paciente: nombrePaciente(c.fullName),
           procedimiento: c.medical_service?.name ?? null,
           etapa: ETIQUETA_ETAPA[c.estado] ?? c.estado,
           siguientePaso: sinFolio(c.nextAction) || suyas.find((p) => p.responsable?.documentId !== user.documentId)?.accion || null,
@@ -277,12 +277,13 @@ export default ({ strapi }) => ({
       ]);
       const esperas = await esperasPorCaso(strapi, [c.id], ve);
       const docs = (c.documents ?? []).map((d: any) => ({ id: d.id, nombre: d.name, url: d.url, tipo: d.mime ?? null }));
-      const contacto = actividad.find((x: any) => x.tipo === "captura");
+      // Último contacto con el paciente: solo mensajes registrados, no cualquier movimiento del caso.
+      const contacto = actividad.find((x: any) => x.tipoRegistro === "mensajes");
       ctx.body = {
         data: {
           caso: {
             documentId: c.documentId,
-            paciente: nombreCorto(c.fullName),
+            paciente: nombrePaciente(c.fullName),
             procedimiento: c.medical_service?.name ?? null,
             hospital: c.hospital?.hospitalName ?? null,
             consultorio: c.selected_doctor?.doctorName ?? null,

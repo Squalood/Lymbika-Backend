@@ -42,7 +42,7 @@ import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { leerAjustes } from "../../operacion/utils/ajustes";
 import { combinarProyectos, puedeCapturarProyecto, responsableDelProyecto } from "../../operacion/utils/proyectos";
 import { diasAtraso, pideCompromiso } from "../../operacion/utils/vencidos";
-import { nombreCorto } from "../../operacion/utils/pacientes";
+import { nombrePaciente } from "../../operacion/utils/pacientes";
 import { responsableDeCitas } from "../../operacion/utils/citas";
 import { cargarEquipo, cargarTareasAbiertas, elegirResponsable, esOperativo, miembroPorId, puedeRecibir } from "../../operacion/utils/equipo";
 import { AREA_POR_TIPO, MINUTOS_POR_TIPO, TIPOS_SIN_CASO, TIPOS_TRABAJO, esConfidencial, type TipoTrabajo } from "../../operacion/utils/tipos";
@@ -109,7 +109,7 @@ async function detallesDeCasos(ids: string[]) {
   }
   for (const c of casos) {
     mapa.set(c.documentId, {
-      paciente: nombreCorto(c.fullName),
+      paciente: nombrePaciente(c.fullName),
       pacienteClave: clavePaciente(c.phone, c.fullName),
       servicio: c.medical_service?.name ?? null,
       hospital: c.hospital?.hospitalName ?? null,

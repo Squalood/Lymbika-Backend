@@ -16,7 +16,7 @@
  */
 
 import { FORMATO_OPKEY, casoVisible, doctorDelUsuario, esFechaValida, filtroCasoDeDoctor } from "../../case/utils/alcance";
-import { nombreCorto } from "../utils/pacientes";
+import { nombrePaciente } from "../utils/pacientes";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { alertarUrgencia, escalar, type TipoEscalamiento } from "../utils/alertas";
 import { contarCirugias } from "../utils/cirugias";
@@ -102,7 +102,7 @@ async function decisionesDe(m: any, s: any, equipo: any[], hoy: string, ahora: D
     .filter((i: Decision) => !i.caso || porDoc.has(i.caso))
     .map((i: Decision) => {
       const c = i.caso ? porDoc.get(i.caso) : null;
-      return { ...i, paciente: c ? nombreCorto(c.fullName) : null, servicio: c?.medical_service?.name ?? null };
+      return { ...i, paciente: c ? nombrePaciente(c.fullName) : null, servicio: c?.medical_service?.name ?? null };
     });
   return { ...r, items };
 }
@@ -244,7 +244,7 @@ export default {
         proyecto: t.proyecto ?? null,
         ...(clave ? { captura: clave, accion: ACCION_DE_CAPTURA[clave] ?? null } : {}),
         // Nombre corto y procedimiento: para reconocer al paciente sin el folio.
-        caso: t.caso ? { documentId: t.caso.documentId, caseNumber: t.caso.caseNumber, paciente: nombreCorto(t.caso.fullName), servicio: t.caso.medical_service?.name ?? null } : null,
+        caso: t.caso ? { documentId: t.caso.documentId, caseNumber: t.caso.caseNumber, paciente: nombrePaciente(t.caso.fullName), servicio: t.caso.medical_service?.name ?? null } : null,
       };
     };
     const comoOp = (t: any) => ({ origen: t.origen ?? null, tipo: t.tipoTrabajo ?? "", prioridad: t.prioridad ?? "normal", titulo: t.titulo ?? "" });
@@ -372,7 +372,7 @@ export default {
               tipo: esEscalamiento(op) ? "escalamiento" : "tarea",
               titulo: t.confidencial ? "Tarea confidencial" : t.titulo,
               folio: t.caso?.caseNumber ?? null,
-              paciente: t.confidencial ? null : nombreCorto(t.caso?.fullName),
+              paciente: t.confidencial ? null : nombrePaciente(t.caso?.fullName),
               caso: t.caso?.documentId ?? null,
               urgente: esUrgente(op),
               en: t.createdAt,

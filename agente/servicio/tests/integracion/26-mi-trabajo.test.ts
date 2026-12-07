@@ -46,7 +46,9 @@ describe.skipIf(!semilla().hasOwnProperty("fase2"))("prueba 26: «Mi trabajo»",
     // F06 (doctor A, programado): ninguna otra prueba lo usa, así el recorrido no altera sus conteos.
     caso = s.casos.F06;
     const c = d.misCasos.find((x: any) => x.documentId === caso);
-    expect(c.paciente).toMatch(/^\S+( \S\.)?$/);
+    // Nombre completo, sin abreviar.
+    expect(c.paciente).not.toMatch(/\b\S\.$/);
+    expect(c.paciente.split(" ").length).toBeGreaterThanOrEqual(2);
     const otro = await miTrabajo(esp2());
     expect(otro.misCasos.some((c: any) => c.documentId === caso)).toBe(false);
   });
@@ -164,6 +166,8 @@ describe.skipIf(!semilla().hasOwnProperty("fase2"))("prueba 26: «Mi trabajo»",
     const sig = vera.pendientes.find((p: any) => p.id === a.json.data.siguiente);
     expect(sig.accion).toMatch(/Agendar: valoración preoperatoria/);
     expect(sig.detalle).toMatch(/Indicación/);
+    // Nadie se espera a sí mismo.
+    expect(sig.esperaA.some((e: any) => /Vera/.test(e.persona))).toBe(false);
     const med = await miTrabajo(esp1());
     expect(med.pendientes.some((p: any) => p.id === revision)).toBe(false);
   });
