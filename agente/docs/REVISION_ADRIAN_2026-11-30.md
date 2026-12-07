@@ -106,8 +106,8 @@ Para cada uno: commit o PR con su prueba y una entrada en `PROGRESS.md`. Marcar 
 
 ### Prioridad baja
 
-- [ ] **C11. Conversación del asistente en `sessionStorage`.** Revisado el 6-dic: **sigue pendiente**. El P0 de privacidad (PR #10, C2, C3 y C6) solo tocó el backend; `asistente.tsx` sigue con la clave por nombre y respaldo "yo", y el logout no la borra. La clave es `asistente:<día>:<nombre>`, con respaldo `"yo"` (`dashboard/asistente/components/asistente.tsx:116`) y no se borra al cerrar sesión. Usar el id del usuario y borrarla en el logout.
-- [ ] **C12. `avisos:desde` y `avisos:notificados` en `localStorage` no van por usuario** Revisado el 6-dic: **sigue pendiente**; el P0 no tocó el frontend. (`sondeo-avisos.tsx:29-30`).
+- [x] **C11. Conversación del asistente en `sessionStorage`.** Resuelto con el PR #52 del frontend: la conversación se guarda por id de usuario y se borra al cerrar sesión. La clave es `asistente:<día>:<nombre>`, con respaldo `"yo"` (`dashboard/asistente/components/asistente.tsx:116`) y no se borra al cerrar sesión. Usar el id del usuario y borrarla en el logout.
+- [x] **C12. `avisos:desde` y `avisos:notificados` en `localStorage` no van por usuario** Resuelto con el PR #52 del frontend: los avisos van por id de usuario y se borran al cerrar sesión. (`sondeo-avisos.tsx`).
 - [ ] **C13. El panel rápido siempre manda `estadoContacto`** (`operations/components/panel-rapido.tsx:79`) y puede revertir un cambio que hizo el asistente. Mandarlo solo si cambió.
 - [ ] **C14. `POST /operacion/escalar` con `tarea`** no revisa que la tarea sea de un caso visible para el especialista (`operacion.ts:327-331`; solo revisa lo confidencial).
 - [ ] **C15. `altaPersona` con un correo existente** le cambia el rol a esa cuenta, aunque sea un Operador del POS (`configuracion.ts:403`).

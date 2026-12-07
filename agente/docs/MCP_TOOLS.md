@@ -26,6 +26,8 @@ Estados: proposed, pending_approval, executed, failed, unknown; para efectos ext
 
 Escrituras: clave idempotente generada/validada por el backend para la operación lógica y vinculada al usuario y payload; conservarla en reintentos. Versionado si modifica un registro. Aprobación persistida con actor, parámetros exactos, versión, caducidad; revalidación en la ejecución. No confiar solamente en hooks del SDK. Los servicios comparten controles con interfaz manual y workers. Lecturas limitadas y paginadas. Las tareas programadas no dependen de una sesión de chat.
 
+Gráficas (dic-2026): `resumen_operacion`, `contar_cirugias`, `reporte_origen` y `mis_pendientes` devuelven además `graficas_disponibles: [{id, titulo}]`, fuera de `datos_no_confiables`. El servidor arma la gráfica con los mismos datos (`servicios/graficas.ts`, solo conteos); el modelo solo la coloca con `[[grafica:G1]]` y `/chat` entrega `graficas[]`. Un marcador con id que no se armó en la petición se quita.
+
 ## Primer corte
 Implementar leer_registro (caso), listar_tareas, crear_tarea, registrar_actividad y crear_oportunidad con propuesta/confirmación, solo en pruebas. Incorporar buscar_registros si se necesita desambiguación. El resto se agrega por fase. Si ya hay servicios equivalentes, envolverlos en MCP en lugar de replicarlos.
 

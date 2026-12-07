@@ -24,10 +24,11 @@
 import type { Miembro } from "./equipo";
 import { correoApagadoEnServidor, leerAjustes } from "./ajustes";
 import { aTexto, type Reporte } from "./rutinas";
+import { recibeCorreoManana, type MetaSemana } from "./manana";
 
 const UID = "api::entrega.entrega";
 
-export type TipoEntrega = "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos";
+export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos";
 
 /** Lo que se queda solo en el panel: se ve al entrar, no llena la bandeja de correo. */
 export const SOLO_PANEL: readonly TipoEntrega[] = ["excepciones", "pregunta", "reporte_dia"];
@@ -50,7 +51,44 @@ function escapar(t: unknown) {
 
 const urlCaso = (documentId: string) => `${(process.env.CLIENT_URL ?? "").replace(/\/$/, "")}/dashboard/operations/${documentId}`;
 
+/**
+ * Correo de las 7:30: sus 5 tareas (folio y botón cada una), cómo le fue ayer
+ * y la meta de la semana con una barra. Tablas y estilos en línea: es lo que
+ * respetan Gmail y Outlook.
+ */
+export function htmlManana(r: Reporte, nombre: string | null = null) {
+  const n = nombre ? `, ${escapar(nombre)}` : "";
+  const boton = (href: string, texto: string) =>
+    `<a href="${href}" style="display:inline-block;background:#eff6ff;color:#1d4ed8;text-decoration:none;font-weight:bold;font-size:13px;padding:6px 14px;border-radius:999px;border:1px solid #bfdbfe">${texto}</a>`;
+  const filas = r.items
+    .slice(0, MAX_PUNTOS_CORREO)
+    .map(
+      (i) =>
+        `<tr><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;font-size:15px;line-height:1.4">${escapar(i.texto)}</td><td style="padding:8px 0 8px 12px;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap">${boton(i.caso ? urlCaso(i.caso) : urlAsistente(), "Abrir")}</td></tr>`,
+    )
+    .join("");
+  const notas = r.notas ?? [];
+  const ayer = notas.find((x) => x.startsWith("Ayer")) ?? "";
+  const sinTareas = notas.find((x) => x.startsWith("Hoy no tienes")) ?? "";
+  const metas = ((r.datos?.metas as MetaSemana[] | undefined) ?? [])
+    .map((x) => {
+      const pct = Math.min(100, Math.round((x.llevas / Math.max(1, x.meta)) * 100));
+      return `<tr><td style="padding:6px 0;font-size:14px">${escapar(x.nombre)}</td><td style="padding:6px 0 6px 12px;font-size:14px;text-align:right;white-space:nowrap"><b>${x.llevas}</b> de ${x.meta}</td></tr><tr><td colspan="2" style="padding:0 0 8px"><div style="background:#e2e8f0;border-radius:999px;height:8px"><div style="background:#2563eb;border-radius:999px;height:8px;width:${pct}%"></div></div><div style="color:#64748b;font-size:12px;margin-top:3px">La semana pasada: ${x.semanaPasada}</div></td></tr>`;
+    })
+    .join("");
+  return `<div style="font-family:Arial,sans-serif;font-size:15px;color:#0f172a;max-width:560px">
+<p style="font-size:17px;margin:0 0 14px">Buenos días${n}.</p>
+<p style="font-size:13px;font-weight:bold;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px">Tus tareas de hoy</p>
+${filas ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:0 0 18px">${filas}</table>` : `<p style="margin:0 0 18px">${escapar(sinTareas || "Hoy no tienes tareas abiertas.")}</p>`}
+<p style="font-size:13px;font-weight:bold;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px">Ayer</p>
+<p style="margin:0 0 18px;line-height:1.4">${escapar(ayer)}</p>
+${metas ? `<p style="font-size:13px;font-weight:bold;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px">Tu meta de la semana</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:0 0 18px">${metas}</table>` : ""}
+<a href="${urlAsistente()}" style="display:inline-block;background:#1d4ed8;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px">Abrir mi día</a>
+</div>`;
+}
+
 export function aHtml(r: Reporte, tipo?: TipoEntrega, nombre: string | null = null) {
+  if (tipo === "manana") return htmlManana(r, nombre);
   const hola = tipo ? saludo(tipo, nombre) : null;
   const visibles = hola ? r.items.slice(0, MAX_PUNTOS_CORREO) : r.items;
   const resto = r.items.length - visibles.length;
@@ -99,6 +137,8 @@ export async function entregar(
     let correo = "sin_smtp";
     if (SOLO_PANEL.includes(tipo)) correo = "solo_panel";
     else if (!correoActivo(tipo, process.env.OPERACION_CORREO, tipo === "alerta" || (await leerAjustes(strapi)).correoRutinas)) correo = "apagado";
+    // Quien recibe el correo de las 7:30 ve su brief en el panel: un correo en la mañana, no dos.
+    else if (tipo === "brief" && m && recibeCorreoManana(m)) correo = "solo_panel";
     else if (process.env.SMTP_HOST) {
       if (!m?.email) correo = "sin_correo";
       else {

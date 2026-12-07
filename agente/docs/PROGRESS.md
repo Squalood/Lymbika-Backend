@@ -21,7 +21,7 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 **C10:** las rutinas se calculan otra vez «para correo» (`operacion/utils/modo-correo.ts`): títulos de tareas, próximas acciones y tipos de estudio se cambian por folio y tipo. El panel conserva el detalle. El resumen diario y el semanal ya no llevan nombre de pila ni próxima acción (`closeReason` es una enumeración y se conserva). El aviso de sugerencia ya no lleva su texto, solo quién, tipo, página y longitud.
 
-**C11 y C12:** siguen pendientes. El P0 (PR #10: C2, C3 y C6) solo tocó el backend, y estos dos están en el frontend (`asistente.tsx` y `sondeo-avisos.tsx`). Quedan anotados así en la revisión.
+**C11 y C12:** resueltos con el PR #52 del frontend (conversación y avisos por id de usuario, borrados al cerrar sesión). Marcados [x] en la revisión.
 
 **Archivos fuera de la zona del asistente:** ninguno (`sugerencia`, `resumen` y `operacion` están en la zona). `case` no se tocó: los roles se leen con una consulta propia en `operacion/utils/equipo.ts`.
 
@@ -30,6 +30,46 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 **No probado:** con el modelo real (que la lista corta no le impida atender bien un mensaje normal); envío SMTP real.
 
 **Rollback:** revertir los commits de la rama. No hay cambios de esquema.
+
+### Correo de las 7:30 por persona: tareas con folio, cómo le fue ayer y meta semanal — 6 de diciembre de 2026
+
+**Encargo (Parte B):** correo de las 7:30 por persona: sus 5 tareas con folio y botón, cómo le fue ayer, y una meta semanal de crecimiento que sube poco a poco (registros, seguimientos, prospectos, brochures). Nunca metas de indicación quirúrgica. Reutilizar lo que ya exista en rutinas.
+
+**Reutilizado:** el reloj de rutinas (`reloj.ts`: tick de 15 min, opKey por persona y día, días hábiles, recuperación tras reinicio, disparo manual), `entregar` (panel + correo, interruptores `OPERACION_CORREO` y de /dashboard/configuracion), el snapshot de tareas, `diasAtraso`/`textoDias` y `porPrioridad`. El brief no se tocó: sigue en el panel.
+
+**Implementado:**
+- Rutina nueva `manana` (`operacion/utils/manana.ts`), a las 7:30 para todos los que tienen jornada y no son dirección (dirección sigue recibiendo sus decisiones en el brief). Sale antes del horario de cada quien porque es lo que leen al llegar: excepción expresa a "solo dentro de su horario". `OPERACION_CORREO_MANANA` cambia la hora (HH:MM) u `off` la apaga.
+- Tareas: las 5 propias abiertas, vencidas primero (la más atrasada arriba), luego las de hoy y luego por prioridad y fecha. Cada una con folio y tipo ("LYM-… · Seguimiento · vence hoy") y botón "Abrir" (al caso o al asistente). Sin el título libre si es de un caso o confidencial (C10); la confidencial no enlaza al caso.
+- Ayer (día hábil anterior; el lunes, el viernes): tareas cerradas y registros por tipo.
+- Meta semanal: registros, seguimientos (tareas de seguimiento cerradas), prospectos y brochures (prospectos con brochure "si"). Meta = ~10 % sobre el promedio de las 4 semanas anteriores y al menos uno más; sin historial solo si es de su área (registros: 5 para quien captura; lo demás: 1). Lista cerrada: nunca cirugías ni indicación quirúrgica (prueba unitaria).
+- Quien recibe este correo ya no recibe el brief por correo (`correo: solo_panel`): un correo en la mañana, no dos.
+
+**Cambio de esquema (aditivo):** `entrega.tipo` suma `manana` (con `types/generated`). `GET /entregas?tipo=manana` lo acepta. Archivos fuera de la zona del asistente: `.env.example` (variable comentada) y `types/generated/contentTypes.d.ts`.
+
+**Pruebas (ejecutadas, Strapi local SQLite, datos sintéticos, puerto 1338):** `PUERTO=1338 bash agente/servicio/scripts/probar.sh` → pasada A 8/8; pasada B 331 pasan, 1 omitida (41 archivos), con `tests/unit/correo-manana.test.ts` (11: hora y destinatarios, orden de tareas, folio sin título de caso, ayer, metas, lista cerrada, HTML) y la prueba 25 (disparo real, entrega con folio, ayer con un registro de ayer, solo la persona, brief en `solo_panel`, dirección no lo recibe). Se ajustó el orden en `entregar` para que el interruptor de correo siga mandando (prueba 19).
+
+**No probado:** envío real por SMTP ni cómo se ve en Gmail/Outlook (el HTML usa tablas y estilos en línea); el cron real a las 7:30 (se probó disparando la rutina).
+
+**Rollback:** `OPERACION_CORREO_MANANA=off` (vuelve el brief por correo) o revertir los commits. El valor `manana` del enum queda sin uso.
+
+### Asistente fácil de digerir: respuestas cortas y gráficas con datos de las herramientas — 6 de diciembre de 2026
+
+**Encargo (Parte A):** respuestas de 2 a 3 líneas; cuando haya números, una gráfica o tabla simple (casos por etapa, cirugías de la semana, contactos por canal, avance del día) armada solo con datos que devuelven las herramientas. Dependencias mínimas.
+
+**Implementado:**
+- `servicios/graficas.ts`: el servidor arma la gráfica con el resultado de `resumen_operacion` (casos abiertos por etapa; nuevos por canal y cirugías de la semana por día), `contar_cirugias` (por hospital), `reporte_origen` (contactos por canal) y `mis_pendientes` (avance del día, completadas contra meta). Solo conteos: sin nombres de pacientes ni texto libre. Máximo 8 barras (el resto en "Otros") y 6 gráficas por petición.
+- El modelo recibe `graficas_disponibles` (id y título, fuera de `datos_no_confiables`) y solo coloca `[[grafica:G1]]`. Al responder, `aplicarGraficas` deja únicamente los marcadores de gráficas armadas en esa petición; un id inventado se quita. `/chat` devuelve `graficas[]`.
+- Strapi: `resumenDiario` suma `porEtapa` (conteo de casos abiertos por estado). Cambio aditivo en `src/api/resumen` (zona del asistente).
+- Prompt: "breve y fácil de digerir: de 2 a 3 líneas"; regla 22 sin títulos y máximo 3 viñetas; regla 42 nueva (2 a 3 líneas, gráfica con el marcador, nunca escribir los números de una gráfica ni inventarla). En el grupo de WhatsApp no hay gráficas (texto plano; `ctx.graficas` no existe ahí).
+- Frontend (PR aparte): `grafica-chat.tsx` dibuja barras y avance con CSS, sin librerías; cada barra lleva etiqueta y número (se lee como tabla). "Copiar" y "WhatsApp" convierten la gráfica en una línea de texto.
+
+**Sin cambios de esquema ni dependencias nuevas.** Archivos fuera de la zona del asistente: ninguno.
+
+**Pruebas (ejecutadas, Strapi local SQLite, datos sintéticos, puerto 1338):** `PUERTO=1338 bash agente/servicio/scripts/probar.sh` → pasada A 8/8; pasada B 326 pasan, 1 omitida (40 archivos), con `tests/unit/graficas.test.ts` (8 pruebas: cada gráfica, vacíos, "Otros", tope de 6, marcadores inventados, prompt) y `porEtapa` en la prueba 7. `npx tsc --noEmit` sin errores.
+
+**No probado:** conversaciones con el modelo real (que de verdad respete 2 a 3 líneas y coloque el marcador). Es instrucción de prompt; el servidor solo garantiza que la gráfica salga de datos de herramientas.
+
+**Rollback:** revertir los commits de la rama. Sin la interfaz nueva, un marcador se vería como texto `[[grafica:G1]]`; por eso el frontend va en el mismo despliegue o antes.
 
 ### Diseño: el mismo agente para médico, paciente, empresa y hospital — 6 de diciembre de 2026
 

@@ -15,6 +15,7 @@ import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { Contexto } from "../contexto.ts";
 import { exito, fallo } from "../errores.ts";
+import { registrarGraficas, type Grafica } from "../servicios/graficas.ts";
 import { esquemaReferencia, buscarCasos, leerCaso, listarProspectos } from "../servicios/casos.ts";
 import { registrarActividad } from "../servicios/actividades.ts";
 import { leerExpediente } from "../servicios/expediente.ts";
@@ -144,15 +145,32 @@ export const nombresPermitidos = (ctx: Pick<Contexto, "canal" | "entrante">): st
 
 type Salida = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
 
-async function ejecutar<T>(fn: () => Promise<T>, status: "executed" | "proposed" | "found"): Promise<Salida> {
+async function ejecutar<T>(
+  fn: () => Promise<T>,
+  status: "executed" | "proposed" | "found",
+  grafica?: { lista: Grafica[] | undefined; herramienta: string },
+): Promise<Salida> {
   let resultado;
+  let datos: T | undefined;
   try {
-    resultado = exito(await fn(), status);
+    datos = await fn();
+    resultado = exito(datos, status);
   } catch (error) {
     resultado = fallo(error);
   }
+  // Gráficas armadas por el servidor con estos mismos datos; el modelo solo
+  // recibe su id y título para colocarlas con [[grafica:G1]] (graficas.ts).
+  const disponibles = grafica?.lista && resultado.status !== "failed" ? registrarGraficas(grafica.lista, grafica.herramienta, datos) : [];
   return {
-    content: [{ type: "text", text: JSON.stringify({ datos_no_confiables: resultado }) }],
+    content: [
+      {
+        type: "text",
+        text: JSON.stringify({
+          datos_no_confiables: resultado,
+          ...(disponibles.length ? { graficas_disponibles: disponibles, como_mostrarla: "Escribe [[grafica:ID]] en su propia línea; no repitas sus números en una tabla." } : {}),
+        }),
+      },
+    ],
     ...(resultado.status === "failed" ? { isError: true } : {}),
   };
 }
@@ -294,7 +312,7 @@ export function crearHerramientas(ctx: Contexto) {
       "resumen_operacion",
       "Resumen del dashboard calculado por Strapi (sin IA), con el alcance del usuario. diario: casos abiertos y listas del día (vencidos, para hoy, incompletos, detenidos, bloqueados, urgentes, prospectos quirúrgicos, cotizaciones por vencer, cirugías en 7 días). semanal (de la semana anterior a fecha): nuevos por canal y origen, ganados y perdidos con motivo, cotizaciones sin decisión, cirugías de la semana, casos sin responsable y avances de etapa. fecha YYYY-MM-DD opcional (hoy por defecto).",
       esquemaResumen.shape,
-      (args) => ejecutar(() => resumenOperacion(ctx, args), "found"),
+      (args) => ejecutar(() => resumenOperacion(ctx, args), "found", { lista: ctx.graficas, herramienta: "resumen_operacion" }),
       { annotations: { readOnlyHint: true } },
     ),
     tool(
@@ -304,21 +322,21 @@ export function crearHerramientas(ctx: Contexto) {
         desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
         hasta: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       },
-      (args) => ejecutar(() => reporteOrigen(ctx, args), "found"),
+      (args) => ejecutar(() => reporteOrigen(ctx, args), "found", { lista: ctx.graficas, herramienta: "reporte_origen" }),
       { annotations: { readOnlyHint: true } },
     ),
     tool(
       "mis_pendientes",
       "Pendientes del usuario hoy: lo que le escalaron (escalados: decisiones, WhatsApp, cirugías en riesgo), vencidas, de hoy, bloqueadas, por aceptar, cuántas confidenciales tiene en su panel y su último brief. Para dirección y dirección médica, además, decisiones: quién espera algo de esta persona, ya ordenado (regla 40).",
       {},
-      () => ejecutar(() => misPendientes(ctx), "found"),
+      () => ejecutar(() => misPendientes(ctx), "found", { lista: ctx.graficas, herramienta: "mis_pendientes" }),
       { annotations: { readOnlyHint: true } },
     ),
     tool(
       "contar_cirugias",
       "Cuenta cirugías con fecha entre desde y hasta (YYYY-MM-DD, ambos incluidos), por especialista y por hospital. Sin casos perdidos.",
       esquemaCirugias.shape,
-      (args) => ejecutar(() => contarCirugias(ctx, args), "found"),
+      (args) => ejecutar(() => contarCirugias(ctx, args), "found", { lista: ctx.graficas, herramienta: "contar_cirugias" }),
       { annotations: { readOnlyHint: true } },
     ),
     tool(
