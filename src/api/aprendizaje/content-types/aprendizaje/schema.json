@@ -1,0 +1,75 @@
+{
+  "kind": "collectionType",
+  "collectionName": "aprendizajes",
+  "info": {
+    "singularName": "aprendizaje",
+    "pluralName": "aprendizajes",
+    "displayName": "Aprendizaje",
+    "description": "Regla que el asistente propone al usar (corrección, rechazo, sugerencia o pregunta sin respuesta). Solo cambia su comportamiento cuando dirección la aprueba. Sin datos de pacientes."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "texto": {
+      "type": "text",
+      "required": true,
+      "maxLength": 500
+    },
+    "alcance": {
+      "type": "enumeration",
+      "enum": ["equipo", "persona", "area"],
+      "default": "equipo",
+      "required": true
+    },
+    "area": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "persona": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "origen": {
+      "type": "enumeration",
+      "enum": ["correccion", "rechazo", "sugerencia", "pregunta_sin_respuesta"],
+      "required": true
+    },
+    "tema": {
+      "type": "enumeration",
+      "enum": ["casos", "tareas", "whatsapp", "citas", "cotizaciones", "estudios", "reportes", "equipo", "otro"],
+      "default": "otro",
+      "required": true
+    },
+    "requiereCodigo": {
+      "type": "boolean",
+      "default": false
+    },
+    "estado": {
+      "type": "enumeration",
+      "enum": ["propuesta", "aprobada", "retirada"],
+      "default": "propuesta",
+      "required": true
+    },
+    "propuestoPor": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "aprobadoPor": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "aprobadoEn": {
+      "type": "datetime"
+    },
+    "opKey": {
+      "type": "string",
+      "maxLength": 200,
+      "private": true
+    }
+  }
+}
