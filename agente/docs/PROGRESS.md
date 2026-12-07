@@ -9,6 +9,27 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Correo de las 7:30 por persona: tareas con folio, cómo le fue ayer y meta semanal — 6 de diciembre de 2026
+
+**Encargo (Parte B):** correo de las 7:30 por persona: sus 5 tareas con folio y botón, cómo le fue ayer, y una meta semanal de crecimiento que sube poco a poco (registros, seguimientos, prospectos, brochures). Nunca metas de indicación quirúrgica. Reutilizar lo que ya exista en rutinas.
+
+**Reutilizado:** el reloj de rutinas (`reloj.ts`: tick de 15 min, opKey por persona y día, días hábiles, recuperación tras reinicio, disparo manual), `entregar` (panel + correo, interruptores `OPERACION_CORREO` y de /dashboard/configuracion), el snapshot de tareas, `diasAtraso`/`textoDias` y `porPrioridad`. El brief no se tocó: sigue en el panel.
+
+**Implementado:**
+- Rutina nueva `manana` (`operacion/utils/manana.ts`), a las 7:30 para todos los que tienen jornada y no son dirección (dirección sigue recibiendo sus decisiones en el brief). Sale antes del horario de cada quien porque es lo que leen al llegar: excepción expresa a "solo dentro de su horario". `OPERACION_CORREO_MANANA` cambia la hora (HH:MM) u `off` la apaga.
+- Tareas: las 5 propias abiertas, vencidas primero (la más atrasada arriba), luego las de hoy y luego por prioridad y fecha. Cada una con folio y tipo ("LYM-… · Seguimiento · vence hoy") y botón "Abrir" (al caso o al asistente). Sin el título libre si es de un caso o confidencial (C10); la confidencial no enlaza al caso.
+- Ayer (día hábil anterior; el lunes, el viernes): tareas cerradas y registros por tipo.
+- Meta semanal: registros, seguimientos (tareas de seguimiento cerradas), prospectos y brochures (prospectos con brochure "si"). Meta = ~10 % sobre el promedio de las 4 semanas anteriores y al menos uno más; sin historial solo si es de su área (registros: 5 para quien captura; lo demás: 1). Lista cerrada: nunca cirugías ni indicación quirúrgica (prueba unitaria).
+- Quien recibe este correo ya no recibe el brief por correo (`correo: solo_panel`): un correo en la mañana, no dos.
+
+**Cambio de esquema (aditivo):** `entrega.tipo` suma `manana` (con `types/generated`). `GET /entregas?tipo=manana` lo acepta. Archivos fuera de la zona del asistente: `.env.example` (variable comentada) y `types/generated/contentTypes.d.ts`.
+
+**Pruebas (ejecutadas, Strapi local SQLite, datos sintéticos, puerto 1338):** `PUERTO=1338 bash agente/servicio/scripts/probar.sh` → pasada A 8/8; pasada B 331 pasan, 1 omitida (41 archivos), con `tests/unit/correo-manana.test.ts` (11: hora y destinatarios, orden de tareas, folio sin título de caso, ayer, metas, lista cerrada, HTML) y la prueba 25 (disparo real, entrega con folio, ayer con un registro de ayer, solo la persona, brief en `solo_panel`, dirección no lo recibe). Se ajustó el orden en `entregar` para que el interruptor de correo siga mandando (prueba 19).
+
+**No probado:** envío real por SMTP ni cómo se ve en Gmail/Outlook (el HTML usa tablas y estilos en línea); el cron real a las 7:30 (se probó disparando la rutina).
+
+**Rollback:** `OPERACION_CORREO_MANANA=off` (vuelve el brief por correo) o revertir los commits. El valor `manana` del enum queda sin uso.
+
 ### Asistente fácil de digerir: respuestas cortas y gráficas con datos de las herramientas — 6 de diciembre de 2026
 
 **Encargo (Parte A):** respuestas de 2 a 3 líneas; cuando haya números, una gráfica o tabla simple (casos por etapa, cirugías de la semana, contactos por canal, avance del día) armada solo con datos que devuelven las herramientas. Dependencias mínimas.

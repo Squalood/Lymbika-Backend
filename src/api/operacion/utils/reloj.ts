@@ -24,9 +24,11 @@ import type { RutinaEsperada } from "./jornada";
 import * as R from "./rutinas";
 import { avisoVencidosPersona } from "./vencidos";
 import { cargarSnapshot } from "./snapshot";
+import { cargarRegistros, correoManana, horaManana, lunesDe, recibeCorreoManana, type RegistroDia } from "./manana";
 import { contextoDeAsignacion } from "./tareas";
 
 export const RUTINAS = [
+  "manana",
   "brief",
   "excepciones",
   "pregunta_mediodia",
@@ -43,6 +45,7 @@ export const RUTINAS = [
 export type Rutina = (typeof RUTINAS)[number];
 
 const TIPO: Record<Exclude<Rutina, "deteccion">, TipoEntrega> = {
+  manana: "manana",
   brief: "brief",
   excepciones: "excepciones",
   pregunta_mediodia: "pregunta",
@@ -73,6 +76,9 @@ export function momentoRutina(m: Miembro, rutina: Rutina, diaSemana: number): nu
   const fin = aMinutos(m.fin);
   const dentroOInicio = (fijo: number) => (fijo >= ini && fijo <= fin ? fijo : ini);
   switch (rutina) {
+    case "manana":
+      // 7:30 para todos (antes de su horario: lo leen al llegar). Ver manana.ts.
+      return recibeCorreoManana(m) ? horaManana() : null;
     case "brief":
     case "excepciones":
     case "pregunta_mediodia":
@@ -117,6 +123,11 @@ const CIERRE_MIN = aMinutos("18:00");
 
 export function diaDelCierre(hoy: string, ahora: Date): string {
   if (aMinutos(horaLocal(ahora)) >= CIERRE_MIN) return hoy;
+  return diaHabilAnterior(hoy);
+}
+
+/** El día hábil anterior a `hoy` ("ayer" del correo de la mañana; el lunes, el viernes). */
+export function diaHabilAnterior(hoy: string): string {
   const habiles = diasHabiles();
   let d = sumarDias(hoy, -1);
   for (let i = 0; i < 7 && !habiles.includes(new Date(`${d}T12:00:00Z`).getUTCDay()); i++) d = sumarDias(d, -1);
@@ -131,8 +142,11 @@ export function calcular(
   hoy: string,
   ahora: Date,
   rutinas: RutinaEsperada[] = [],
+  registros: RegistroDia[] = [],
 ) {
   switch (rutina) {
+    case "manana":
+      return correoManana(m, s, registros, hoy, diaHabilAnterior(hoy));
     case "cierre":
       return R.cierre(equipo, s, diaDelCierre(hoy, ahora), ahora);
     case "brief":
@@ -179,6 +193,8 @@ export async function ejecutarRutina(
   const [equipo, funciones] = await Promise.all([cargarEquipo(strapi), rutina === "supervision" ? leerFunciones(strapi) : null]);
   const rutinas: RutinaEsperada[] = funciones?.personas ?? [];
   let s = await cargarSnapshot(strapi, hoy);
+  // Correo de la mañana: registros de las 4 semanas anteriores (metas) y de esta.
+  const registros = rutina === "manana" ? await cargarRegistros(strapi, sumarDias(lunesDe(hoy), -28)) : [];
   const dia = diaSemanaLocal(ahora);
   const minuto = aMinutos(horaLocal(ahora));
   const habil = diasHabiles().includes(dia);
@@ -201,7 +217,7 @@ export async function ejecutarRutina(
     }
     // Brief: con menos de 5 pendientes, sus primeras tareas del día son de captura.
     if (rutina === "brief" && (await completarConCaptura(strapi, m, s, hoy, ahora))) s = await cargarSnapshot(strapi, hoy);
-    const reporte = calcular(rutina, m, s, equipo, hoy, ahora, rutinas);
+    const reporte = calcular(rutina, m, s, equipo, hoy, ahora, rutinas, registros);
     if (!reporte) {
       // 13:30 sin excepciones: no se manda nada (y tampoco se marca, por si
       // aparece una excepción antes de que termine su jornada).
