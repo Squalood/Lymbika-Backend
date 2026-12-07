@@ -51,7 +51,7 @@ const UID = "api::tarea.tarea";
 const ESTADOS = ["pendiente", "en_curso", "bloqueada", "hecha", "cancelada"] as const;
 const ABIERTOS = ["pendiente", "en_curso", "bloqueada"];
 const PRIORIDADES = ["normal", "alta", "urgente"];
-const ORIGENES = ["manual", "agente", "deteccion", "seguimiento_paciente", "estudio", "whatsapp", "escalamiento"];
+const ORIGENES = ["manual", "agente", "deteccion", "seguimiento_paciente", "estudio", "whatsapp", "escalamiento", "medico"];
 const MAX_TITULO = 200;
 /** Hasta cuántos días adelante se acepta una fecha de compromiso. */
 const MAX_DIAS_COMPROMISO = 30;

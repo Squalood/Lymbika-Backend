@@ -45,5 +45,15 @@ export default {
     // Correo de las rutinas ({ correoRutinas }) o funciones y horarios del equipo ({ personas: [...] }).
     { method: 'PUT', path: '/operacion/configuracion/rutinas', handler: 'configuracion.guardarRutinas', config: escribir },
     { method: 'POST', path: '/operacion/configuracion/rutinas/vista-previa', handler: 'configuracion.vistaPreviaRutinas', config: escribir },
+    // «Mi trabajo» y recorrido especialista → equipo → especialista (el controller restringe por perfil y caso).
+    { method: 'GET', path: '/operacion/mi-trabajo', handler: 'trabajo.miTrabajo', config: leer },
+    { method: 'GET', path: '/operacion/trabajo/caso/:documentId', handler: 'trabajo.caso', config: leer },
+    { method: 'POST', path: '/operacion/coordinar', handler: 'trabajo.coordinar', config: escribir },
+    { method: 'POST', path: '/operacion/trabajo/:id/tomar', handler: 'trabajo.tomar', config: escribir },
+    { method: 'POST', path: '/operacion/trabajo/:id/borrador', handler: 'trabajo.borrador', config: escribir },
+    { method: 'POST', path: '/operacion/trabajo/:id/enviado', handler: 'trabajo.enviado', config: escribir },
+    { method: 'POST', path: '/operacion/trabajo/:id/resolver', handler: 'trabajo.resolver', config: escribir },
+    { method: 'POST', path: '/operacion/trabajo/:id/indicacion', handler: 'trabajo.indicacion', config: escribir },
+    { method: 'POST', path: '/operacion/estudios/:id/incorporar', handler: 'trabajo.incorporar', config: escribir },
   ],
 };

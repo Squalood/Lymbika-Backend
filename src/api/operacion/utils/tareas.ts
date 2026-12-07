@@ -22,7 +22,12 @@ export type NuevaTarea = {
   tipo: TipoTrabajo;
   vencimiento?: string | null;
   prioridad?: "normal" | "alta" | "urgente";
-  origen: "agente" | "deteccion" | "seguimiento_paciente" | "estudio" | "whatsapp" | "escalamiento" | "manual";
+  origen: "agente" | "deteccion" | "seguimiento_paciente" | "estudio" | "whatsapp" | "escalamiento" | "manual" | "medico";
+  /** Detalle visible en el pendiente (p. ej. lo que pidió el médico). */
+  motivo?: string | null;
+  estudioDocumentId?: string | null;
+  /** Queda por aceptar: quien la recibe la "toma" (el médico ve quién la tomó). */
+  porAceptar?: boolean;
   opKey: string;
   preferidoId?: number | null; // p. ej. responsable del caso
   responsableFijoId?: number | null; // sin elegir (p. ej. escalamiento a dirección)
@@ -86,7 +91,9 @@ export async function crearTareaServidor(strapi: any, t: NuevaTarea, ctx?: Conte
         origen: t.origen,
         vencimiento: t.vencimiento ?? null,
         estado: "pendiente",
-        aceptacion: "aceptada",
+        aceptacion: t.porAceptar && responsableId ? "pendiente_aceptacion" : "aceptada",
+        motivo: t.motivo ?? null,
+        estudio: t.estudioDocumentId ?? null,
         responsable: responsableId,
         responsableSugerido: sugeridoId,
         autor: t.autorId ?? null,

@@ -9,6 +9,25 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### «Mi trabajo»: recorrido especialista → equipo → especialista — 7 de diciembre de 2026
+
+**Encargo:** pantalla de entrada «Mi trabajo» (qué le toca a cada persona, por qué hoy y la acción lista), «Coordinar este caso» para el especialista, pendientes en paralelo por área, borrador del mensaje al paciente con «Borrador listo» como estado real, estudio incorporado → «Estudio disponible para revisión» → indicación del médico → siguiente acción del equipo, escalados para dirección médica, y ningún folio ni ID técnico visible.
+
+**Backend (aditivo):**
+- `tarea`: `origen` + `medico`, `tipoTrabajo` + `revision_estudio`, campos `borrador` (json: estado listo/enviado, texto, enviadoEn) y relación `estudio`.
+- `estudio`: `nota`, `motivoRevision`, `documentoId` (archivo ya subido a `case.documents`; no se guarda el contenido clínico del resultado) y `revisadoEn`.
+- `operacion/controllers/trabajo.ts` + rutas: `GET /operacion/mi-trabajo`, `GET /operacion/trabajo/caso/:documentId`, `POST /operacion/coordinar`, `POST /operacion/trabajo/:id/{tomar,borrador,enviado,resolver,indicacion}`, `POST /operacion/estudios/:id/incorporar`. Permisos de `case` (find/update) como el resto de `operacion`; el controller limita por perfil (especialista solo sus casos con `casoVisible`, lo confidencial solo con `veConfidencial`).
+- `operacion/utils/trabajo.ts`: pendiente visual (`Paciente · Acción`, motivo de hoy, estado accionable/por tomar/estudio disponible/en espera/requiere decisión, a quién se espera), `sinFolio`, plantillas de borrador sin datos clínicos y enlace `wa.me`.
+- Idempotencia: toda escritura lleva `opKey`; tareas, estudios y bitácora se deduplican por los índices únicos existentes. Confirmar el envío dos veces deja un solo registro.
+- No hay envío automático al paciente: la persona abre WhatsApp con el borrador y confirma «Ya lo envié».
+- Prompt del agente: pacientes como «nombre · acción»; folios e IDs solo dentro de las herramientas.
+
+**Pruebas (ejecutadas, Strapi local SQLite, datos sintéticos, puerto 1338):** `PUERTO=1338 bash agente/servicio/scripts/probar.sh` → pasada A 8/8; pasada B 356 pasan, 1 omitida (45 archivos), incluida la nueva prueba 26 (recorrido completo, idempotencia y ausencia de folios). Unitarias 200/200.
+
+**Pendiente / integraciones:** canal de WhatsApp no conectado (queda «Borrador listo» + confirmación manual); despliegue requiere que Strapi cree las columnas nuevas (aditivas) en Neon; el grupo de WhatsApp del equipo sigue usando folio para «confirmo N».
+
+**Revisión de Adrián:** sin revisión de Adrián.
+
 ### Arreglos C5, C7, C9 y C10 de la revisión de Adrián; C11 y C12 revisados — 6 de diciembre de 2026
 
 **Encargo (Parte C):** arreglar C5 (prioridad, antes de encender el grupo de WhatsApp), C7, C9 y C10 de `REVISION_ADRIAN_2026-11-30.md`; revisar si C11 y C12 quedaron resueltos con el P0 de privacidad y marcarlos.

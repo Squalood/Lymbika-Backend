@@ -1226,6 +1226,7 @@ export interface ApiEstudioEstudio extends Struct.CollectionTypeSchema {
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
+    documentoId: Schema.Attribute.Integer;
     estado: Schema.Attribute.Enumeration<
       ['solicitado', 'agendado', 'realizado', 'resultado_recibido', 'cancelado']
     > &
@@ -1243,6 +1244,8 @@ export interface ApiEstudioEstudio extends Struct.CollectionTypeSchema {
       'api::estudio.estudio'
     > &
       Schema.Attribute.Private;
+    motivoRevision: Schema.Attribute.Text;
+    nota: Schema.Attribute.Text;
     opKey: Schema.Attribute.String &
       Schema.Attribute.Required &
       Schema.Attribute.Unique;
@@ -1257,6 +1260,7 @@ export interface ApiEstudioEstudio extends Struct.CollectionTypeSchema {
       'manyToOne',
       'plugin::users-permissions.user'
     >;
+    revisadoEn: Schema.Attribute.DateTime;
     tipo: Schema.Attribute.String &
       Schema.Attribute.Required &
       Schema.Attribute.SetMinMaxLength<{
@@ -2782,6 +2786,7 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
       ['recordatorio', 'compromiso', 'compromiso_vencido']
     >;
     bloqueadaDesde: Schema.Attribute.DateTime;
+    borrador: Schema.Attribute.JSON;
     caso: Schema.Attribute.Relation<'manyToOne', 'api::case.case'>;
     completadaEn: Schema.Attribute.DateTime;
     confidencial: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
@@ -2793,6 +2798,7 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
     > &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'pendiente'>;
+    estudio: Schema.Attribute.Relation<'manyToOne', 'api::estudio.estudio'>;
     evidencia: Schema.Attribute.Text &
       Schema.Attribute.SetMinMaxLength<{
         maxLength: 2000;
@@ -2827,6 +2833,7 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
         'estudio',
         'whatsapp',
         'escalamiento',
+        'medico',
       ]
     > &
       Schema.Attribute.DefaultTo<'manual'>;
@@ -2872,6 +2879,7 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
         'decision_direccion',
         'comercial',
         'regulatorio',
+        'revision_estudio',
       ]
     > &
       Schema.Attribute.DefaultTo<'seguimiento'>;

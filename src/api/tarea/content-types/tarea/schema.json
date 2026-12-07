@@ -78,7 +78,8 @@
         "decision_clinica",
         "decision_direccion",
         "comercial",
-        "regulatorio"
+        "regulatorio",
+        "revision_estudio"
       ],
       "default": "seguimiento"
     },
@@ -110,7 +111,8 @@
         "seguimiento_paciente",
         "estudio",
         "whatsapp",
-        "escalamiento"
+        "escalamiento",
+        "medico"
       ],
       "default": "manual"
     },
@@ -162,6 +164,14 @@
         "compromiso",
         "compromiso_vencido"
       ]
+    },
+    "borrador": {
+      "type": "json"
+    },
+    "estudio": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::estudio.estudio"
     }
   }
 }
