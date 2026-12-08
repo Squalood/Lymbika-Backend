@@ -9,7 +9,7 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
-### Contexto de empresa y planeador con IA — 7 de diciembre de 2026 (PR sin fusionar, partes 1 a 4 de 5)
+### Contexto de empresa y planeador con IA — 7 de diciembre de 2026 (PR sin fusionar, partes 1 a 5)
 
 **Encargo:** que el sistema planee el trabajo de construir empresa, no solo la operación. Un PR por parte; rama `agente/contexto-empresa` (parte 1, PR #53 backend y #67 frontend) y `agente/planeador` (parte 2, encima de la 1).
 
@@ -21,7 +21,9 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 - **Parte 4, compromisos (rama `agente/compromisos`, encima de la 3):** herramienta `proponer_compromisos` y regla 44. «Quedamos en…» o un chat del equipo pegado → una propuesta de tarea por compromiso (qué, quién, para cuándo, objetivo opcional), aprobada con el botón. La herramienta nunca recibe el texto pegado y la nota es fija. Se descartan folio, correo y teléfono; Strapi (`origen: "compromiso"`) rechaza nombres de pacientes, exige fecha y nada de caso, respeta al responsable acordado y guarda `objetivo` solo si está en el contexto vigente. FORBIDDEN en el grupo y con mensajes entrantes. Aditivo: `tarea.origen` + `compromiso`.
 
-**Pruebas (Strapi local SQLite, datos sintéticos, puerto 1338):** parte 4: pasada A OK, pasada B 420 pasan, 1 omitida (prueba 29 y unitarias de compromisos). Parte 3: pasada B 415 pasan, 1 omitida; prueba 28c (falla del modelo sin reparto ni propuestas y WBR igual; firma, permisos, editar, lo aprobado llega al plan; propuesta de contexto no cambia el vigente hasta aceptarla). Parte 2: pasada A OK; pasada B 402 pasan, 1 omitida. Unitarias del planeador (14): confidencial fuera para quien no lo ve, tareas de casos sin paciente, capacidad, cada motivo de descarte, sin clave = `ModeloNoDisponible`. Prueba 28b: con plan, tarea normal con objetivo y criterio y el correo la trae; **con el modelo fallando o lento, sin plan ni tareas y el correo sale igual**.
+- **Parte 5, plan de dirección general (rama `agente/plan-direccion`, encima de la 4):** el Dr. Parra (nivel `direccion`, sin jornada) recibe cada mañana su plan de estrategia: 90 min (`PLANEADOR_MINUTOS_DIRECCION`) y el enfoque contratos, médicos, campañas (audiencia de las clínicas digitales) e inversión. Como no recibe el correo de las 7:30, su plan sale por su cuenta. El lunes, el reparto abre con el avance por objetivo (lo atrasado arriba; lo confidencial solo a quien lo ve). Arreglo: el planeador ya no le da a supervisión tareas que no recibe.
+
+**Pruebas (Strapi local SQLite, datos sintéticos, puerto 1338):** parte 5: pasada A OK, pasada B 425 pasan, 1 omitida (prueba 28d y unitarias). Parte 4: pasada A OK, pasada B 420 pasan, 1 omitida (prueba 29 y unitarias de compromisos). Parte 3: pasada B 415 pasan, 1 omitida; prueba 28c (falla del modelo sin reparto ni propuestas y WBR igual; firma, permisos, editar, lo aprobado llega al plan; propuesta de contexto no cambia el vigente hasta aceptarla). Parte 2: pasada A OK; pasada B 402 pasan, 1 omitida. Unitarias del planeador (14): confidencial fuera para quien no lo ve, tareas de casos sin paciente, capacidad, cada motivo de descarte, sin clave = `ModeloNoDisponible`. Prueba 28b: con plan, tarea normal con objetivo y criterio y el correo la trae; **con el modelo fallando o lento, sin plan ni tareas y el correo sale igual**.
 
 **Pendiente:** partes 3 (reparto del lunes y WBR del viernes), 4 (compromisos desde /asistente) y 5 (plan del Dr. Parra). Al desplegar: `PLANEADOR_ANTHROPIC_API_KEY` (o `ANTHROPIC_API_KEY`) en Render de Strapi; sin clave no hay plan y todo lo demás sigue igual.
 

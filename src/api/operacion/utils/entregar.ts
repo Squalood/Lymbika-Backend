@@ -43,6 +43,7 @@ function saludo(tipo: TipoEntrega, nombre: string | null) {
   if (tipo === "supervision") return `Hola${n}. Así va el equipo hoy:`;
   if (tipo === "recordatorio") return `Hola${n}, hoy todavía no registras avances. Entra dos minutos y empieza por aquí:`;
   if (tipo === "vencidos") return `Hola${n}. Estas tareas ya pasaron su fecha:`;
+  if (tipo === "plan") return `Buenos días${n}. Tu plan de hoy para construir empresa:`;
   if (tipo === "reparto") return `Hola${n}. Esta es la propuesta de reparto de la semana; apruébala, edítala o recházala en Configuración → Semana:`;
   if (tipo === "mejoras") return `Hola${n}. Esto le enseñó o le pidió el equipo al asistente esta semana; los 3 cambios que más ayudarían:`;
   return null;
@@ -140,7 +141,8 @@ export async function entregar(
   try {
     if (await yaEntregada(strapi, opKey)) return { creada: false, correo: "duplicada" };
     let correo = "sin_smtp";
-    if (SOLO_PANEL.includes(tipo)) correo = "solo_panel";
+    // El plan va dentro del correo de las 7:30; dirección general no lo recibe, así que su plan sale solo.
+    if (SOLO_PANEL.includes(tipo) && !(tipo === "plan" && m?.nivel === "direccion")) correo = "solo_panel";
     else if (!correoActivo(tipo, process.env.OPERACION_CORREO, tipo === "alerta" || (await leerAjustes(strapi)).correoRutinas)) correo = "apagado";
     // Quien recibe el correo de las 7:30 ve su brief en el panel: un correo en la mañana, no dos.
     else if (tipo === "brief" && m && recibeCorreoManana(m)) correo = "solo_panel";

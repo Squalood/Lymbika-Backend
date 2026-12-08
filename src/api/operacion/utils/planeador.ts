@@ -26,7 +26,7 @@ import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { datoDePaciente } from "../../aprendizaje/utils/aprendizajes";
 import { contextoVigente, objetivosDe, seccionesPara, textoContexto } from "../../contexto-empresa/utils/contexto";
 import { entregar, yaEntregada } from "./entregar";
-import { aMinutos, cargarEquipo, diaSemanaLocal, horaLocal, type Miembro } from "./equipo";
+import { aMinutos, cargarEquipo, diaSemanaLocal, horaLocal, puedeRecibir, type Miembro } from "./equipo";
 import { horaManana } from "./manana";
 import { costoEstimadoUsd, ModeloNoDisponible, pedirJsonOSimular, type Simulacion, type UsoModelo } from "./modelo";
 import type { Reporte } from "./rutinas";
@@ -82,7 +82,8 @@ Reglas que no se rompen:
 - Nunca datos de pacientes (nombres, teléfonos, folios, datos clínicos).
 - No repitas una tarea que ya tiene abierta ni una que el planeador ya le dio.
 - Si no hay nada útil que quepa en su tiempo, devuelve "tareas": [] (está bien).
-- Lo de "Reparto de la semana aprobado", si viene, manda sobre tu criterio.`;
+- Lo de "Reparto de la semana aprobado", si viene, manda sobre tu criterio.
+- Si viene "Enfoque de dirección", la persona es dirección general: su plan es de estrategia (contratos, médicos, campañas e inversión), nunca de operación diaria; la línea dice cómo va la empresa hacia sus objetivos y qué decisión o movimiento suyo la acerca más hoy.`;
 
 export type EntradaPlan = {
   persona: { nombre: string; areas: string[]; nivel: string; horas: number; horario: string };
@@ -96,7 +97,16 @@ export type EntradaPlan = {
   delPlaneador: string[];
   cerradas: string[];
   repartoSemana: string | null;
+  /** Solo dirección general: en qué se enfoca su plan. */
+  enfoque?: string | null;
 };
+
+/** Dirección general (Dr. Parra): estrategia, no operación (parte 5). */
+export const ENFOQUE_DIRECCION =
+  "Estrategia, no operación. Sus tareas son de: contratos (convenios con hospitales, aseguradoras, clínicas y empresas), médicos (aliados y red de referencia), campañas (crecer la audiencia de las clínicas digitales y de lymbika.com) e inversión (en qué poner dinero o tiempo esta semana, con el dato que lo sostiene). Nada del día a día de los casos.";
+
+/** Minutos al día que dirección general dedica a su plan (no tiene jornada operativa). */
+export const minutosDireccion = () => Math.max(15, Number(process.env.PLANEADOR_MINUTOS_DIRECCION) || 90);
 
 const abierta = (t: TareaOp) => (ESTADOS_ABIERTOS as readonly string[]).includes(t.estado);
 export const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
@@ -115,6 +125,8 @@ function textoTarea(t: TareaOp) {
  * operación va primero).
  */
 export function capacidad(m: Miembro, s: Snapshot, hoy: string): number {
+  // Dirección general: un bloque fijo para estrategia (no tiene jornada operativa).
+  if (m.nivel === "direccion") return minutosDireccion();
   const total = Math.round(m.horasJornada * 60);
   const carga = s.tareas
     .filter((t) => t.responsableId === m.id && abierta(t) && t.vencimiento && t.vencimiento <= hoy)
@@ -160,6 +172,7 @@ export function entradaPara(
     delPlaneador: mias.filter((t) => abierta(t) && t.origen === "planeador").map(textoTarea),
     cerradas: mias.filter((t) => t.estado === "hecha" && t.completadaEn && t.completadaEn.slice(0, 10) >= hace7).slice(0, 20).map(textoTarea),
     repartoSemana,
+    enfoque: m.nivel === "direccion" ? ENFOQUE_DIRECCION : null,
   };
 }
 
@@ -171,6 +184,7 @@ export function textoUsuario(e: EntradaPlan): string {
     `Minutos disponibles hoy para construir empresa: ${e.capacidadMin}${e.capacidadMin < 15 ? " (no le alcanza: devuelve tareas vacías)" : ""}.`,
     `# Contexto de empresa\n${e.contexto}`,
     `# Objetivos y compromisos (para "objetivo", copia uno tal cual)\n${lista(e.objetivos)}`,
+    e.enfoque ? `# Enfoque de dirección\n${e.enfoque}` : "",
     e.repartoSemana ? `# Reparto de la semana aprobado por dirección (su parte)\n${e.repartoSemana}` : "",
     `# Foto de la operación\n${Object.entries(e.foto).map(([k, v]) => `- ${k}: ${v}`).join("\n")}`,
     `# Sus tareas abiertas\n${lista(e.abiertas)}`,
@@ -221,6 +235,7 @@ export function validarPlan(datos: unknown, e: EntradaPlan, nombresPacientes: re
       : criterio.length < 10 ? "sin criterio de terminado"
       : !objetivo ? "objetivo que no está en el contexto"
       : !tipo ? "tipo inválido"
+      : !puedeRecibir({ nivel: e.persona.nivel }, tipo) ? "tipo que esa persona no recibe"
       : !Number.isInteger(minutos) || minutos < 15 ? "minutos inválidos"
       : usados + minutos > e.capacidadMin ? "no cabe en sus horas"
       : !/^\d{4}-\d{2}-\d{2}$/.test(vence) || vence < e.hoy || vence > e.hasta ? "fecha fuera de los próximos 7 días"
@@ -251,8 +266,13 @@ export async function nombresPacientes(strapi: any): Promise<string[]> {
   return casos.map((c: any) => String(c.fullName ?? "")).filter(Boolean);
 }
 
-/** A quién se le planea: quien tiene jornada y no es dirección (dirección: parte 5). */
-export const recibePlan = (m: Miembro) => m.horasJornada > 0 && m.nivel !== "direccion";
+/**
+ * A quién se le planea: quien tiene jornada y dirección general (su plan es
+ * de estrategia; parte 5). En el reparto de la semana solo entra el equipo
+ * con jornada (`recibeReparto`).
+ */
+export const recibePlan = (m: Miembro) => m.horasJornada > 0 || m.nivel === "direccion";
+export const recibeReparto = (m: Miembro) => m.horasJornada > 0 && m.nivel !== "direccion";
 
 /** Minuto del día en que corre: 45 min antes del correo de la mañana (6:45 por defecto). */
 export const minutoPlaneador = () => Math.max(0, (horaManana() ?? aMinutos("07:30")) - 45);
