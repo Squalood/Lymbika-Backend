@@ -28,10 +28,11 @@ import { recibeCorreoManana, type MetaSemana } from "./manana";
 
 const UID = "api::entrega.entrega";
 
-export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos" | "mejoras";
+export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos" | "mejoras" | "plan" | "reparto" | "propuestas";
 
 /** Lo que se queda solo en el panel: se ve al entrar, no llena la bandeja de correo. */
-export const SOLO_PANEL: readonly TipoEntrega[] = ["excepciones", "pregunta", "reporte_dia"];
+// Las propuestas del viernes van dentro del WBR de dirección.
+export const SOLO_PANEL: readonly TipoEntrega[] = ["excepciones", "pregunta", "reporte_dia", "plan", "propuestas"];
 const MAX_PUNTOS_CORREO = 5;
 const urlAsistente = () => `${(process.env.CLIENT_URL ?? "").replace(/\/$/, "")}/dashboard/asistente`;
 
@@ -42,6 +43,8 @@ function saludo(tipo: TipoEntrega, nombre: string | null) {
   if (tipo === "supervision") return `Hola${n}. Así va el equipo hoy:`;
   if (tipo === "recordatorio") return `Hola${n}, hoy todavía no registras avances. Entra dos minutos y empieza por aquí:`;
   if (tipo === "vencidos") return `Hola${n}. Estas tareas ya pasaron su fecha:`;
+  if (tipo === "plan") return `Buenos días${n}. Tu plan de hoy para construir empresa:`;
+  if (tipo === "reparto") return `Hola${n}. Esta es la propuesta de reparto de la semana; apruébala, edítala o recházala en Configuración → Semana:`;
   if (tipo === "mejoras") return `Hola${n}. Esto le enseñó o le pidió el equipo al asistente esta semana; los 3 cambios que más ayudarían:`;
   return null;
 }
@@ -71,6 +74,7 @@ export function htmlManana(r: Reporte, nombre: string | null = null) {
   const notas = r.notas ?? [];
   const ayer = notas.find((x) => x.startsWith("Ayer")) ?? "";
   const sinTareas = notas.find((x) => x.startsWith("Hoy no tienes")) ?? "";
+  const plan = r.datos?.plan as { linea: string; tareas: Array<{ titulo: string; criterio: string }> } | undefined;
   const metas = ((r.datos?.metas as MetaSemana[] | undefined) ?? [])
     .map((x) => {
       const pct = Math.min(100, Math.round((x.llevas / Math.max(1, x.meta)) * 100));
@@ -83,6 +87,7 @@ export function htmlManana(r: Reporte, nombre: string | null = null) {
 ${filas ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:0 0 18px">${filas}</table>` : `<p style="margin:0 0 18px">${escapar(sinTareas || "Hoy no tienes tareas abiertas.")}</p>`}
 <p style="font-size:13px;font-weight:bold;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px">Ayer</p>
 <p style="margin:0 0 18px;line-height:1.4">${escapar(ayer)}</p>
+${plan ? `<p style="font-size:13px;font-weight:bold;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px">Construir empresa</p><p style="margin:0 0 8px;line-height:1.4">${escapar(plan.linea)}</p>${plan.tareas.length ? `<ul style="padding-left:18px;margin:0 0 18px">${plan.tareas.map((t) => `<li style="margin:0 0 8px;line-height:1.4">${escapar(t.titulo)}<div style="color:#64748b;font-size:13px">Terminado cuando: ${escapar(t.criterio)}</div></li>`).join("")}</ul>` : `<div style="margin:0 0 18px"></div>`}` : ""}
 ${metas ? `<p style="font-size:13px;font-weight:bold;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px">Tu meta de la semana</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:0 0 18px">${metas}</table>` : ""}
 <a href="${urlAsistente()}" style="display:inline-block;background:#1d4ed8;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px">Abrir mi día</a>
 </div>`;
@@ -136,7 +141,8 @@ export async function entregar(
   try {
     if (await yaEntregada(strapi, opKey)) return { creada: false, correo: "duplicada" };
     let correo = "sin_smtp";
-    if (SOLO_PANEL.includes(tipo)) correo = "solo_panel";
+    // El plan va dentro del correo de las 7:30; dirección general no lo recibe, así que su plan sale solo.
+    if (SOLO_PANEL.includes(tipo) && !(tipo === "plan" && m?.nivel === "direccion")) correo = "solo_panel";
     else if (!correoActivo(tipo, process.env.OPERACION_CORREO, tipo === "alerta" || (await leerAjustes(strapi)).correoRutinas)) correo = "apagado";
     // Quien recibe el correo de las 7:30 ve su brief en el panel: un correo en la mañana, no dos.
     else if (tipo === "brief" && m && recibeCorreoManana(m)) correo = "solo_panel";

@@ -41,6 +41,23 @@ export function seccionesCambiadas(antes: readonly Seccion[] | null, despues: re
 }
 
 export default ({ strapi }) => {
+  /** Guarda `secciones` como la versión vigente nueva (la anterior queda reemplazada). null si no cambió nada. */
+  async function nuevaVigente(user: any, secciones: Seccion[], nota: string) {
+    const vigente = await strapi.db.query(UID).findOne({ where: { estado: "vigente" }, orderBy: [{ version: "desc" }] });
+    const cambiadas = seccionesCambiadas(vigente ? validarSecciones(vigente.secciones) : null, secciones);
+    if (vigente && !cambiadas.length) return null;
+    const ultima = await strapi.db.query(UID).findOne({ orderBy: [{ version: "desc" }], select: ["version"] });
+    const version = (ultima?.version ?? 0) + 1;
+    const creada = await strapi.db.transaction(async () => {
+      if (vigente) await strapi.db.query(UID).update({ where: { id: vigente.id }, data: { estado: "reemplazada" } });
+      return strapi.db.query(UID).create({
+        data: { version, estado: "vigente", secciones, nota: nota || null, autor: user.id, aprobadoPor: user.id, aprobadoEn: new Date(), opKey: `contexto:v${version}` },
+      });
+    });
+    await bitacora(user.id, `${nombreDeUsuario(user)} guardó la versión ${version}${cambiadas.length ? ` (${cambiadas.join(", ")})` : ""}${nota ? `: ${nota}` : ""}`, { version, secciones: cambiadas });
+    return { documentId: creada.documentId as string, version, secciones };
+  }
+
   async function bitacora(autorId: number, descripcion: string, cambios: Record<string, unknown>) {
     try {
       await strapi.service("api::actividad.actividad").registrar({
@@ -71,7 +88,7 @@ export default ({ strapi }) => {
       ctx.body = {
         data: {
           actual: actual ? { ...resumen(actual), secciones: validarSecciones(actual.secciones) } : null,
-          versiones: filas.filter((f: any) => f.estado !== "propuesta").map(resumen),
+          versiones: filas.filter((f: any) => f.estado === "vigente" || f.estado === "reemplazada").map(resumen),
           propuestas: filas.filter((f: any) => f.estado === "propuesta").map((f: any) => ({ ...resumen(f), secciones: validarSecciones(f.secciones) })),
           titulos: TITULO_SECCION,
         },
@@ -90,19 +107,35 @@ export default ({ strapi }) => {
         return ctx.badRequest(e.message);
       }
       const nota = typeof d.nota === "string" ? d.nota.trim().slice(0, 300) : "";
-      const vigente = await strapi.db.query(UID).findOne({ where: { estado: "vigente" }, orderBy: [{ version: "desc" }] });
-      const cambiadas = seccionesCambiadas(vigente ? validarSecciones(vigente.secciones) : null, secciones);
-      if (vigente && !cambiadas.length) return ctx.badRequest("No hay cambios.");
-      const ultima = await strapi.db.query(UID).findOne({ orderBy: [{ version: "desc" }], select: ["version"] });
-      const version = (ultima?.version ?? 0) + 1;
-      const creada = await strapi.db.transaction(async () => {
-        if (vigente) await strapi.db.query(UID).update({ where: { id: vigente.id }, data: { estado: "reemplazada" } });
-        return strapi.db.query(UID).create({
-          data: { version, estado: "vigente", secciones, nota: nota || null, autor: user.id, aprobadoPor: user.id, aprobadoEn: new Date(), opKey: `contexto:v${version}` },
-        });
-      });
-      await bitacora(user.id, `${nombreDeUsuario(user)} guardó la versión ${version}${cambiadas.length ? ` (${cambiadas.join(", ")})` : ""}${nota ? `: ${nota}` : ""}`, { version, secciones: cambiadas });
-      ctx.body = { data: { documentId: creada.documentId, version, secciones } };
+      const r = await nuevaVigente(user, secciones, nota);
+      if (!r) return ctx.badRequest("No hay cambios.");
+      ctx.body = { data: r };
+    },
+
+    // POST /contexto-empresa/propuestas/:documentId — { data: { accion: "aceptar" | "rechazar" } }
+    // Un cambio propuesto (del WBR) solo entra al contexto si dirección lo acepta aquí.
+    async decidirPropuesta(ctx) {
+      const user = ctx.state.user;
+      if (!user) return ctx.unauthorized();
+      if (!(await esDireccion(strapi, user.id))) return ctx.forbidden("Solo dirección acepta cambios al contexto de empresa.");
+      const accion = ctx.request.body?.data?.accion;
+      if (accion !== "aceptar" && accion !== "rechazar") return ctx.badRequest("accion: aceptar o rechazar.");
+      const p = await strapi.db.query(UID).findOne({ where: { documentId: String(ctx.params.documentId) } });
+      if (!p) return ctx.notFound("No encontré esa propuesta.");
+      if (p.estado !== "propuesta") {
+        ctx.status = 409;
+        ctx.body = { data: null, error: { status: 409, name: "ConflictError", message: `Esa propuesta ya está ${p.estado}.` } };
+        return;
+      }
+      if (accion === "rechazar") {
+        await strapi.db.query(UID).update({ where: { id: p.id }, data: { estado: "rechazada", aprobadoPor: user.id, aprobadoEn: new Date() } });
+        await bitacora(user.id, `${nombreDeUsuario(user)} rechazó la propuesta v${p.version}`, { propuesta: p.version, estado: "rechazada" });
+        ctx.body = { data: { estado: "rechazada" } };
+        return;
+      }
+      const r = await nuevaVigente(user, validarSecciones(p.secciones), `Acepta la propuesta v${p.version}: ${p.nota ?? ""}`.slice(0, 300));
+      await strapi.db.query(UID).update({ where: { id: p.id }, data: { estado: "aceptada", aprobadoPor: user.id, aprobadoEn: new Date() } });
+      ctx.body = { data: { estado: "aceptada", ...(r ?? { sinCambios: true }) } };
     },
   };
 };

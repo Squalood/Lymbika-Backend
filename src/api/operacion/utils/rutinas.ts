@@ -17,6 +17,7 @@ import { avisoEquipo, diasAtraso, itemsDireccion, porPersona, textoDias, vencido
 import { casosSinMovimiento, contactosDelDia, cumplimientoPorPersona, listaRosa, type RutinaEsperada } from "./jornada";
 import type { CasoOp, EstudioOp, Snapshot, TareaOp } from "./snapshot";
 import { ESTADOS_ABIERTOS } from "./tipos";
+import { itemsConstruccion, type Construccion, type PropuestaViernes } from "./semana";
 
 export type Item = {
   texto: string;
@@ -550,7 +551,7 @@ export function planeacion(equipo: Miembro[], s: Snapshot, hoy: string): Reporte
   };
 }
 
-export function wbr(lector: Miembro, s: Snapshot, hoy: string, ahora: Date): Reporte {
+export function wbr(lector: Miembro, s: Snapshot, hoy: string, ahora: Date, semana: { construccion: Construccion; propuestas: PropuestaViernes[] } | null = null): Reporte {
   const desde = sumarDias(hoy, -6);
   const ahoraIso = ahora.toISOString();
   const cirugias = s.casos.filter((c) => c.surgeryDate && c.estado !== "closed_lost");
@@ -591,6 +592,12 @@ export function wbr(lector: Miembro, s: Snapshot, hoy: string, ahora: Date): Rep
     { texto: `Cirugías: ${realizadas.length} realizadas esta semana, ${programadas.length} programadas en 7 días`, impacto: 90 },
     { texto: `Prospectos: ${prospectos.length} abiertos; ${avanzaron} avanzaron de etapa en la semana`, impacto: 70 },
   ];
+  // Construir empresa (semana.ts): tareas del planeador y, para dirección, las propuestas del viernes.
+  if (semana) {
+    items.push(...itemsConstruccion(semana.construccion, semana.propuestas));
+    datos.construccion = semana.construccion;
+    if (semana.propuestas.length) datos.propuestas = semana.propuestas;
+  }
   return { titulo: `WBR · semana al ${hoy}`, items, datos, notas: ["ND = el dato no está en el sistema."] };
 }
 

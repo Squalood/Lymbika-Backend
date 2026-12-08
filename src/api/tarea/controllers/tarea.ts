@@ -25,6 +25,8 @@
  */
 
 import { asignarSiguiente } from "../../operacion/utils/captura";
+import { datoDePacienteSinFechas, nombresPacientes, norm } from "../../operacion/utils/planeador";
+import { contextoVigente, objetivosDe } from "../../contexto-empresa/utils/contexto";
 import { createHash } from "node:crypto";
 import { factories } from "@strapi/strapi";
 import {
@@ -51,7 +53,8 @@ const UID = "api::tarea.tarea";
 const ESTADOS = ["pendiente", "en_curso", "bloqueada", "hecha", "cancelada"] as const;
 const ABIERTOS = ["pendiente", "en_curso", "bloqueada"];
 const PRIORIDADES = ["normal", "alta", "urgente"];
-const ORIGENES = ["manual", "agente", "deteccion", "seguimiento_paciente", "estudio", "whatsapp", "escalamiento", "medico"];
+// "compromiso": lo que el equipo acordó («quedamos en…» o un chat pegado en /asistente), aprobado con el botón.
+const ORIGENES = ["manual", "agente", "deteccion", "seguimiento_paciente", "estudio", "whatsapp", "escalamiento", "medico", "compromiso"];
 const MAX_TITULO = 200;
 /** Hasta cuántos días adelante se acepta una fecha de compromiso. */
 const MAX_DIAS_COMPROMISO = 30;
@@ -145,6 +148,9 @@ export function dtoTarea(fila) {
     bloqueadaDesde: fila.bloqueadaDesde ?? null,
     opKey: fila.opKey,
     proyecto: fila.proyecto ?? null,
+    // Del planeador: a qué objetivo del contexto aporta y cuándo cuenta como terminada.
+    objetivo: fila.objetivo ?? null,
+    criterio: fila.criterio ?? null,
     fechaCompromiso: fila.fechaCompromiso ?? null,
     diasAtraso: diasAtraso({ estado: fila.estado, vencimiento: fila.vencimiento ?? null }, hoyLocal()),
     pideCompromiso: pideCompromiso({ estado: fila.estado, vencimiento: fila.vencimiento ?? null, fechaCompromiso: fila.fechaCompromiso ?? null }, hoyLocal()),
@@ -351,6 +357,22 @@ export default factories.createCoreController(UID, ({ strapi }) => {
         return ctx.forbidden("Solo quien tiene acceso a lo confidencial puede crear este tipo de tarea.");
       }
       if (aCiegas && data.responsable != null) return ctx.badRequest("Esta tarea la asigna el sistema.");
+      // Compromiso del equipo: sin caso, con fecha y sin datos de pacientes (el
+      // texto viene de una conversación o de un chat pegado: nunca se guarda
+      // nada que identifique a un paciente).
+      let objetivo: string | null = null;
+      if (origen === "compromiso") {
+        if (data.caso != null) return ctx.badRequest("Un compromiso del equipo no va ligado a un caso.");
+        if (!data.vencimiento) return ctx.badRequest("Un compromiso lleva fecha (vencimiento).");
+        const dato = datoDePacienteSinFechas(titulo, await nombresPacientes(strapi));
+        if (dato) return ctx.badRequest(`No se guarda: ${dato} Escríbelo sin datos del paciente.`);
+        // El objetivo solo se guarda si es uno del contexto de empresa vigente (copiado tal cual).
+        if (typeof data.objetivo === "string" && data.objetivo.trim()) {
+          const ctxEmpresa = await contextoVigente(strapi);
+          const o = ctxEmpresa ? objetivosDe(ctxEmpresa.secciones).find((x) => norm(x.texto) === norm(data.objetivo)) : null;
+          objetivo = o?.texto ?? null;
+        }
+      }
       const minutos = Number.isInteger(data.minutosEstimados) ? data.minutosEstimados : (MINUTOS_POR_TIPO[tipo] ?? 30);
       if (minutos < 1 || minutos > 480) return ctx.badRequest("minutosEstimados debe estar entre 1 y 480.");
 
@@ -383,7 +405,9 @@ export default factories.createCoreController(UID, ({ strapi }) => {
 
       // Capacidad: el agente no asigna más de lo que cabe en la jornada.
       let sugeridoId: number | null = null;
-      if (origen !== "manual" && !deCitas && !proyecto) {
+      // Un compromiso es de quien quedó en hacerlo: no se reparte por carga.
+      const acordado = origen === "compromiso" && responsableId != null;
+      if (origen !== "manual" && !deCitas && !proyecto && !acordado) {
         const [equipo, tareas] = await Promise.all([cargarEquipo(strapi), cargarTareasAbiertas(strapi)]);
         const e = elegirResponsable(equipo, tareas, tipo, minutos, { preferidoId: responsableId });
         if (e.responsable) responsableId = e.responsable.id;
@@ -440,6 +464,7 @@ export default factories.createCoreController(UID, ({ strapi }) => {
             opKey: data.opKey,
             autor: user.id,
             proyecto: proyecto?.clave ?? null,
+            objetivo,
           } as any,
         });
         const fila = await strapi.db.query(UID).findOne({ where: { id: creada.id }, populate: POPULATE });

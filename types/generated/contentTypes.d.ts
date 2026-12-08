@@ -644,7 +644,7 @@ export interface ApiAprendizajeAprendizaje extends Struct.CollectionTypeSchema {
         maxLength: 200;
       }>;
     origen: Schema.Attribute.Enumeration<
-      ['correccion', 'rechazo', 'sugerencia', 'pregunta_sin_respuesta']
+      ['correccion', 'rechazo', 'sugerencia', 'pregunta_sin_respuesta', 'wbr']
     > &
       Schema.Attribute.Required;
     persona: Schema.Attribute.Relation<
@@ -1138,7 +1138,7 @@ export interface ApiContextoEmpresaContextoEmpresa
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
     estado: Schema.Attribute.Enumeration<
-      ['vigente', 'reemplazada', 'propuesta', 'rechazada']
+      ['vigente', 'reemplazada', 'propuesta', 'aceptada', 'rechazada']
     > &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'vigente'>;
@@ -1334,6 +1334,9 @@ export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
         'vencidos',
         'manana',
         'mejoras',
+        'plan',
+        'reparto',
+        'propuestas',
       ]
     > &
       Schema.Attribute.Required;
@@ -2937,6 +2940,10 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
+    criterio: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 300;
+      }>;
     estado: Schema.Attribute.Enumeration<
       ['pendiente', 'en_curso', 'bloqueada', 'hecha', 'cancelada']
     > &
@@ -2965,6 +2972,10 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
       Schema.Attribute.SetMinMaxLength<{
         maxLength: 1000;
       }>;
+    objetivo: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 200;
+      }>;
     opKey: Schema.Attribute.String &
       Schema.Attribute.Required &
       Schema.Attribute.Unique;
@@ -2978,6 +2989,8 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
         'whatsapp',
         'escalamiento',
         'medico',
+        'planeador',
+        'compromiso',
       ]
     > &
       Schema.Attribute.DefaultTo<'manual'>;

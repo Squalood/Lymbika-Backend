@@ -11,5 +11,6 @@ export default {
   routes: [
     { method: 'GET', path: '/contexto-empresa', handler: 'contexto-empresa.ver', config: equipo },
     { method: 'PUT', path: '/contexto-empresa', handler: 'contexto-empresa.guardar', config: equipo },
+    { method: 'POST', path: '/contexto-empresa/propuestas/:documentId', handler: 'contexto-empresa.decidirPropuesta', config: equipo },
   ],
 };

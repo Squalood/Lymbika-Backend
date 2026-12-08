@@ -183,6 +183,8 @@ export default {
       forzar: body.forzar !== false,
       repetir: body.repetir === true,
       soloUserId,
+      // Planeador sin modelo (pruebas): solo fuera de producción.
+      simular: process.env.NODE_ENV !== "production" && ["ok", "falla", "lento"].includes(body.simular) ? body.simular : null,
     });
     ctx.body = { data: r };
   },

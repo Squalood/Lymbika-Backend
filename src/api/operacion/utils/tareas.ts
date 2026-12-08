@@ -22,7 +22,11 @@ export type NuevaTarea = {
   tipo: TipoTrabajo;
   vencimiento?: string | null;
   prioridad?: "normal" | "alta" | "urgente";
-  origen: "agente" | "deteccion" | "seguimiento_paciente" | "estudio" | "whatsapp" | "escalamiento" | "manual" | "medico";
+  origen: "agente" | "deteccion" | "seguimiento_paciente" | "estudio" | "whatsapp" | "escalamiento" | "manual" | "medico" | "planeador" | "compromiso";
+  /** Objetivo o compromiso del contexto de empresa al que sirve (planeador). */
+  objetivo?: string | null;
+  /** Cómo se sabe que quedó terminada (planeador). */
+  criterio?: string | null;
   /** Detalle visible en el pendiente (p. ej. lo que pidió el médico). */
   motivo?: string | null;
   estudioDocumentId?: string | null;
@@ -97,6 +101,8 @@ export async function crearTareaServidor(strapi: any, t: NuevaTarea, ctx?: Conte
         responsable: responsableId,
         responsableSugerido: sugeridoId,
         autor: t.autorId ?? null,
+        objetivo: t.objetivo?.slice(0, 200) ?? null,
+        criterio: t.criterio?.slice(0, 300) ?? null,
         opKey: t.opKey,
       } as any,
     });

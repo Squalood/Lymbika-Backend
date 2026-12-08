@@ -12,7 +12,7 @@ import { esFechaValida } from "../../case/utils/alcance";
 import { miembroPorId } from "../../operacion/utils/equipo";
 
 const UID = "api::entrega.entrega";
-const TIPOS = ["manana", "brief", "excepciones", "reporte_dia", "pregunta", "supervision", "planeacion", "wbr", "alerta", "cierre", "recordatorio", "vencidos", "mejoras"];
+const TIPOS = ["manana", "brief", "excepciones", "reporte_dia", "pregunta", "supervision", "planeacion", "wbr", "alerta", "cierre", "recordatorio", "vencidos", "mejoras", "plan", "reparto", "propuestas"];
 const ESTADOS_RESPUESTA = ["en_curso", "bloqueada", "hecha"];
 
 const dto = (e: any) => ({

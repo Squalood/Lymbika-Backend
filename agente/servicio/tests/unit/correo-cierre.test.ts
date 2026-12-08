@@ -32,7 +32,7 @@ it("nombres sin espacios dobles", () => {
 describe("correos digeribles (dic-2026)", () => {
   it("excepciones, preguntas y reporte del día se quedan en el panel; brief y supervisión salen", async () => {
     const { SOLO_PANEL } = await import("../../../../src/api/operacion/utils/entregar.ts");
-    expect([...SOLO_PANEL].sort()).toEqual(["excepciones", "pregunta", "reporte_dia"]);
+    expect([...SOLO_PANEL].sort()).toEqual(["excepciones", "plan", "pregunta", "propuestas", "reporte_dia"]) // el plan va en el correo de las 7:30; las propuestas, en el WBR;
     expect(SOLO_PANEL.includes("brief")).toBe(false);
     expect(SOLO_PANEL.includes("supervision")).toBe(false);
   });

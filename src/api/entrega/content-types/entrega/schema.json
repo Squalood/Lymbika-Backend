@@ -27,7 +27,10 @@
         "recordatorio",
         "vencidos",
         "manana",
-        "mejoras"
+        "mejoras",
+        "plan",
+        "reparto",
+        "propuestas"
       ],
       "required": true
     },

@@ -112,7 +112,9 @@
         "estudio",
         "whatsapp",
         "escalamiento",
-        "medico"
+        "medico",
+        "planeador",
+        "compromiso"
       ],
       "default": "manual"
     },
@@ -172,6 +174,14 @@
       "type": "relation",
       "relation": "manyToOne",
       "target": "api::estudio.estudio"
+    },
+    "objetivo": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "criterio": {
+      "type": "text",
+      "maxLength": 300
     }
   }
 }

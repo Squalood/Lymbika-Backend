@@ -232,7 +232,9 @@ export function textoTareaCorreo(t: TareaOp, hoy: string): string {
 
 // ── El reporte ──────────────────────────────────────────────────────────────
 
-export function correoManana(m: Miembro, s: Snapshot, regs: RegistroDia[], hoy: string, ayer: string): Reporte {
+export type PlanDelDia = { linea: string; tareas: Array<{ titulo: string; criterio: string; documentId: string }> };
+
+export function correoManana(m: Miembro, s: Snapshot, regs: RegistroDia[], hoy: string, ayer: string, plan: PlanDelDia | null = null): Reporte {
   const tareas = cincoTareas(m, s, hoy);
   const items: Item[] = tareas.map((t) => ({ texto: textoTareaCorreo(t, hoy), folio: t.folio, caso: t.confidencial ? null : t.casoDocumentId, tarea: t.documentId, impacto: 0 }));
   const a = comoTeFueAyer(m, s, regs, ayer);
@@ -242,10 +244,12 @@ export function correoManana(m: Miembro, s: Snapshot, regs: RegistroDia[], hoy: 
     ...metas.map((x) => `Meta de la semana · ${x.nombre}: llevas ${x.llevas} de ${x.meta} (la semana pasada ${x.semanaPasada}).`),
   ];
   if (!tareas.length) notas.unshift("Hoy no tienes tareas abiertas en el sistema.");
+  // Planeador (si corrió y salió bien): cómo va la empresa y su parte hoy. Si no, el correo es el de siempre.
+  if (plan) notas.push(`Construir empresa: ${plan.linea}`, ...plan.tareas.map((t) => `· ${t.titulo} (terminado cuando: ${t.criterio})`));
   return {
     titulo: `Tu día · ${hoy}`,
     items,
     notas,
-    datos: { ayer: a, metas, tareas: tareas.length },
+    datos: { ayer: a, metas, tareas: tareas.length, ...(plan ? { plan } : {}) },
   };
 }
