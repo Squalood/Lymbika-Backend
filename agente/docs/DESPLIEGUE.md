@@ -73,7 +73,8 @@ No son del servicio aparte, pero el asistente depende de ellas:
 
 | Variable | Para qué |
 |---|---|
-| `OPERACION_CRON` | `true` enciende las rutinas del equipo: brief, seguimiento 13:30 y 17:00, supervisión 17:30, cierre para dirección y detección |
+| `OPERACION_CRON` | `true` enciende las rutinas del equipo: brief, seguimiento 13:30 y 17:00, supervisión 17:30, cierre para dirección médica, resumen del día para dirección general (19:00) y detección |
+| `RESUMEN_DIA_HORA` | Opcional. Hora (HH:MM, Juárez) del resumen del día de dirección general; por defecto `19:00` |
 | `OPERACION_DIAS` | Días hábiles, por defecto `1-5` |
 | `OPERACION_CORREO` | `false` apaga el correo de las rutinas: siguen en el panel "Hoy". Interruptor del servidor; dirección también lo apaga desde `/dashboard/configuracion`. Las alertas de urgencia siempre salen |
 | `RESUMENES_CRON`, `RESUMEN_DIRECCION_EMAILS` | Resúmenes por correo |

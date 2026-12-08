@@ -9,6 +9,16 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Resumen del día para el Dr. Parra — 7 de diciembre de 2026 (PR sin fusionar)
+
+**Pedido:** «resumen del día para el doctor Parra de toda la actividad», con los pacientes en el correo (nombre de pila y folio, decisión de la usuaria).
+- **Rutina `resumen_dia`** (`operacion/utils/resumen-dia.ts`), 19:00 en días hábiles, solo `nivelEquipo: direccion`; reemplaza para él al cierre del día, que queda para dirección médica. Hora con `RESUMEN_DIA_HORA` (opcional). Sin modelo: todo son cuentas; lo que no está es ND.
+- **Contenido:** una línea contra el día hábil anterior; casos nuevos por canal, los que avanzaron de etapa, cotizaciones con movimiento y cirugías de hoy y los próximos 7 días; equipo (cerradas, vencidas, bloqueadas, cumplimiento por persona, contactos); construir empresa (tareas del planeador, compromisos, objetivos atrasados); asistente (registros aprobados, preguntas sin respuesta); lo que espera de él (top 5); dinero solo si ve lo confidencial.
+- **Pacientes:** en el panel, nombre completo; en el correo, «María · LYM-…». Nunca datos clínicos (ni procedimiento): en el correo, lo que espera de él va por clase, no por título.
+- **Panel:** se muestra en el mismo lugar que el cierre (`hoy.cierre`).
+- **Archivos compartidos:** `src/api/entrega/` (enum `resumen_dia` en schema y controlador), `types/generated/contentTypes.d.ts`.
+- Pruebas: unitaria `resumen-dia.test.ts` (panel/correo, ND, solo dirección, hora); 19 ajustada (dirección ya no recibe el cierre; recibe el resumen). `probar.sh`: 53 archivos, 430 aprobadas y 1 omitida. Sin revisión de Adrián.
+
 ### Contexto de empresa y planeador con IA — 7 de diciembre de 2026 (PR sin fusionar, partes 1 a 5)
 
 **Encargo:** que el sistema planee el trabajo de construir empresa, no solo la operación. Un PR por parte; rama `agente/contexto-empresa` (parte 1, PR #53 backend y #67 frontend) y `agente/planeador` (parte 2, encima de la 1).

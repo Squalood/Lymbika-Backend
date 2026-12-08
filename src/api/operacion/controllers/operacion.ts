@@ -259,7 +259,8 @@ export default {
     const comunes = resto.filter((t: any) => !escalados.includes(t) && !confidenciales.includes(t) && !bloqueadas.includes(t));
     const ultimoBrief = entregas.find((e: any) => e.tipo === "brief") ?? null;
     const supervision = entregas.find((e: any) => e.tipo === "supervision" && e.fecha === hoy) ?? null;
-    const cierre = entregas.find((e: any) => e.tipo === "cierre") ?? null;
+    // Dirección general recibe el resumen del día en lugar del cierre (dic-2026): se muestra en el mismo lugar.
+    const cierre = entregas.find((e: any) => e.tipo === "cierre" || e.tipo === "resumen_dia") ?? null;
 
     // Ritmo del día: en jornada, avance, 90 min sin avance y siguiente tarea.
     const enJornada = Boolean(m && m.horasJornada > 0 && dentroDeHorario(m, ahora));

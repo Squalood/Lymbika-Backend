@@ -160,12 +160,16 @@ describe("prueba 19: configuración, panel Hoy, ritmo y avisos", () => {
     expect(c.bitacora.some((b: any) => /correo de las rutinas apagado/.test(b.texto))).toBe(true);
   });
 
-  it("cierre para dirección: cumplimiento por persona, contactos y casos sin movimiento; también en su panel", async () => {
-    const r = await api(dir, "POST", "/operacion/rutinas/cierre", { forzar: true, repetir: true, destinatario: s.fase2.equipo.direccion.documentId });
+  it("dirección general: resumen del día (ya no el cierre), con cumplimiento, contactos y casos sin movimiento en su panel", async () => {
+    const cierre = await api(dir, "POST", "/operacion/rutinas/cierre", { forzar: true, repetir: true, destinatario: s.fase2.equipo.direccion.documentId });
+    expect(cierre.status).toBe(200);
+    expect(cierre.json.data.resultados).toEqual([]); // el cierre queda para dirección médica
+    const r = await api(dir, "POST", "/operacion/rutinas/resumen_dia", { forzar: true, repetir: true, destinatario: s.fase2.equipo.direccion.documentId });
     expect(r.status).toBe(200);
     expect(r.json.data.resultados[0]).toMatchObject({ entregada: true });
     const hoy = (await api(dir, "GET", "/operacion/hoy")).json.data;
-    expect(hoy.cierre.titulo).toMatch(/^Cierre del día · \d{4}-\d{2}-\d{2}$/);
+    expect(hoy.cierre.titulo).toMatch(/^Resumen del día · \d{4}-\d{2}-\d{2}$/);
+    expect(JSON.stringify(hoy.cierre.contenido)).toMatch(/Casos nuevos: \d+/);
     expect(hoy.direccion.cumplimiento.some((c: any) => c.persona === "Ramona Ritmo")).toBe(true);
     expect(hoy.direccion.contactos).toHaveProperty("porCanal");
     expect(hoy.direccion.sinMovimiento.total).toBeGreaterThanOrEqual(0);
