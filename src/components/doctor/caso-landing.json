@@ -1,0 +1,65 @@
+{
+  "collectionName": "components_doctor_caso_landings",
+  "info": {
+    "displayName": "caso-landing",
+    "icon": "user",
+    "description": "Caso de paciente en la landing del médico (\"Me salió la creatinina alta\"): qué ofrece, qué incluye y a dónde llevan los botones."
+  },
+  "options": {},
+  "attributes": {
+    "chip": {
+      "type": "string",
+      "required": true
+    },
+    "titulo": {
+      "type": "string"
+    },
+    "frase": {
+      "type": "text"
+    },
+    "oferta": {
+      "type": "string"
+    },
+    "incluye": {
+      "type": "component",
+      "component": "plus.plus",
+      "repeatable": true
+    },
+    "precioTexto": {
+      "type": "string"
+    },
+    "nota": {
+      "type": "string"
+    },
+    "boton": {
+      "type": "string"
+    },
+    "destino": {
+      "type": "enumeration",
+      "default": "agenda",
+      "enum": [
+        "agenda",
+        "mensajes",
+        "creatinina",
+        "cateter"
+      ]
+    },
+    "botonSecundario": {
+      "type": "string"
+    },
+    "destinoSecundario": {
+      "type": "enumeration",
+      "enum": [
+        "agenda",
+        "mensajes",
+        "creatinina",
+        "cateter",
+        "estudios"
+      ]
+    },
+    "motivo": {
+      "type": "text"
+    }
+  },
+  "config": {}
+}

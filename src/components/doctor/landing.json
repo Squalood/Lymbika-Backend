@@ -1,0 +1,41 @@
+{
+  "collectionName": "components_doctor_landings",
+  "info": {
+    "displayName": "landing",
+    "icon": "layout",
+    "description": "Datos propios de la landing del médico (p. ej. drakareniracheta.com): consultorio, calificación de Google y aviso de urgencias. Lo general de Lymbika (COFEPRIS, aviso de privacidad) vive en site-config."
+  },
+  "options": {},
+  "attributes": {
+    "etiqueta": {
+      "type": "string"
+    },
+    "consultorio": {
+      "type": "string"
+    },
+    "hospital": {
+      "type": "relation",
+      "relation": "oneToOne",
+      "target": "api::hospital.hospital"
+    },
+    "mapsUrl": {
+      "type": "string"
+    },
+    "googleCalificacion": {
+      "type": "decimal",
+      "min": 0,
+      "max": 5
+    },
+    "googleOpiniones": {
+      "type": "integer",
+      "min": 0
+    },
+    "googleResenasUrl": {
+      "type": "string"
+    },
+    "textoUrgencias": {
+      "type": "text"
+    }
+  },
+  "config": {}
+}

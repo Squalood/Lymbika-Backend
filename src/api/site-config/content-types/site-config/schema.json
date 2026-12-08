@@ -5,7 +5,7 @@
     "singularName": "site-config",
     "pluralName": "site-configs",
     "displayName": "Site Config",
-    "description": "Constantes globales del frontend: contacto, redes, nombre de la membresia y tipo de cambio"
+    "description": "Constantes globales del frontend: contacto, redes, nombre de la membresia, tipo de cambio y avisos legales (COFEPRIS, privacidad)"
   },
   "options": {
     "draftAndPublish": false
@@ -37,6 +37,12 @@
     "exchangeRateUsd": {
       "type": "decimal",
       "min": 1
+    },
+    "avisoCofepris": {
+      "type": "string"
+    },
+    "avisoPrivacidadUrl": {
+      "type": "string"
     }
   }
 }

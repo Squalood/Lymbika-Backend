@@ -1249,6 +1249,11 @@ export interface ApiDoctorDoctor extends Struct.CollectionTypeSchema {
       true
     >;
     instagram: Schema.Attribute.String;
+    landing: Schema.Attribute.Component<'doctor.landing', false>;
+    landingCasos: Schema.Attribute.Component<'doctor.caso-landing', true>;
+    landingHistorias: Schema.Attribute.Component<'doctor.historia', true>;
+    landingPreguntas: Schema.Attribute.Component<'item.faq-item', true>;
+    landingServicios: Schema.Attribute.Component<'feature.features', true>;
     languagesSpoken: Schema.Attribute.String;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
@@ -2681,7 +2686,7 @@ export interface ApiServiceService extends Struct.CollectionTypeSchema {
 export interface ApiSiteConfigSiteConfig extends Struct.SingleTypeSchema {
   collectionName: 'site_configs';
   info: {
-    description: 'Constantes globales del frontend: contacto, redes, nombre de la membresia y tipo de cambio';
+    description: 'Constantes globales del frontend: contacto, redes, nombre de la membresia, tipo de cambio y avisos legales (COFEPRIS, privacidad)';
     displayName: 'Site Config';
     pluralName: 'site-configs';
     singularName: 'site-config';
@@ -2691,6 +2696,8 @@ export interface ApiSiteConfigSiteConfig extends Struct.SingleTypeSchema {
   };
   attributes: {
     address: Schema.Attribute.Text;
+    avisoCofepris: Schema.Attribute.String;
+    avisoPrivacidadUrl: Schema.Attribute.String;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;

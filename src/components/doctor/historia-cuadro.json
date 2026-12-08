@@ -1,0 +1,24 @@
+{
+  "collectionName": "components_doctor_historia_cuadros",
+  "info": {
+    "displayName": "historia-cuadro",
+    "icon": "picture",
+    "description": "Cuadro de una historia: imagen o video con texto encima, o solo texto."
+  },
+  "options": {},
+  "attributes": {
+    "archivo": {
+      "type": "media",
+      "multiple": false,
+      "required": false,
+      "allowedTypes": [
+        "images",
+        "videos"
+      ]
+    },
+    "texto": {
+      "type": "text"
+    }
+  },
+  "config": {}
+}

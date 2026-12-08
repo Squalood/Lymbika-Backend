@@ -1,0 +1,40 @@
+{
+  "collectionName": "components_doctor_historias",
+  "info": {
+    "displayName": "historia",
+    "icon": "play",
+    "description": "Historia de la landing del médico (círculo con miniatura que se abre en cuadros)."
+  },
+  "options": {},
+  "attributes": {
+    "titulo": {
+      "type": "string",
+      "required": true
+    },
+    "miniatura": {
+      "type": "media",
+      "multiple": false,
+      "required": false,
+      "allowedTypes": [
+        "images"
+      ]
+    },
+    "cuadros": {
+      "type": "component",
+      "component": "doctor.historia-cuadro",
+      "repeatable": true
+    },
+    "boton": {
+      "type": "string"
+    },
+    "caso": {
+      "type": "integer",
+      "min": 1
+    },
+    "agregarResenas": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "config": {}
+}

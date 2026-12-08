@@ -100,6 +100,34 @@ export interface ContactContact extends Struct.ComponentSchema {
   };
 }
 
+export interface DoctorCasoLanding extends Struct.ComponentSchema {
+  collectionName: 'components_doctor_caso_landings';
+  info: {
+    description: 'Caso de paciente en la landing del m\u00E9dico ("Me sali\u00F3 la creatinina alta"): qu\u00E9 ofrece, qu\u00E9 incluye y a d\u00F3nde llevan los botones.';
+    displayName: 'caso-landing';
+    icon: 'user';
+  };
+  attributes: {
+    boton: Schema.Attribute.String;
+    botonSecundario: Schema.Attribute.String;
+    chip: Schema.Attribute.String & Schema.Attribute.Required;
+    destino: Schema.Attribute.Enumeration<
+      ['agenda', 'mensajes', 'creatinina', 'cateter']
+    > &
+      Schema.Attribute.DefaultTo<'agenda'>;
+    destinoSecundario: Schema.Attribute.Enumeration<
+      ['agenda', 'mensajes', 'creatinina', 'cateter', 'estudios']
+    >;
+    frase: Schema.Attribute.Text;
+    incluye: Schema.Attribute.Component<'plus.plus', true>;
+    motivo: Schema.Attribute.Text;
+    nota: Schema.Attribute.String;
+    oferta: Schema.Attribute.String;
+    precioTexto: Schema.Attribute.String;
+    titulo: Schema.Attribute.String;
+  };
+}
+
 export interface DoctorDoctor extends Struct.ComponentSchema {
   collectionName: 'components_doctor_doctors';
   info: {
@@ -113,6 +141,75 @@ export interface DoctorDoctor extends Struct.ComponentSchema {
     mapsEmbedUrl: Schema.Attribute.Text;
     name: Schema.Attribute.String;
     points: Schema.Attribute.Blocks;
+  };
+}
+
+export interface DoctorHistoria extends Struct.ComponentSchema {
+  collectionName: 'components_doctor_historias';
+  info: {
+    description: 'Historia de la landing del m\u00E9dico (c\u00EDrculo con miniatura que se abre en cuadros).';
+    displayName: 'historia';
+    icon: 'play';
+  };
+  attributes: {
+    agregarResenas: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
+    boton: Schema.Attribute.String;
+    caso: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 1;
+        },
+        number
+      >;
+    cuadros: Schema.Attribute.Component<'doctor.historia-cuadro', true>;
+    miniatura: Schema.Attribute.Media<'images'>;
+    titulo: Schema.Attribute.String & Schema.Attribute.Required;
+  };
+}
+
+export interface DoctorHistoriaCuadro extends Struct.ComponentSchema {
+  collectionName: 'components_doctor_historia_cuadros';
+  info: {
+    description: 'Cuadro de una historia: imagen o video con texto encima, o solo texto.';
+    displayName: 'historia-cuadro';
+    icon: 'picture';
+  };
+  attributes: {
+    archivo: Schema.Attribute.Media<'images' | 'videos'>;
+    texto: Schema.Attribute.Text;
+  };
+}
+
+export interface DoctorLanding extends Struct.ComponentSchema {
+  collectionName: 'components_doctor_landings';
+  info: {
+    description: 'Datos propios de la landing del m\u00E9dico (p. ej. drakareniracheta.com): consultorio, calificaci\u00F3n de Google y aviso de urgencias. Lo general de Lymbika (COFEPRIS, aviso de privacidad) vive en site-config.';
+    displayName: 'landing';
+    icon: 'layout';
+  };
+  attributes: {
+    consultorio: Schema.Attribute.String;
+    etiqueta: Schema.Attribute.String;
+    googleCalificacion: Schema.Attribute.Decimal &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 5;
+          min: 0;
+        },
+        number
+      >;
+    googleOpiniones: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 0;
+        },
+        number
+      >;
+    googleResenasUrl: Schema.Attribute.String;
+    hospital: Schema.Attribute.Relation<'oneToOne', 'api::hospital.hospital'>;
+    mapsUrl: Schema.Attribute.String;
+    textoUrgencias: Schema.Attribute.Text;
   };
 }
 
@@ -724,7 +821,11 @@ declare module '@strapi/strapi' {
       'clinic.urgencia': ClinicUrgencia;
       'compra-item.compra-item': CompraItemCompraItem;
       'contact.contact': ContactContact;
+      'doctor.caso-landing': DoctorCasoLanding;
       'doctor.doctor': DoctorDoctor;
+      'doctor.historia': DoctorHistoria;
+      'doctor.historia-cuadro': DoctorHistoriaCuadro;
+      'doctor.landing': DoctorLanding;
       'factura-item.items': FacturaItemItems;
       'feature.features': FeatureFeatures;
       'gallery.gallery': GalleryGallery;
