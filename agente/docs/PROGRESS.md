@@ -9,6 +9,13 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### El asistente nombra a los pacientes con su nombre completo — 7 de diciembre de 2026 (PR sin fusionar)
+
+**Pedido:** «en el agente que diga el nombre porque es confuso». Con solo el nombre de pila, el equipo confundía pacientes.
+- `minimizarCaso` (`servicios/privacidad.ts`) agrega `nombre` (completo) cuando se pide. `casos.ts` (`conNombreCompleto`) lo pide en `leer_caso`, `buscar_casos` y prospectos **solo en /asistente**. En el grupo de WhatsApp y al atender un mensaje entrante sigue solo el nombre de pila. Es una excepción a la lista blanca de fase 1 §6, por decisión de la usuaria. Es el mismo nombre que el usuario ya ve en Operación.
+- Las reglas 10, 20, 38 y 40 del prompt ahora usan el nombre completo. Sigue sin mostrarse el folio en el chat. El prompt del grupo no cambia.
+- Pruebas: la unitaria `nombre-completo.test.ts` es nueva. La 01 se ajustó: en /asistente trae el nombre completo; en el grupo y con un mensaje entrante, no. `probar.sh`: 53 archivos, 428 aprobadas y 1 omitida. Sin revisión de Adrián.
+
 ### Contexto de empresa y planeador con IA — 7 de diciembre de 2026 (PR sin fusionar, partes 1 a 5)
 
 **Encargo:** que el sistema planee el trabajo de construir empresa, no solo la operación. Un PR por parte; rama `agente/contexto-empresa` (parte 1, PR #53 backend y #67 frontend) y `agente/planeador` (parte 2, encima de la 1).

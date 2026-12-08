@@ -45,8 +45,14 @@ export async function obtenerCaso(ctx: Contexto, referencia: string): Promise<an
   }
 }
 
+/**
+ * El nombre completo del paciente llega al modelo solo en /asistente (7-dic-2026):
+ * no en el grupo de WhatsApp (lo leen hasta 8 personas) ni al atender un mensaje entrante.
+ */
+export const conNombreCompleto = (ctx: Pick<Contexto, "canal" | "entrante">) => ctx.canal !== "grupo" && !ctx.entrante;
+
 export async function leerCaso(ctx: Contexto, entrada: { caso: string }) {
-  return minimizarCaso(await obtenerCaso(ctx, entrada.caso));
+  return minimizarCaso(await obtenerCaso(ctx, entrada.caso), { nombreCompleto: conNombreCompleto(ctx) });
 }
 
 export const esquemaBusqueda = z
@@ -85,7 +91,7 @@ export async function buscarCasos(ctx: Contexto, entrada: z.input<typeof esquema
     });
   }
   const resultados = filas.slice(0, MAX_RESULTADOS).map((c) => ({
-    ...minimizarCaso(c),
+    ...minimizarCaso(c, { nombreCompleto: conNombreCompleto(ctx) }),
     telefonoTermina: terminacionTelefono(c.phone),
   }));
   return { total: filas.length, ambiguo: filas.length > 1, resultados };
@@ -105,5 +111,5 @@ export async function listarProspectos(ctx: Contexto) {
     "pagination[pageSize]": 100,
   });
   const filas: any[] = r?.data ?? [];
-  return { total: r?.meta?.pagination?.total ?? filas.length, prospectos: filas.map(minimizarCaso) };
+  return { total: r?.meta?.pagination?.total ?? filas.length, prospectos: filas.map((c) => minimizarCaso(c, { nombreCompleto: conNombreCompleto(ctx) })) };
 }

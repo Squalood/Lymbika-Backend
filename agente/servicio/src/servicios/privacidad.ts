@@ -8,7 +8,10 @@
  *
  * Lo único de un caso que puede llegar al modelo (alcance fase 1, §6):
  * folio, etapa, próxima acción, responsable, fechas, canal, origen y nombre de
- * pila. Nunca teléfono completo, relato, documentos, notas internas, montos ni
+ * pila. Excepción (decisión de la usuaria, 7-dic-2026: con solo el nombre de
+ * pila el equipo confundía pacientes): en /asistente también el nombre
+ * completo (`nombre`), el mismo que ya ve el usuario en Operación. En el grupo
+ * de WhatsApp y al atender un mensaje entrante, solo el nombre de pila. Nunca teléfono completo, relato, documentos, notas internas, montos ni
  * respuestas clínicas del intake. Lista blanca: un campo nuevo en `case` no
  * llega al modelo hasta que se agregue aquí a propósito.
  */
@@ -17,6 +20,8 @@ export type CasoParaModelo = {
   documentId: string;
   folio: string | null;
   nombrePila: string;
+  /** Nombre completo, solo en /asistente (no en el grupo ni con un mensaje entrante). */
+  nombre?: string;
   etapa: string;
   proximaAccion: string | null;
   responsable: string | null;
@@ -44,11 +49,13 @@ export function terminacionTelefono(phone: unknown): string | null {
   return digitos.length >= 4 ? digitos.slice(-4) : null;
 }
 
-export function minimizarCaso(c: any): CasoParaModelo {
+export function minimizarCaso(c: any, opciones: { nombreCompleto?: boolean } = {}): CasoParaModelo {
+  const completo = typeof c.fullName === "string" ? c.fullName.trim().replace(/\s+/g, " ") : "";
   return {
     documentId: c.documentId,
     folio: c.caseNumber ?? null,
     nombrePila: nombreDePila(c.fullName),
+    ...(opciones.nombreCompleto && completo ? { nombre: completo } : {}),
     etapa: c.estado,
     proximaAccion: c.nextAction ?? null,
     responsable: c.nextActionOwner?.nombre ?? null,
