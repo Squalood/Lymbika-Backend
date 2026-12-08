@@ -2990,6 +2990,7 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
         'escalamiento',
         'medico',
         'planeador',
+        'compromiso',
       ]
     > &
       Schema.Attribute.DefaultTo<'manual'>;

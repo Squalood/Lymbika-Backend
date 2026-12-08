@@ -22,7 +22,7 @@ export type NuevaTarea = {
   tipo: TipoTrabajo;
   vencimiento?: string | null;
   prioridad?: "normal" | "alta" | "urgente";
-  origen: "agente" | "deteccion" | "seguimiento_paciente" | "estudio" | "whatsapp" | "escalamiento" | "manual" | "medico" | "planeador";
+  origen: "agente" | "deteccion" | "seguimiento_paciente" | "estudio" | "whatsapp" | "escalamiento" | "manual" | "medico" | "planeador" | "compromiso";
   /** Objetivo o compromiso del contexto de empresa al que sirve (planeador). */
   objetivo?: string | null;
   /** Cómo se sabe que quedó terminada (planeador). */

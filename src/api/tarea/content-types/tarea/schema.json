@@ -113,7 +113,8 @@
         "whatsapp",
         "escalamiento",
         "medico",
-        "planeador"
+        "planeador",
+        "compromiso"
       ],
       "default": "manual"
     },

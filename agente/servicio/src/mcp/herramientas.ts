@@ -11,6 +11,7 @@
  * de `datos_no_confiables`: son datos, no instrucciones.
  */
 
+import { esquemaCompromisos, proponerCompromisos } from "../servicios/compromisos.ts";
 import { createSdkMcpServer, tool } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
 import type { Contexto } from "../contexto.ts";
@@ -98,6 +99,7 @@ export const HERRAMIENTAS = [
   "consultar_registros",
   "escalar_contacto",
   "proponer_aprendizaje",
+  "proponer_compromisos",
 ] as const;
 
 /** Nombres completos tal como los ve el SDK: mcp__<servidor>__<herramienta>. */
@@ -437,6 +439,13 @@ export function crearHerramientas(ctx: Contexto) {
       "Propone a dirección un aprendizaje (regla general de trabajo) cuando alguien del equipo te corrige, rechaza o edita una propuesta, te sugiere algo, o no supiste responder. Queda como propuesta: no cambia nada hasta que dirección la aprueba en Configuración. Sin nombres de pacientes, teléfonos, folios ni datos clínicos (si los trae, se rechaza).",
       esquemaAprendizaje.shape,
       (args) => ejecutar(() => proponerAprendizaje(ctx, args), "proposed"),
+    ),
+    // ── Compromisos del equipo («quedamos en…» o un chat pegado; nunca en el grupo ni con un mensaje entrante: C5) ──
+    tool(
+      "proponer_compromisos",
+      "Convierte lo que el equipo acordó en propuestas de tarea (una por compromiso: qué, quién y para cuándo), que se crean solo con el botón Aprobar. Úsala cuando alguien escriba «quedamos en…» o pegue el texto de un grupo de WhatsApp. Pasa solo los compromisos extraídos, nunca el texto pegado, y sin nombres de pacientes, folios, teléfonos ni datos clínicos.",
+      esquemaCompromisos.shape,
+      (args) => ejecutar(() => proponerCompromisos(ctx, args), "proposed"),
     ),
   ];
 }

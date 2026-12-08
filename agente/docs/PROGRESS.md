@@ -9,7 +9,7 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
-### Contexto de empresa y planeador con IA — 7 de diciembre de 2026 (PR sin fusionar, partes 1 a 3 de 5)
+### Contexto de empresa y planeador con IA — 7 de diciembre de 2026 (PR sin fusionar, partes 1 a 4 de 5)
 
 **Encargo:** que el sistema planee el trabajo de construir empresa, no solo la operación. Un PR por parte; rama `agente/contexto-empresa` (parte 1, PR #53 backend y #67 frontend) y `agente/planeador` (parte 2, encima de la 1).
 
@@ -19,7 +19,9 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 - **Parte 3, semana (rama `agente/semana`, encima de la 2):** lunes 8:00, reparto por persona y objetivo propuesto a dirección general (firmado; Aprobar, Editar o Rechazar en Configuración → Semana; editar vuelve a validar objetivos visibles y horas ≤ la mitad de 5 jornadas). Solo lo aprobado entra al planeador. Viernes: el WBR agrega «Construir empresa» (tareas del planeador hechas y vencidas, objetivos que avanzaron o se atrasaron) y, para dirección, 3 propuestas del modelo; aprobada, un aprendizaje (`origen: wbr`) o una versión `propuesta` del contexto que hay que aceptar en la pestaña Contexto. Aditivo: `entrega.tipo` + `reparto`, `propuestas`; `aprendizaje.origen` + `wbr`; `contexto-empresa.estado` + `aceptada`. Arreglo: el filtro de teléfonos de `datoDePaciente` tomaba las fechas ISO como números; el planeador y la semana las quitan antes de revisar.
 
-**Pruebas (Strapi local SQLite, datos sintéticos, puerto 1338):** parte 3: pasada B 415 pasan, 1 omitida; prueba 28c (falla del modelo sin reparto ni propuestas y WBR igual; firma, permisos, editar, lo aprobado llega al plan; propuesta de contexto no cambia el vigente hasta aceptarla). Parte 2: pasada A OK; pasada B 402 pasan, 1 omitida. Unitarias del planeador (14): confidencial fuera para quien no lo ve, tareas de casos sin paciente, capacidad, cada motivo de descarte, sin clave = `ModeloNoDisponible`. Prueba 28b: con plan, tarea normal con objetivo y criterio y el correo la trae; **con el modelo fallando o lento, sin plan ni tareas y el correo sale igual**.
+- **Parte 4, compromisos (rama `agente/compromisos`, encima de la 3):** herramienta `proponer_compromisos` y regla 44. «Quedamos en…» o un chat del equipo pegado → una propuesta de tarea por compromiso (qué, quién, para cuándo, objetivo opcional), aprobada con el botón. La herramienta nunca recibe el texto pegado y la nota es fija. Se descartan folio, correo y teléfono; Strapi (`origen: "compromiso"`) rechaza nombres de pacientes, exige fecha y nada de caso, respeta al responsable acordado y guarda `objetivo` solo si está en el contexto vigente. FORBIDDEN en el grupo y con mensajes entrantes. Aditivo: `tarea.origen` + `compromiso`.
+
+**Pruebas (Strapi local SQLite, datos sintéticos, puerto 1338):** parte 4: pasada A OK, pasada B 420 pasan, 1 omitida (prueba 29 y unitarias de compromisos). Parte 3: pasada B 415 pasan, 1 omitida; prueba 28c (falla del modelo sin reparto ni propuestas y WBR igual; firma, permisos, editar, lo aprobado llega al plan; propuesta de contexto no cambia el vigente hasta aceptarla). Parte 2: pasada A OK; pasada B 402 pasan, 1 omitida. Unitarias del planeador (14): confidencial fuera para quien no lo ve, tareas de casos sin paciente, capacidad, cada motivo de descarte, sin clave = `ModeloNoDisponible`. Prueba 28b: con plan, tarea normal con objetivo y criterio y el correo la trae; **con el modelo fallando o lento, sin plan ni tareas y el correo sale igual**.
 
 **Pendiente:** partes 3 (reparto del lunes y WBR del viernes), 4 (compromisos desde /asistente) y 5 (plan del Dr. Parra). Al desplegar: `PLANEADOR_ANTHROPIC_API_KEY` (o `ANTHROPIC_API_KEY`) en Render de Strapi; sin clave no hay plan y todo lo demás sigue igual.
 
