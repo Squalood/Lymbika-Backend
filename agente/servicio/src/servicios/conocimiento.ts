@@ -1,6 +1,8 @@
 /**
- * conocimiento_organizacional: el documento organizacional V3 (personal,
- * horarios, delegaciones) como referencia para orientar al equipo.
+ * conocimiento_organizacional: el contexto de empresa vigente (rumbo con
+ * objetivos, compromisos, quién hace qué y reglas de la casa; lo edita
+ * dirección en Configuración). Si aún no hay contexto, el documento
+ * organizacional V3 (personal, horarios, delegaciones) queda de respaldo.
  *
  * Revisión de Adrián, C6:
  * - Ruta fija: el archivo secreto de Render. No hay variable de entorno que la
@@ -21,16 +23,20 @@ const MARCA = "LOS-KB-003";
 const MAX_CARACTERES = 50_000;
 
 export async function conocimientoOrganizacional(ctx: Contexto) {
-  // Primero el archivo: así cada lectura registrada corresponde a un documento entregado.
-  const texto = await readFile(ARCHIVO_CONOCIMIENTO, "utf8").catch(() => "");
-  if (!texto.includes(MARCA) || texto.length > MAX_CARACTERES) {
-    throw new ErrorDeNegocio("UNAVAILABLE", "El documento organizacional V3 no está disponible.");
-  }
+  // El V3 es respaldo: solo se usa si dirección aún no captura el contexto de empresa.
+  const v3 = await readFile(ARCHIVO_CONOCIMIENTO, "utf8").catch(() => "");
+  const v3Valido = v3.includes(MARCA) && v3.length <= MAX_CARACTERES;
   // Autorización y registro de la lectura en Strapi, con el JWT de quien pregunta.
   // 403 → FORBIDDEN con el motivo de Strapi; caída o error → no se entrega.
   const r = await ctx.strapi.post("/operacion/conocimiento/lectura", {});
   if (r?.data?.permitido !== true) {
     throw new ErrorDeNegocio("UNAVAILABLE", "No se pudo registrar la consulta; el documento no se entrega.");
   }
-  return { usuarioAutenticado: ctx.usuario.nombre, fuente: FUENTE, texto: texto.trim() };
+  // Contexto de empresa vigente (Strapi ya quitó lo confidencial si esta persona no lo ve).
+  const c = r.data.contexto;
+  if (c && typeof c.texto === "string" && c.texto.trim()) {
+    return { usuarioAutenticado: ctx.usuario.nombre, fuente: `Contexto de empresa v${c.version}${c.actualizado ? ` (${String(c.actualizado).slice(0, 10)})` : ""}`, texto: c.texto.trim().slice(0, MAX_CARACTERES) };
+  }
+  if (!v3Valido) throw new ErrorDeNegocio("UNAVAILABLE", "Dirección aún no captura el contexto de empresa y el documento V3 no está disponible.");
+  return { usuarioAutenticado: ctx.usuario.nombre, fuente: FUENTE, texto: v3.trim() };
 }

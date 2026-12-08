@@ -48,7 +48,9 @@ describe("prueba 21: conocimiento organizacional por nivel y con registro de lec
     for (const quien of ["seguimiento", "control", "direccion"]) {
       const r = await consultar(s.fase2.equipo[quien]);
       expect(r.status, quien).toBe("found");
-      expect(r.data.texto).toContain("Guía organizacional sintética");
+      // La prueba 28 captura un contexto de empresa en paralelo: con él, es la fuente y el V3 queda de respaldo.
+      if (String(r.data.fuente).startsWith("Contexto de empresa")) expect(r.data.texto).toContain("Rumbo");
+      else expect(r.data.texto).toContain("Guía organizacional sintética");
     }
   });
 

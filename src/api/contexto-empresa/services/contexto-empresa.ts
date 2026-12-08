@@ -1,0 +1,7 @@
+/**
+ * contexto-empresa service
+ */
+
+import { factories } from "@strapi/strapi";
+
+export default factories.createCoreService("api::contexto-empresa.contexto-empresa");

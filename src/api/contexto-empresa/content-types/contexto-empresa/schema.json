@@ -1,0 +1,53 @@
+{
+  "kind": "collectionType",
+  "collectionName": "contextos_empresa",
+  "info": {
+    "singularName": "contexto-empresa",
+    "pluralName": "contextos-empresa",
+    "displayName": "Contexto de empresa",
+    "description": "Rumbo, compromisos, quién hace qué y reglas de la casa. Una fila por versión: la vigente es la que lee el asistente y el planeador. Solo dirección la edita (Configuración). Su contenido no va al repositorio."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "version": {
+      "type": "integer",
+      "required": true,
+      "min": 1
+    },
+    "estado": {
+      "type": "enumeration",
+      "enum": ["vigente", "reemplazada", "propuesta", "rechazada"],
+      "default": "vigente",
+      "required": true
+    },
+    "secciones": {
+      "type": "json",
+      "required": true
+    },
+    "nota": {
+      "type": "string",
+      "maxLength": 300
+    },
+    "autor": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "aprobadoPor": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
+    "aprobadoEn": {
+      "type": "datetime"
+    },
+    "opKey": {
+      "type": "string",
+      "private": true,
+      "unique": true
+    }
+  }
+}
