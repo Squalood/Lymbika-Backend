@@ -253,3 +253,22 @@ describe.skipIf(!semilla().hasOwnProperty("fase2"))("prueba 28c: reparto del lun
     expect((await api(jwt("direccion"), "POST", `/contexto-empresa/propuestas/${prop.documentId}`, { data: { accion: "aceptar" } })).status).toBe(409);
   });
 });
+
+/** Parte 5: el plan del Dr. Parra (dirección general) es de estrategia y le llega a él, no dentro del correo de las 7:30. */
+describe.skipIf(!semilla().hasOwnProperty("fase2"))("prueba 28d: plan de dirección general", () => {
+  it("dirección general recibe su plan aunque no tenga jornada, con su enfoque, y sale por su cuenta", async () => {
+    const r = await api(jwt("control"), "POST", "/operacion/rutinas/planeador", { destinatario: f.equipo.direccion.documentId, simular: "ok" });
+    expect(r.json.data.resultados[0], JSON.stringify(r.json)).toMatchObject({ entregada: true });
+    const plan = (await api(jwt("direccion"), "GET", "/entregas?tipo=plan")).json.data[0];
+    expect(plan.contenido.titulo).toMatch(/^Tu plan · /);
+    expect(plan.correo).not.toBe("solo_panel");
+    expect(plan.contenido.datos.tareas.length).toBe(1);
+  });
+
+  it("el lunes el reparto abre con el avance por objetivo", async () => {
+    const e = (await api(jwt("direccion"), "GET", "/entregas?tipo=reparto")).json.data[0].contenido;
+    expect(e.titulo).toMatch(/^Estrategia y reparto de la semana · /);
+    expect(e.items[0].texto).toMatch(/^Avance · /);
+    expect(e.datos.avance.length).toBeGreaterThan(0);
+  });
+});

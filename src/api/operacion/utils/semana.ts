@@ -25,7 +25,7 @@ import { entregar, yaEntregada } from "./entregar";
 import { aMinutos, cargarEquipo, diaSemanaLocal, horaLocal, type Miembro } from "./equipo";
 import { lunesDe } from "./manana";
 import { costoEstimadoUsd, ModeloNoDisponible, pedirJsonOSimular, type Simulacion, type UsoModelo } from "./modelo";
-import { CLINICO, datoDePacienteSinFechas, fotoOperacion, nombresPacientes, norm, recibePlan } from "./planeador";
+import { CLINICO, datoDePacienteSinFechas, fotoOperacion, nombresPacientes, norm, recibeReparto } from "./planeador";
 import type { Item, Reporte } from "./rutinas";
 import { cargarSnapshot, type Snapshot, type TareaOp } from "./snapshot";
 import { ESTADOS_ABIERTOS } from "./tipos";
@@ -200,13 +200,25 @@ export function repartoSimulado(equipo: Miembro[], contexto: Contexto) {
 const lineaPersona = (p: PersonaReparto, publicos: Set<string> | null) =>
   `${p.nombre}: ${p.objetivos.map((o) => (publicos && !publicos.has(norm(o)) ? "(objetivo confidencial)" : o)).join(" · ")} — ${p.enfoque} (~${p.horas} h)`;
 
-export function reporteReparto(r: Reparto, extra: Record<string, unknown>, lector: Miembro, contexto: Contexto): Reporte {
+/** Resumen de estrategia del lunes: cómo va cada objetivo la semana pasada (sin modelo). */
+export function itemsAvance(avance: AvanceObjetivo[]): Item[] {
+  const orden = { atrasado: 0, "sin movimiento": 1, "avanzó": 2 } as const;
+  return [...avance]
+    .sort((a, b) => orden[a.estado] - orden[b.estado])
+    .map((a) => ({ texto: `Avance · ${a.objetivo}: ${a.estado} (${a.hechas} hechas, ${a.vencidas} vencidas, ${a.abiertas} abiertas)`, impacto: a.estado === "atrasado" ? 80 : a.estado === "sin movimiento" ? 60 : 30 }));
+}
+
+export function reporteReparto(r: Reparto, extra: Record<string, unknown>, lector: Miembro, contexto: Contexto, avance: AvanceObjetivo[] = []): Reporte {
   const publicos = lector.veConfidencial ? null : new Set(objetivosVisibles(contexto, false).map(norm));
+  const visibles = publicos ? avance.filter((a) => publicos.has(norm(a.objetivo))) : avance;
   return {
-    titulo: `Reparto de la semana · ${r.semana}`,
-    items: r.personas.map((p) => ({ texto: lineaPersona(p, publicos), impacto: 50, siguientePaso: "Aprobar, editar o rechazar en Configuración → Semana" })),
-    notas: [r.resumen, "Hasta que lo apruebes, el planeador decide cada día solo con el contexto."],
-    datos: { semana: r.semana, estado: "propuesta", resumen: r.resumen, personas: r.personas, descartadas: r.descartadas, firma: firmar({ semana: r.semana, resumen: r.resumen, personas: r.personas }), ...extra },
+    titulo: `Estrategia y reparto de la semana · ${r.semana}`,
+    items: [
+      ...itemsAvance(visibles),
+      ...r.personas.map((p) => ({ texto: lineaPersona(p, publicos), impacto: 50, siguientePaso: "Aprobar, editar o rechazar en Configuración → Semana" })),
+    ],
+    notas: [r.resumen, "Hasta que apruebes el reparto, el planeador decide cada día solo con el contexto."],
+    datos: { semana: r.semana, estado: "propuesta", resumen: r.resumen, personas: r.personas, descartadas: r.descartadas, avance: visibles, firma: firmar({ semana: r.semana, resumen: r.resumen, personas: r.personas }), ...extra },
   };
 }
 
@@ -236,13 +248,15 @@ export async function ejecutarReparto(
   if (!pendientes.length) return lectores.map((m) => ({ persona: m.nombre, entregada: false, motivo: "ya propuesto esta semana" }));
   const contexto = await contextoVigente(strapi);
   if (!contexto) return pendientes.map((m) => ({ persona: m.nombre, entregada: false, motivo: "sin contexto de empresa" }));
-  const plan = equipo.filter(recibePlan);
+  const plan = equipo.filter(recibeReparto);
   if (!plan.length) return pendientes.map((m) => ({ persona: m.nombre, entregada: false, motivo: "nadie con jornada" }));
 
   let reparto: Reparto;
   let uso: UsoModelo | null = null;
+  let avance: AvanceObjetivo[] = [];
   try {
     const [s, nombres] = await Promise.all([cargarSnapshot(strapi, hoy), nombresPacientes(strapi)]);
+    avance = avanceObjetivos(s, objetivosVisibles(contexto, true), sumarDias(hoy, -7), hoy);
     const r = await pedirJsonOSimular(o.simular, () => repartoSimulado(plan, contexto), SISTEMA_REPARTO, textoReparto(plan, s, contexto, hoy), ESQUEMA_REPARTO as unknown as Record<string, unknown>);
     uso = r.uso;
     reparto = validarReparto(r.datos, plan, contexto, semana, nombres);
@@ -253,7 +267,7 @@ export async function ejecutarReparto(
   const extra = { uso, costoUsd: uso ? costoEstimadoUsd(uso) : null, simulado: Boolean(o.simular && process.env.NODE_ENV !== "production") };
   const out: ResultadoSemana[] = [];
   for (const m of pendientes) {
-    const r = await entregar(strapi, m, "reparto", hoy, reporteReparto(reparto, extra, m, contexto), `reparto:${m.documentId}:${semana}`);
+    const r = await entregar(strapi, m, "reparto", hoy, reporteReparto(reparto, extra, m, contexto, avance), `reparto:${m.documentId}:${semana}`);
     out.push({ persona: m.nombre, entregada: r.creada, puntos: reparto.personas.length });
   }
   return out;
@@ -293,7 +307,7 @@ export async function decidirReparto(strapi: any, documentId: string, accion: st
   if (accion === "editar") {
     const contexto = await contextoVigente(strapi);
     if (!contexto) throw new Invalido("No hay contexto de empresa vigente.");
-    const equipo = (await cargarEquipo(strapi)).filter(recibePlan);
+    const equipo = (await cargarEquipo(strapi)).filter(recibeReparto);
     const nombres = await nombresPacientes(strapi);
     if (!Array.isArray(personasEditadas)) throw new Invalido("Faltan las personas.");
     personas = [];
@@ -532,7 +546,7 @@ export async function datosSemana(strapi: any, lector: Miembro, hoy: string) {
     propuestas: propuestas && { ...propuestas, uso: undefined },
     // Para editar el reparto: quién puede recibir qué y cuántas horas tiene.
     equipo: contexto
-      ? equipo.filter(recibePlan).map((m) => ({ documentId: m.documentId, nombre: m.nombre, horas: horasSemana(m), objetivos: objetivosVisibles(contexto, m.veConfidencial).filter((o) => lector.veConfidencial || publicos.has(norm(o))) }))
+      ? equipo.filter(recibeReparto).map((m) => ({ documentId: m.documentId, nombre: m.nombre, horas: horasSemana(m), objetivos: objetivosVisibles(contexto, m.veConfidencial).filter((o) => lector.veConfidencial || publicos.has(norm(o))) }))
       : [],
   };
 }

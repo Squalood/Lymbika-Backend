@@ -12,6 +12,7 @@ import {
   avanceObjetivos,
   construccionSemana,
   horasSemana,
+  itemsAvance,
   itemsConstruccion,
   reporteReparto,
   repartoSimulado,
@@ -139,6 +140,24 @@ describe("reparto del lunes", () => {
     expect(JSON.stringify(sinVer.items)).toContain("(objetivo confidencial)");
     expect(sinVer.datos?.firma).toMatch(/^[0-9a-f]{16}$/);
     expect(sinVer.datos?.estado).toBe("propuesta");
+  });
+});
+
+describe("resumen de estrategia del lunes", () => {
+  it("avance por objetivo primero (lo atrasado arriba) y lo confidencial solo a quien lo ve", () => {
+    const avance = [
+      { objetivo: RED, hechas: 2, abiertas: 1, vencidas: 0, estado: "avanzó" as const },
+      { objetivo: PAGINA, hechas: 0, abiertas: 1, vencidas: 1, estado: "atrasado" as const },
+      { objetivo: INVERSION, hechas: 0, abiertas: 0, vencidas: 0, estado: "sin movimiento" as const },
+    ];
+    expect(itemsAvance(avance).map((i) => i.texto.split(":")[0])).toEqual([`Avance · Página de la clínica digital · Vera · 2026-12-19`, `Avance · ${INVERSION.split(":")[0]}`, `Avance · Red de médicos generales`]);
+    const r = { semana: "2026-12-07", resumen: "Semana de red de médicos.", personas: [], descartadas: [] };
+    const conVer = reporteReparto(r, {}, miembro(9, { nivel: "direccion", veConfidencial: true }), conConfidencial, avance);
+    expect(conVer.titulo).toBe("Estrategia y reparto de la semana · 2026-12-07");
+    expect(conVer.items[0].texto).toMatch(/^Avance · Página .*: atrasado \(0 hechas, 1 vencidas, 1 abiertas\)$/);
+    expect(JSON.stringify(conVer.items)).toContain("Inversión");
+    const sinVer = reporteReparto(r, {}, miembro(9, { nivel: "direccion" }), conConfidencial, avance);
+    expect(JSON.stringify(sinVer)).not.toContain("Inversión");
   });
 });
 

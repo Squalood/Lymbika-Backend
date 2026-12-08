@@ -83,10 +83,26 @@ const tareaOk = (extra: Record<string, unknown> = {}) => ({
 });
 
 describe("quién recibe plan y cuánto le cabe", () => {
-  it("el equipo con jornada sí; dirección y quien no tiene horas no (por ahora)", () => {
+  it("el equipo con jornada y dirección general (aunque no tenga jornada); quien no tiene horas no", () => {
     expect(recibePlan(miembro(1))).toBe(true);
-    expect(recibePlan(miembro(1, { nivel: "direccion" }))).toBe(false);
+    expect(recibePlan(miembro(1, { nivel: "direccion", horasJornada: 0 }))).toBe(true);
     expect(recibePlan(miembro(1, { horasJornada: 0 }))).toBe(false);
+  });
+
+  it("dirección general: 90 minutos de estrategia al día y su enfoque (contratos, médicos, campañas, inversión)", () => {
+    const dr = miembro(1, { nivel: "direccion", horasJornada: 0, veConfidencial: true });
+    expect(capacidad(dr, snap({ tareas: [tarea({ responsableId: 1, minutos: 600 })] }), HOY)).toBe(90);
+    const e = entradaPara(dr, snap(), contexto, HOY)!;
+    expect(e.capacidadMin).toBe(90);
+    expect(textoUsuario(e)).toMatch(/# Enfoque de dirección\nEstrategia, no operación\. .*contratos .*médicos .*campañas .*inversión/);
+    expect(textoUsuario(entrada())).not.toContain("Enfoque de dirección");
+  });
+
+  it("supervisión solo recibe tareas de su tipo (regulatorio o control)", () => {
+    const e = entradaPara(miembro(2, { nivel: "control", areas: ["control", "regulatorio"] }), snap(), contexto, HOY)!;
+    const p = validarPlan({ linea: "Hoy tu parte es lo regulatorio de la clínica.", tareas: [tareaOk(), tareaOk({ tipo: "regulatorio", titulo: "Revisar el aviso de funcionamiento de la clínica" })] }, e);
+    expect(p.tareas.map((t) => t.tipo)).toEqual(["regulatorio"]);
+    expect(p.descartadas[0]).toMatch(/tipo que esa persona no recibe/);
   });
 
   it("capacidad: la mitad de su jornada como tope, menos lo que ya tiene vencido o para hoy", () => {
