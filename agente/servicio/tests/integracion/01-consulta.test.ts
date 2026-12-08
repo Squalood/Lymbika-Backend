@@ -6,7 +6,7 @@
 
 import { beforeAll, describe, expect, it } from "vitest";
 import { api, herramientaMcp, ctxDe, exigirStrapi, salidaHerramienta, semilla, type Semilla } from "../ayuda.ts";
-import { leerCaso } from "../../src/servicios/casos.ts";
+import { buscarCasos, leerCaso } from "../../src/servicios/casos.ts";
 
 let s: Semilla;
 beforeAll(async () => {
@@ -48,7 +48,17 @@ describe("prueba 1: leer_caso coincide con Strapi", () => {
     expect(r.data.fechaProximaAccion).toBe(directo.nextActionDue);
     const texto = JSON.stringify(r);
     expect(texto).not.toContain(directo.phone);
-    expect(texto).not.toContain(directo.fullName);
+    // En /asistente, el nombre completo (7-dic-2026: con solo el de pila se confundían pacientes).
+    expect(r.data.nombre).toBe(directo.fullName.trim().replace(/\s+/g, " "));
     expect(texto).not.toMatch(/quoteAmount|85000|narrative|internalNotes/);
+  });
+
+  it("en el grupo de WhatsApp y con un mensaje entrante, solo el nombre de pila", async () => {
+    const directo = (await api(s.usuarios.coord1.jwt, "GET", `/cases/${s.casos.F07}`)).json.data;
+    const grupo = await leerCaso({ ...ctxDe(s, "coord1"), canal: "grupo" }, { caso: directo.caseNumber });
+    expect(grupo.nombre).toBeUndefined();
+    expect(JSON.stringify(grupo)).not.toContain(directo.fullName);
+    const entrante = await buscarCasos({ ...ctxDe(s, "coord1"), entrante: {} as any }, { folio: directo.caseNumber });
+    expect(JSON.stringify(entrante)).not.toContain(directo.fullName);
   });
 });

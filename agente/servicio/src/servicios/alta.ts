@@ -49,7 +49,7 @@ const SIGUIENTE_PASO_POR_DEFECTO = "Contactar al paciente para agendar valoraci�
 /** Línea de WhatsApp de consultas (10 dígitos), para `source` de los casos que entran por ella. */
 export const lineaConsultas = () => (process.env.AGENTE_LINEA_WHATSAPP ?? "6568612147").replace(/\D/g, "").slice(-10);
 
-type Coincidencia = { folio: string | null; nombrePila: string; etapa: string; telefonoTermina: string | null; coincidePor: string[] };
+type Coincidencia = { folio: string | null; nombrePila: string; nombre?: string; etapa: string; telefonoTermina: string | null; coincidePor: string[] };
 
 async function posiblesDuplicados(ctx: Contexto, nombre: string, telefono: string): Promise<Coincidencia[]> {
   const porFolio = new Map<string, Coincidencia>();
@@ -58,7 +58,7 @@ async function posiblesDuplicados(ctx: Contexto, nombre: string, telefono: strin
       const clave = c.documentId;
       const previa = porFolio.get(clave);
       if (previa) previa.coincidePor.push(motivo);
-      else porFolio.set(clave, { folio: c.folio, nombrePila: c.nombrePila, etapa: c.etapa, telefonoTermina: c.telefonoTermina, coincidePor: [motivo] });
+      else porFolio.set(clave, { folio: c.folio, nombrePila: c.nombrePila, ...(c.nombre ? { nombre: c.nombre } : {}), etapa: c.etapa, telefonoTermina: c.telefonoTermina, coincidePor: [motivo] });
     }
   };
   anotar(await buscarCasos(ctx, { telefono }), "teléfono");
