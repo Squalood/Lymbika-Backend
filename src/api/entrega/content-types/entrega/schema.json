@@ -27,7 +27,8 @@
         "recordatorio",
         "vencidos",
         "manana",
-        "mejoras"
+        "mejoras",
+        "plan"
       ],
       "required": true
     },

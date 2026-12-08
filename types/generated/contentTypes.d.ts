@@ -1334,6 +1334,7 @@ export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
         'vencidos',
         'manana',
         'mejoras',
+        'plan',
       ]
     > &
       Schema.Attribute.Required;
@@ -2937,6 +2938,10 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
+    criterio: Schema.Attribute.Text &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 300;
+      }>;
     estado: Schema.Attribute.Enumeration<
       ['pendiente', 'en_curso', 'bloqueada', 'hecha', 'cancelada']
     > &
@@ -2965,6 +2970,10 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
       Schema.Attribute.SetMinMaxLength<{
         maxLength: 1000;
       }>;
+    objetivo: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 200;
+      }>;
     opKey: Schema.Attribute.String &
       Schema.Attribute.Required &
       Schema.Attribute.Unique;
@@ -2978,6 +2987,7 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
         'whatsapp',
         'escalamiento',
         'medico',
+        'planeador',
       ]
     > &
       Schema.Attribute.DefaultTo<'manual'>;

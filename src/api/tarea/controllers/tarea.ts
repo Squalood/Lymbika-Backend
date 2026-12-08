@@ -145,6 +145,9 @@ export function dtoTarea(fila) {
     bloqueadaDesde: fila.bloqueadaDesde ?? null,
     opKey: fila.opKey,
     proyecto: fila.proyecto ?? null,
+    // Del planeador: a qué objetivo del contexto aporta y cuándo cuenta como terminada.
+    objetivo: fila.objetivo ?? null,
+    criterio: fila.criterio ?? null,
     fechaCompromiso: fila.fechaCompromiso ?? null,
     diasAtraso: diasAtraso({ estado: fila.estado, vencimiento: fila.vencimiento ?? null }, hoyLocal()),
     pideCompromiso: pideCompromiso({ estado: fila.estado, vencimiento: fila.vencimiento ?? null, fechaCompromiso: fila.fechaCompromiso ?? null }, hoyLocal()),

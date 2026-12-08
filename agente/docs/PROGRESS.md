@@ -9,6 +9,20 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Contexto de empresa y planeador con IA — 7 de diciembre de 2026 (PR sin fusionar, partes 1 y 2 de 5)
+
+**Encargo:** que el sistema planee el trabajo de construir empresa, no solo la operación. Un PR por parte; rama `agente/contexto-empresa` (parte 1, PR #53 backend y #67 frontend) y `agente/planeador` (parte 2, encima de la 1).
+
+- **Parte 1, contexto de empresa:** colección `contexto-empresa` (una fila por versión; solo dirección la ve y edita en Configuración; bitácora sin el texto). Secciones rumbo, compromisos, quién hace qué y reglas, cada una confidencial o no. El asistente la usa en vez del V3 (que queda de respaldo), filtrada por `veConfidencial`. Su contenido nunca va al repo.
+- **Parte 2, planeador:** cada día hábil 45 min antes del correo de las 7:30, una llamada al modelo por persona (Opus 5.5, esfuerzo medium, JSON con esquema). Recibe solo lo que la persona puede ver, sin pacientes ni folios. Strapi valida: objetivo copiado del contexto, cabe en la mitad de su jornada menos lo vencido o para hoy, vence en 7 días, nada clínico ni de pacientes, máx. 2, no repite. Son tareas normales (`origen: "planeador"`, campos nuevos `objetivo` y `criterio`) y entran a vencidos, escalamiento y supervisión. La entrega `plan` (solo panel) guarda uso y costo estimado; el correo de la mañana agrega «Construir empresa». Si el modelo falla, tarda o devuelve algo inválido: sin plan, y el correo sale como siempre.
+- **Esquema (aditivo):** `tarea.origen` + `planeador`; `tarea.objetivo`, `tarea.criterio`; `entrega.tipo` + `plan`.
+
+**Pruebas (Strapi local SQLite, datos sintéticos, puerto 1338):** pasada A OK; pasada B 402 pasan, 1 omitida. Unitarias del planeador (14): confidencial fuera para quien no lo ve, tareas de casos sin paciente, capacidad, cada motivo de descarte, sin clave = `ModeloNoDisponible`. Prueba 28b: con plan, tarea normal con objetivo y criterio y el correo la trae; **con el modelo fallando o lento, sin plan ni tareas y el correo sale igual**.
+
+**Pendiente:** partes 3 (reparto del lunes y WBR del viernes), 4 (compromisos desde /asistente) y 5 (plan del Dr. Parra). Al desplegar: `PLANEADOR_ANTHROPIC_API_KEY` (o `ANTHROPIC_API_KEY`) en Render de Strapi; sin clave no hay plan y todo lo demás sigue igual.
+
+**Revisión de Adrián:** sin revisión de Adrián.
+
 ### Aprendizajes: memoria con aprobación — 7 de diciembre de 2026 (PR sin fusionar)
 
 **Encargo:** que el asistente mejore con el uso, con aprobación de dirección. Rama `agente/aprendizaje` en backend y frontend.

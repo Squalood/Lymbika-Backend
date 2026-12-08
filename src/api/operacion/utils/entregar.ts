@@ -28,10 +28,10 @@ import { recibeCorreoManana, type MetaSemana } from "./manana";
 
 const UID = "api::entrega.entrega";
 
-export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos" | "mejoras";
+export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos" | "mejoras" | "plan";
 
 /** Lo que se queda solo en el panel: se ve al entrar, no llena la bandeja de correo. */
-export const SOLO_PANEL: readonly TipoEntrega[] = ["excepciones", "pregunta", "reporte_dia"];
+export const SOLO_PANEL: readonly TipoEntrega[] = ["excepciones", "pregunta", "reporte_dia", "plan"];
 const MAX_PUNTOS_CORREO = 5;
 const urlAsistente = () => `${(process.env.CLIENT_URL ?? "").replace(/\/$/, "")}/dashboard/asistente`;
 
@@ -71,6 +71,7 @@ export function htmlManana(r: Reporte, nombre: string | null = null) {
   const notas = r.notas ?? [];
   const ayer = notas.find((x) => x.startsWith("Ayer")) ?? "";
   const sinTareas = notas.find((x) => x.startsWith("Hoy no tienes")) ?? "";
+  const plan = r.datos?.plan as { linea: string; tareas: Array<{ titulo: string; criterio: string }> } | undefined;
   const metas = ((r.datos?.metas as MetaSemana[] | undefined) ?? [])
     .map((x) => {
       const pct = Math.min(100, Math.round((x.llevas / Math.max(1, x.meta)) * 100));
@@ -83,6 +84,7 @@ export function htmlManana(r: Reporte, nombre: string | null = null) {
 ${filas ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:0 0 18px">${filas}</table>` : `<p style="margin:0 0 18px">${escapar(sinTareas || "Hoy no tienes tareas abiertas.")}</p>`}
 <p style="font-size:13px;font-weight:bold;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px">Ayer</p>
 <p style="margin:0 0 18px;line-height:1.4">${escapar(ayer)}</p>
+${plan ? `<p style="font-size:13px;font-weight:bold;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px">Construir empresa</p><p style="margin:0 0 8px;line-height:1.4">${escapar(plan.linea)}</p>${plan.tareas.length ? `<ul style="padding-left:18px;margin:0 0 18px">${plan.tareas.map((t) => `<li style="margin:0 0 8px;line-height:1.4">${escapar(t.titulo)}<div style="color:#64748b;font-size:13px">Terminado cuando: ${escapar(t.criterio)}</div></li>`).join("")}</ul>` : `<div style="margin:0 0 18px"></div>`}` : ""}
 ${metas ? `<p style="font-size:13px;font-weight:bold;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px">Tu meta de la semana</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:0 0 18px">${metas}</table>` : ""}
 <a href="${urlAsistente()}" style="display:inline-block;background:#1d4ed8;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px">Abrir mi día</a>
 </div>`;
