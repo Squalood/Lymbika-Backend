@@ -15,6 +15,15 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 - `minimizarCaso` (`servicios/privacidad.ts`) agrega `nombre` (completo) cuando se pide. `casos.ts` (`conNombreCompleto`) lo pide en `leer_caso`, `buscar_casos` y prospectos **solo en /asistente**. En el grupo de WhatsApp y al atender un mensaje entrante sigue solo el nombre de pila. Es una excepción a la lista blanca de fase 1 §6, por decisión de la usuaria. Es el mismo nombre que el usuario ya ve en Operación.
 - Las reglas 10, 20, 38 y 40 del prompt ahora usan el nombre completo. Sigue sin mostrarse el folio en el chat. El prompt del grupo no cambia.
 - Pruebas: la unitaria `nombre-completo.test.ts` es nueva. La 01 se ajustó: en /asistente trae el nombre completo; en el grupo y con un mensaje entrante, no. `probar.sh`: 53 archivos, 428 aprobadas y 1 omitida. Sin revisión de Adrián.
+### Resumen del día para el Dr. Parra — 7 de diciembre de 2026 (PR sin fusionar)
+
+**Pedido:** «resumen del día para el doctor Parra de toda la actividad», con los pacientes en el correo (nombre de pila y folio, decisión de la usuaria).
+- **Rutina `resumen_dia`** (`operacion/utils/resumen-dia.ts`), 19:00 en días hábiles, solo `nivelEquipo: direccion`; reemplaza para él al cierre del día, que queda para dirección médica. Hora con `RESUMEN_DIA_HORA` (opcional). Sin modelo: todo son cuentas; lo que no está es ND.
+- **Contenido:** una línea contra el día hábil anterior; casos nuevos por canal, los que avanzaron de etapa, cotizaciones con movimiento y cirugías de hoy y los próximos 7 días; equipo (cerradas, vencidas, bloqueadas, cumplimiento por persona, contactos); construir empresa (tareas del planeador, compromisos, objetivos atrasados); asistente (registros aprobados, preguntas sin respuesta); lo que espera de él (top 5); dinero solo si ve lo confidencial.
+- **Pacientes:** en el panel, nombre completo; en el correo, «María · LYM-…». Nunca datos clínicos (ni procedimiento): en el correo, lo que espera de él va por clase, no por título.
+- **Panel:** se muestra en el mismo lugar que el cierre (`hoy.cierre`).
+- **Archivos compartidos:** `src/api/entrega/` (enum `resumen_dia` en schema y controlador), `types/generated/contentTypes.d.ts`.
+- Pruebas: unitaria `resumen-dia.test.ts` (panel/correo, ND, solo dirección, hora); 19 ajustada (dirección ya no recibe el cierre; recibe el resumen). `probar.sh`: 53 archivos, 430 aprobadas y 1 omitida. Sin revisión de Adrián.
 
 ### Contexto de empresa y planeador con IA — 7 de diciembre de 2026 (PR sin fusionar, partes 1 a 5)
 

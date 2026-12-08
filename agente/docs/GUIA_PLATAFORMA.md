@@ -53,7 +53,7 @@ Flujo de un mensaje: navegador → Server Action (Amplify) → servicio del asis
 ## 6. Ritmo automático (con `OPERACION_CRON=true`, hora de Ciudad Juárez)
 
 - Cada 2 h (minuto 05): detección → tareas de casos sin siguiente paso, sin responsable, 48 h quietos, cirugías con pendientes, postoperatorios.
-- 9:00 brief de cada quien; 13:30 y 17:00 preguntas de seguimiento; 17:00 reporte del día; 17:30 supervisión para control; cierre para dirección; lunes planeación; viernes resumen semanal (WBR).
+- 9:00 brief de cada quien; 13:30 y 17:00 preguntas de seguimiento; 17:00 reporte del día; 17:30 supervisión para control; cierre para dirección médica; 19:00 resumen del día para dirección general; lunes planeación; viernes resumen semanal (WBR).
 - Lista de control: quién lleva horas sin avance, compromisos vencidos, falta de captura (terminó su jornada sin ningún registro) y registros que su perfil pide y no hizo.
 
 ## 7. Cómo se comporta el asistente (reglas del prompt, `agente/servicio/src/agente.ts`)
