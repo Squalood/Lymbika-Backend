@@ -34,7 +34,7 @@
     },
     "origen": {
       "type": "enumeration",
-      "enum": ["correccion", "rechazo", "sugerencia", "pregunta_sin_respuesta"],
+      "enum": ["correccion", "rechazo", "sugerencia", "pregunta_sin_respuesta", "wbr"],
       "required": true
     },
     "tema": {

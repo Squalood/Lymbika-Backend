@@ -644,7 +644,7 @@ export interface ApiAprendizajeAprendizaje extends Struct.CollectionTypeSchema {
         maxLength: 200;
       }>;
     origen: Schema.Attribute.Enumeration<
-      ['correccion', 'rechazo', 'sugerencia', 'pregunta_sin_respuesta']
+      ['correccion', 'rechazo', 'sugerencia', 'pregunta_sin_respuesta', 'wbr']
     > &
       Schema.Attribute.Required;
     persona: Schema.Attribute.Relation<
@@ -1138,7 +1138,7 @@ export interface ApiContextoEmpresaContextoEmpresa
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
     estado: Schema.Attribute.Enumeration<
-      ['vigente', 'reemplazada', 'propuesta', 'rechazada']
+      ['vigente', 'reemplazada', 'propuesta', 'aceptada', 'rechazada']
     > &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'vigente'>;
@@ -1335,6 +1335,8 @@ export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
         'manana',
         'mejoras',
         'plan',
+        'reparto',
+        'propuestas',
       ]
     > &
       Schema.Attribute.Required;

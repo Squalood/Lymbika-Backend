@@ -65,6 +65,8 @@ export type TareaOp = {
   createdAt: string;
   /** Quién la creó (quien escaló o delegó): a quién se le responde una decisión. */
   autorId?: number | null;
+  /** Objetivo del contexto de empresa al que aporta (tareas del planeador). */
+  objetivo?: string | null;
   /** Clave del proyecto sin caso al que pertenece (proyectos.ts). */
   proyecto?: string | null;
   /** Fecha que puso la persona al tener 7+ días de atraso (vencidos.ts). */
@@ -125,7 +127,7 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       },
     }),
     strapi.db.query("api::tarea.tarea").findMany({
-      select: ["documentId", "titulo", "estado", "tipoTrabajo", "confidencial", "prioridad", "vencimiento", "minutosEstimados", "aceptacion", "evidencia", "completadaEn", "bloqueadaDesde", "iniciadaEn", "origen", "opKey", "createdAt", "proyecto", "fechaCompromiso", "avisoVencido"],
+      select: ["documentId", "titulo", "estado", "tipoTrabajo", "confidencial", "prioridad", "vencimiento", "minutosEstimados", "aceptacion", "evidencia", "completadaEn", "bloqueadaDesde", "iniciadaEn", "origen", "opKey", "createdAt", "proyecto", "objetivo", "fechaCompromiso", "avisoVencido"],
       populate: { responsable: { select: ["id"] }, responsableSugerido: { select: ["id"] }, autor: { select: ["id"] }, caso: { select: ["documentId", "caseNumber"] } },
     }),
     strapi.db.query("api::estudio.estudio").findMany({
@@ -215,6 +217,7 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       bloqueadaDesde: iso(t.bloqueadaDesde),
       iniciadaEn: iso(t.iniciadaEn),
       origen: t.origen ?? null,
+      objetivo: t.objetivo ?? null,
       opKey: t.opKey ?? null,
       casoDocumentId: t.caso?.documentId ?? null,
       folio: t.caso?.caseNumber ?? null,

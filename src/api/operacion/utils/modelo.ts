@@ -90,3 +90,28 @@ export async function pedirJson(sistema: string, usuario: string, esquema: Recor
     throw new ModeloNoDisponible("El modelo no devolvió JSON.");
   }
 }
+
+/** Sin modelo, para pruebas (solo fuera de producción): plan de prueba, falla o demora. */
+export type Simulacion = "ok" | "falla" | "lento";
+
+/**
+ * `pedirJson` o, fuera de producción y con `simular`, su simulación: "ok"
+ * devuelve `simulado()`, "falla" lanza y "lento" espera y lanza como un
+ * timeout. Así las pruebas cubren el camino de falla sin llamar al modelo.
+ */
+export async function pedirJsonOSimular(
+  simular: Simulacion | null | undefined,
+  simulado: () => unknown,
+  sistema: string,
+  usuario: string,
+  esquema: Record<string, unknown>,
+): Promise<{ datos: unknown; uso: UsoModelo | null }> {
+  const s = process.env.NODE_ENV === "production" ? null : (simular ?? null);
+  if (s === "falla") throw new ModeloNoDisponible("Falla simulada del modelo.");
+  if (s === "lento") {
+    await new Promise((r) => setTimeout(r, Math.min(timeoutMs(), 6_000)));
+    throw new ModeloNoDisponible("El modelo tardó demasiado (simulado).");
+  }
+  if (s === "ok") return { datos: simulado(), uso: null };
+  return pedirJson(sistema, usuario, esquema);
+}

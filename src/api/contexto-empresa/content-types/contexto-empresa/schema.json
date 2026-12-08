@@ -19,7 +19,7 @@
     },
     "estado": {
       "type": "enumeration",
-      "enum": ["vigente", "reemplazada", "propuesta", "rechazada"],
+      "enum": ["vigente", "reemplazada", "propuesta", "aceptada", "rechazada"],
       "default": "vigente",
       "required": true
     },

@@ -28,7 +28,7 @@ import { contextoVigente, objetivosDe, seccionesPara, textoContexto } from "../.
 import { entregar, yaEntregada } from "./entregar";
 import { aMinutos, cargarEquipo, diaSemanaLocal, horaLocal, type Miembro } from "./equipo";
 import { horaManana } from "./manana";
-import { costoEstimadoUsd, ModeloNoDisponible, pedirJson, timeoutMs, type UsoModelo } from "./modelo";
+import { costoEstimadoUsd, ModeloNoDisponible, pedirJsonOSimular, type Simulacion, type UsoModelo } from "./modelo";
 import type { Reporte } from "./rutinas";
 import { cargarSnapshot, type Snapshot, type TareaOp } from "./snapshot";
 import { contextoDeAsignacion, crearTareaServidor } from "./tareas";
@@ -99,7 +99,7 @@ export type EntradaPlan = {
 };
 
 const abierta = (t: TareaOp) => (ESTADOS_ABIERTOS as readonly string[]).includes(t.estado);
-const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+export const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 /** Cómo se nombra una tarea para el modelo: de un caso solo tipo y fecha (sin paciente); sin caso, su título. */
 function textoTarea(t: TareaOp) {
@@ -182,7 +182,13 @@ export function textoUsuario(e: EntradaPlan): string {
 }
 
 /** Metas de cirugía o presión sobre decisiones clínicas: no se aceptan en un plan. */
-const CLINICO = /indicaci[oó]n(es)? quir[uú]rgica|cirug[ií]as? (indicad|programad|cerrad)|meta(s)? de cirug|convenc\w* .{0,40}(operar|cirug|tratamiento)|que acepte(n)? (la )?(cirug|operaci|tratamiento)|decisi[oó]n(es)? cl[ií]nica|diagn[oó]stic/i;
+/**
+ * `datoDePaciente` sin confundir fechas: su filtro de teléfonos toma
+ * «2026-12-19» como número largo, y un compromiso con fecha es justo lo que se pide.
+ */
+export const datoDePacienteSinFechas = (t: string, nombres: readonly string[] = []) => datoDePaciente(t.replace(/\b\d{4}-\d{2}-\d{2}\b/g, " fecha "), nombres);
+
+export const CLINICO = /indicaci[oó]n(es)? quir[uú]rgica|cirug[ií]as? (indicad|programad|cerrad)|meta(s)? de cirug|convenc\w* .{0,40}(operar|cirug|tratamiento)|que acepte(n)? (la )?(cirug|operaci|tratamiento)|decisi[oó]n(es)? cl[ií]nica|diagn[oó]stic/i;
 
 export type TareaPlan = { titulo: string; objetivo: string; criterio: string; minutos: number; vence: string; tipo: TipoPlan };
 export type PlanValido = { linea: string; tareas: TareaPlan[]; descartadas: string[] };
@@ -197,7 +203,7 @@ export function validarPlan(datos: unknown, e: EntradaPlan, nombresPacientes: re
   const d = datos as any;
   const linea = texto(d?.linea, 240);
   if (linea.length < 10) throw new ModeloNoDisponible("Plan sin línea.");
-  if (datoDePaciente(linea, nombresPacientes) || CLINICO.test(linea)) throw new ModeloNoDisponible("La línea del plan traía datos de pacientes o metas clínicas.");
+  if (datoDePacienteSinFechas(linea, nombresPacientes) || CLINICO.test(linea)) throw new ModeloNoDisponible("La línea del plan traía datos de pacientes o metas clínicas.");
   const objetivos = new Map(e.objetivos.map((o) => [norm(o), o]));
   const descartadas: string[] = [];
   const tareas: TareaPlan[] = [];
@@ -219,7 +225,7 @@ export function validarPlan(datos: unknown, e: EntradaPlan, nombresPacientes: re
       : usados + minutos > e.capacidadMin ? "no cabe en sus horas"
       : !/^\d{4}-\d{2}-\d{2}$/.test(vence) || vence < e.hoy || vence > e.hasta ? "fecha fuera de los próximos 7 días"
       : CLINICO.test(`${titulo} ${criterio}`) ? "meta clínica o de cirugía"
-      : datoDePaciente(`${titulo} ${criterio}`, nombresPacientes) ? "datos de pacientes"
+      : datoDePacienteSinFechas(`${titulo} ${criterio}`, nombresPacientes) ? "datos de pacientes"
       : e.delPlaneador.some((x) => norm(x).startsWith(norm(titulo))) || e.abiertas.some((x) => norm(x).startsWith(norm(titulo))) ? "repetida"
       : null;
     if (motivo) {
@@ -240,7 +246,7 @@ export function planSimulado(e: EntradaPlan) {
   };
 }
 
-async function nombresPacientes(strapi: any): Promise<string[]> {
+export async function nombresPacientes(strapi: any): Promise<string[]> {
   const casos = await strapi.db.query("api::case.case").findMany({ select: ["fullName"], limit: 20000 });
   return casos.map((c: any) => String(c.fullName ?? "")).filter(Boolean);
 }
@@ -251,7 +257,7 @@ export const recibePlan = (m: Miembro) => m.horasJornada > 0 && m.nivel !== "dir
 /** Minuto del día en que corre: 45 min antes del correo de la mañana (6:45 por defecto). */
 export const minutoPlaneador = () => Math.max(0, (horaManana() ?? aMinutos("07:30")) - 45);
 
-export type Simulacion = "ok" | "falla" | "lento";
+export type { Simulacion };
 export type ResultadoPlan = { persona: string; entregada: boolean; motivo?: string; tareas?: number; descartadas?: string[]; costoUsd?: number | null };
 
 const opKeyPlan = (m: Pick<Miembro, "documentId">, hoy: string) => `planeador:${m.documentId}:${hoy}`;
@@ -263,7 +269,7 @@ const opKeyPlan = (m: Pick<Miembro, "documentId">, hoy: string) => `planeador:${
  */
 export async function ejecutarPlaneador(
   strapi: any,
-  opciones: { ahora?: Date; forzar?: boolean; soloUserId?: number | null; simular?: Simulacion | null; habiles?: number[] } = {},
+  opciones: { ahora?: Date; forzar?: boolean; soloUserId?: number | null; simular?: Simulacion | null; habiles?: number[]; reparto?: (hoy: string) => Promise<Map<number, string>> } = {},
 ): Promise<ResultadoPlan[]> {
   const ahora = opciones.ahora ?? new Date();
   const hoy = hoyLocal(ahora);
@@ -279,7 +285,8 @@ export async function ejecutarPlaneador(
   const equipo = (await cargarEquipo(strapi)).filter((m) => recibePlan(m) && (!opciones.soloUserId || m.id === opciones.soloUserId));
   if (!equipo.length) return [];
   const [s, nombres, asignacion] = await Promise.all([cargarSnapshot(strapi, hoy), nombresPacientes(strapi), contextoDeAsignacion(strapi, hoy)]);
-  const reparto = await repartoDeLaSemana(strapi, hoy).catch(() => new Map<number, string>());
+  // Su parte del reparto aprobado por dirección esta semana (semana.ts); sin reparto, solo el contexto.
+  const reparto = (await opciones.reparto?.(hoy).catch(() => null)) ?? new Map<number, string>();
 
   const resultados: ResultadoPlan[] = [];
   const porPersona = async (m: Miembro) => {
@@ -290,15 +297,9 @@ export async function ejecutarPlaneador(
     let plan: PlanValido;
     let uso: UsoModelo | null = null;
     try {
-      let datos: unknown;
-      if (simular === "falla") throw new ModeloNoDisponible("Falla simulada del modelo.");
-      if (simular === "lento") {
-        await new Promise((r) => setTimeout(r, Math.min(timeoutMs(), 6_000)));
-        throw new ModeloNoDisponible("El modelo tardó demasiado (simulado).");
-      }
-      if (simular === "ok") datos = planSimulado(e);
-      else ({ datos, uso } = await pedirJson(SISTEMA_PLANEADOR, textoUsuario(e), ESQUEMA_PLAN as unknown as Record<string, unknown>));
-      plan = validarPlan(datos, e, nombres);
+      const r = await pedirJsonOSimular(simular, () => planSimulado(e), SISTEMA_PLANEADOR, textoUsuario(e), ESQUEMA_PLAN as unknown as Record<string, unknown>);
+      uso = r.uso;
+      plan = validarPlan(r.datos, e, nombres);
     } catch (error: any) {
       strapi.log.warn(`[planeador] ${m.nombre}: sin plan (${error.message}); el correo sale como siempre.`);
       return void resultados.push({ persona: m.nombre, entregada: false, motivo: `sin plan: ${error.message}` });
@@ -317,7 +318,7 @@ export async function ejecutarPlaneador(
       titulo: `Tu plan · ${hoy}`,
       items: creadas.map((t) => ({ texto: t.titulo, tarea: t.documentId, impacto: 50, siguientePaso: `Terminado cuando: ${t.criterio}` })),
       notas: [plan.linea],
-      datos: { linea: plan.linea, tareas: creadas, descartadas: plan.descartadas, simulado: Boolean(simular), uso, costoUsd },
+      datos: { linea: plan.linea, tareas: creadas, descartadas: plan.descartadas, conReparto: Boolean(e.repartoSemana), simulado: Boolean(simular), uso, costoUsd },
     };
     const r = await entregar(strapi, m, "plan", hoy, reporte, opKey);
     resultados.push({ persona: m.nombre, entregada: r.creada, tareas: creadas.length, descartadas: plan.descartadas, costoUsd });
@@ -333,9 +334,4 @@ export async function planesDeHoy(strapi: any, hoy: string): Promise<Map<number,
   const m = new Map();
   for (const f of filas) if (f.destinatario?.id && f.contenido?.datos?.linea) m.set(f.destinatario.id, { linea: f.contenido.datos.linea, tareas: f.contenido.datos.tareas ?? [] });
   return m;
-}
-
-/** Su parte del reparto de la semana aprobado (parte 3). Sin reparto aprobado, vacío. */
-export async function repartoDeLaSemana(_strapi: any, _hoy: string): Promise<Map<number, string>> {
-  return new Map();
 }

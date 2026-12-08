@@ -12,7 +12,9 @@
  */
 
 export const ALCANCES = ["equipo", "persona", "area"] as const;
-export const ORIGENES = ["correccion", "rechazo", "sugerencia", "pregunta_sin_respuesta"] as const;
+export const ORIGENES = ["correccion", "rechazo", "sugerencia", "pregunta_sin_respuesta", "wbr"] as const;
+/** Los que se pueden proponer por POST /aprendizajes; `wbr` solo nace al aprobar una propuesta del viernes (operacion/utils/semana.ts). */
+export const ORIGENES_PROPONIBLES = ["correccion", "rechazo", "sugerencia", "pregunta_sin_respuesta"] as const;
 export const TEMAS = ["casos", "tareas", "whatsapp", "citas", "cotizaciones", "estudios", "reportes", "equipo", "otro"] as const;
 export const ESTADOS = ["propuesta", "aprobada", "retirada"] as const;
 export const MAX_ACTIVOS = 40;
@@ -28,6 +30,7 @@ export const ETIQUETA_ORIGEN: Record<Origen, string> = {
   rechazo: "Propuesta rechazada o editada",
   sugerencia: "Sugerencia",
   pregunta_sin_respuesta: "Pregunta sin respuesta",
+  wbr: "Propuesta del viernes (WBR)",
 };
 
 export const ETIQUETA_TEMA: Record<Tema, string> = {

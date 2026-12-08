@@ -28,7 +28,9 @@
         "vencidos",
         "manana",
         "mejoras",
-        "plan"
+        "plan",
+        "reparto",
+        "propuestas"
       ],
       "required": true
     },

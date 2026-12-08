@@ -238,3 +238,12 @@ describe("el modelo", () => {
     expect(costoEstimadoUsd({ modelo: "otro", entrada: 1, salida: 1, cacheLeida: 0, cacheEscrita: 0, ms: 1 })).toBeNull();
   });
 });
+
+describe("fechas no son teléfonos", () => {
+  it("una tarea con fecha ISO no se toma como dato de paciente; un teléfono sí", () => {
+    const p = validarPlan({ linea: "Hoy tu parte es la página del 2026-12-19.", tareas: [tareaOk({ criterio: "Página publicada antes del 2026-12-19" })] }, entrada());
+    expect(p.tareas).toHaveLength(1);
+    const q = validarPlan({ linea: "Hoy tu parte es la red de médicos.", tareas: [tareaOk({ criterio: "Mensaje al 656 123 4567 enviado" })] }, entrada());
+    expect(q.descartadas[0]).toMatch(/datos de pacientes/);
+  });
+});

@@ -17,7 +17,7 @@ import crypto from "node:crypto";
 import { CAMPOS_USUARIO, nombreDeUsuario } from "../../case/utils/alcance";
 import { miembroPorId } from "../../operacion/utils/equipo";
 import { AREAS } from "../../operacion/utils/tipos";
-import { ALCANCES, ESTADOS, MAX_ACTIVOS, MAX_TEXTO, ORIGENES, TEMAS, activosPara, datoDePaciente } from "../utils/aprendizajes";
+import { ALCANCES, ESTADOS, MAX_ACTIVOS, MAX_TEXTO, ORIGENES_PROPONIBLES, TEMAS, activosPara, datoDePaciente } from "../utils/aprendizajes";
 
 const UID = "api::aprendizaje.aprendizaje";
 const USER = "plugin::users-permissions.user";
@@ -120,7 +120,7 @@ export default ({ strapi }) => {
         const t = texto(d.texto, MAX_TEXTO + 1);
         if (t.length < 10) throw new Invalido("El aprendizaje es muy corto: escríbelo como una regla («Cuando…, haz…»).");
         if (t.length > MAX_TEXTO) throw new Invalido(`Máximo ${MAX_TEXTO} caracteres.`);
-        const origen = de(ORIGENES, d.origen);
+        const origen = de(ORIGENES_PROPONIBLES, d.origen);
         if (!origen) throw new Invalido("Origen inválido.");
         const dato = datoDePaciente(t, await nombresPacientes(strapi));
         if (dato) throw new Invalido(`No se guarda: ${dato} Escríbelo como regla general, sin datos de pacientes.`);

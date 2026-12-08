@@ -27,11 +27,15 @@ import { cargarSnapshot } from "./snapshot";
 import { paraCorreo } from "./modo-correo";
 import { cargarRegistros, correoManana, horaManana, lunesDe, recibeCorreoManana, type PlanDelDia, type RegistroDia } from "./manana";
 import { ejecutarPlaneador, planesDeHoy, type Simulacion } from "./planeador";
+import { construccionSemana, ejecutarPropuestas, ejecutarReparto, objetivosVisibles, propuestasDeLaSemana, repartoDeLaSemana, type Construccion, type PropuestaViernes } from "./semana";
+import { contextoVigente } from "../../contexto-empresa/utils/contexto";
 import { contextoDeAsignacion } from "./tareas";
 import { cargarMejoras, resumenMejoras, type DatosMejoras } from "../../aprendizaje/utils/mejoras";
 
 export const RUTINAS = [
   "planeador",
+  "reparto",
+  "propuestas",
   "manana",
   "brief",
   "excepciones",
@@ -49,7 +53,8 @@ export const RUTINAS = [
 ] as const;
 export type Rutina = (typeof RUTINAS)[number];
 
-const TIPO: Record<Exclude<Rutina, "deteccion" | "planeador">, TipoEntrega> = {
+type RutinaModelo = "deteccion" | "planeador" | "reparto" | "propuestas";
+const TIPO: Record<Exclude<Rutina, RutinaModelo>, TipoEntrega> = {
   manana: "manana",
   brief: "brief",
   excepciones: "excepciones",
@@ -146,7 +151,7 @@ export function diaHabilAnterior(hoy: string): string {
 }
 
 export function calcular(
-  rutina: Exclude<Rutina, "deteccion" | "planeador">,
+  rutina: Exclude<Rutina, RutinaModelo>,
   m: Miembro,
   s: Awaited<ReturnType<typeof cargarSnapshot>>,
   equipo: Miembro[],
@@ -156,6 +161,7 @@ export function calcular(
   registros: RegistroDia[] = [],
   mejoras: DatosMejoras | null = null,
   planes: Map<number, PlanDelDia> = new Map(),
+  semana: Map<number, { construccion: Construccion; propuestas: PropuestaViernes[] }> = new Map(),
 ) {
   switch (rutina) {
     case "manana":
@@ -176,7 +182,7 @@ export function calcular(
     case "planeacion":
       return R.planeacion(equipo, s, hoy);
     case "wbr":
-      return R.wbr(m, s, hoy, ahora);
+      return R.wbr(m, s, hoy, ahora, semana.get(m.id) ?? null);
     case "recordatorio":
       return R.recordatorio(m, s, hoy);
     case "vencidos":
@@ -201,9 +207,16 @@ export async function ejecutarRutina(
   const hoy = hoyLocal(ahora);
   if (rutina === "planeador") {
     // Una llamada al modelo por persona; si falla, no hay plan y el correo sale como siempre.
-    const r = await ejecutarPlaneador(strapi, { ahora, forzar: opciones.forzar, soloUserId: opciones.soloUserId, simular: opciones.simular, habiles: diasHabiles() });
+    const r = await ejecutarPlaneador(strapi, { ahora, forzar: opciones.forzar, soloUserId: opciones.soloUserId, simular: opciones.simular, habiles: diasHabiles(), reparto: (d) => repartoDeLaSemana(strapi, d) });
     if (opciones.forzar) await marcarCorridas(strapi, ["planeador"], ahora);
     return { resultados: r.map((x) => ({ rutina, persona: x.persona, entregada: x.entregada, motivo: x.motivo, puntos: x.tareas })) };
+  }
+  if (rutina === "reparto" || rutina === "propuestas") {
+    // Una llamada al modelo por semana (semana.ts); si falla, no hay propuesta y lo demás sigue igual.
+    const correr = rutina === "reparto" ? ejecutarReparto : ejecutarPropuestas;
+    const r = await correr(strapi, { ahora, forzar: opciones.forzar, soloUserId: opciones.soloUserId, simular: opciones.simular, habiles: diasHabiles() });
+    if (opciones.forzar) await marcarCorridas(strapi, [rutina], ahora);
+    return { resultados: r.map((x) => ({ rutina, ...x })) };
   }
   if (rutina === "deteccion") {
     const [s, ctx] = await Promise.all([cargarSnapshot(strapi, hoy), contextoDeAsignacion(strapi, hoy)]);
@@ -218,6 +231,8 @@ export async function ejecutarRutina(
   const registros = rutina === "manana" ? await cargarRegistros(strapi, sumarDias(lunesDe(hoy), -28)) : [];
   const mejoras = rutina === "mejoras" ? await cargarMejoras(strapi, ahora) : null;
   const planes = rutina === "manana" ? await planesDeHoy(strapi, hoy).catch(() => new Map()) : new Map();
+  // WBR: «Construir empresa» con los objetivos que cada quien ve y, para dirección, las propuestas sin decidir.
+  const semana = rutina === "wbr" ? await extrasWbr(strapi, equipo, s, hoy).catch(() => new Map()) : new Map();
   const dia = diaSemanaLocal(ahora);
   const minuto = aMinutos(horaLocal(ahora));
   const habil = diasHabiles().includes(dia);
@@ -240,9 +255,9 @@ export async function ejecutarRutina(
     }
     // Brief: con menos de 5 pendientes, sus primeras tareas del día son de captura.
     if (rutina === "brief" && (await completarConCaptura(strapi, m, s, hoy, ahora))) s = await cargarSnapshot(strapi, hoy);
-    const reporte = calcular(rutina, m, s, equipo, hoy, ahora, rutinas, registros, mejoras, planes);
+    const reporte = calcular(rutina, m, s, equipo, hoy, ahora, rutinas, registros, mejoras, planes, semana);
     // C10: el correo lleva folio y conteos; títulos y próximas acciones, solo en el panel.
-    const reporteCorreo = reporte ? paraCorreo(() => calcular(rutina, m, s, equipo, hoy, ahora, rutinas, registros, mejoras, planes)) : null;
+    const reporteCorreo = reporte ? paraCorreo(() => calcular(rutina, m, s, equipo, hoy, ahora, rutinas, registros, mejoras, planes, semana)) : null;
     if (!reporte) {
       // 13:30 sin excepciones: no se manda nada (y tampoco se marca, por si
       // aparece una excepción antes de que termine su jornada).
@@ -256,6 +271,18 @@ export async function ejecutarRutina(
   }
   if (opciones.forzar) await marcarCorridas(strapi, [rutina], ahora);
   return { resultados };
+}
+
+async function extrasWbr(strapi: any, equipo: Miembro[], s: Awaited<ReturnType<typeof cargarSnapshot>>, hoy: string) {
+  const m = new Map<number, { construccion: Construccion; propuestas: PropuestaViernes[] }>();
+  const contexto = await contextoVigente(strapi);
+  if (!contexto) return m;
+  const propuestas = await propuestasDeLaSemana(strapi, hoy).catch(() => []);
+  for (const x of equipo) {
+    const direccion = x.nivel === "direccion" || x.nivel === "direccion_medica";
+    m.set(x.id, { construccion: construccionSemana(s, objetivosVisibles(contexto, x.veConfidencial), hoy), propuestas: direccion ? propuestas : [] });
+  }
+  return m;
 }
 
 /** Guarda en cada tarea el aviso de vencida entregado. Nunca lanza. */

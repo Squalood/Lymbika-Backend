@@ -28,10 +28,11 @@ import { recibeCorreoManana, type MetaSemana } from "./manana";
 
 const UID = "api::entrega.entrega";
 
-export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos" | "mejoras" | "plan";
+export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos" | "mejoras" | "plan" | "reparto" | "propuestas";
 
 /** Lo que se queda solo en el panel: se ve al entrar, no llena la bandeja de correo. */
-export const SOLO_PANEL: readonly TipoEntrega[] = ["excepciones", "pregunta", "reporte_dia", "plan"];
+// Las propuestas del viernes van dentro del WBR de dirección.
+export const SOLO_PANEL: readonly TipoEntrega[] = ["excepciones", "pregunta", "reporte_dia", "plan", "propuestas"];
 const MAX_PUNTOS_CORREO = 5;
 const urlAsistente = () => `${(process.env.CLIENT_URL ?? "").replace(/\/$/, "")}/dashboard/asistente`;
 
@@ -42,6 +43,7 @@ function saludo(tipo: TipoEntrega, nombre: string | null) {
   if (tipo === "supervision") return `Hola${n}. Así va el equipo hoy:`;
   if (tipo === "recordatorio") return `Hola${n}, hoy todavía no registras avances. Entra dos minutos y empieza por aquí:`;
   if (tipo === "vencidos") return `Hola${n}. Estas tareas ya pasaron su fecha:`;
+  if (tipo === "reparto") return `Hola${n}. Esta es la propuesta de reparto de la semana; apruébala, edítala o recházala en Configuración → Semana:`;
   if (tipo === "mejoras") return `Hola${n}. Esto le enseñó o le pidió el equipo al asistente esta semana; los 3 cambios que más ayudarían:`;
   return null;
 }

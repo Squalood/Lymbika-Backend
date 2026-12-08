@@ -36,6 +36,10 @@ export default {
     { method: 'GET', path: '/operacion/conocimiento/lecturas', handler: 'conocimiento.lecturas', config: leer },
     // Configuración para dirección (el controller exige nivel direccion o direccion_medica).
     { method: 'GET', path: '/operacion/configuracion', handler: 'configuracion.leer', config: leer },
+    // Semana de construir empresa (reparto del lunes, propuestas del viernes): el controller exige dirección.
+    { method: 'GET', path: '/operacion/semana', handler: 'semana.ver', config: leer },
+    { method: 'POST', path: '/operacion/semana/reparto/:documentId', handler: 'semana.reparto', config: escribir },
+    { method: 'POST', path: '/operacion/semana/propuestas/:documentId/:indice', handler: 'semana.propuesta', config: escribir },
     { method: 'POST', path: '/operacion/configuracion/equipo', handler: 'configuracion.altaPersona', config: escribir },
     { method: 'PUT', path: '/operacion/configuracion/equipo/:documentId', handler: 'configuracion.guardarPersona', config: escribir },
     { method: 'POST', path: '/operacion/configuracion/agendas', handler: 'configuracion.crearAgenda', config: escribir },
