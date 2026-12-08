@@ -1112,6 +1112,65 @@ export interface ApiCompraPosCompraPos extends Struct.CollectionTypeSchema {
   };
 }
 
+export interface ApiContextoEmpresaContextoEmpresa
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'contextos_empresa';
+  info: {
+    description: 'Rumbo, compromisos, qui\u00E9n hace qu\u00E9 y reglas de la casa. Una fila por versi\u00F3n: la vigente es la que lee el asistente y el planeador. Solo direcci\u00F3n la edita (Configuraci\u00F3n). Su contenido no va al repositorio.';
+    displayName: 'Contexto de empresa';
+    pluralName: 'contextos-empresa';
+    singularName: 'contexto-empresa';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    aprobadoEn: Schema.Attribute.DateTime;
+    aprobadoPor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    autor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    estado: Schema.Attribute.Enumeration<
+      ['vigente', 'reemplazada', 'propuesta', 'rechazada']
+    > &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'vigente'>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::contexto-empresa.contexto-empresa'
+    > &
+      Schema.Attribute.Private;
+    nota: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 300;
+      }>;
+    opKey: Schema.Attribute.String &
+      Schema.Attribute.Private &
+      Schema.Attribute.Unique;
+    publishedAt: Schema.Attribute.DateTime;
+    secciones: Schema.Attribute.JSON & Schema.Attribute.Required;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    version: Schema.Attribute.Integer &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 1;
+        },
+        number
+      >;
+  };
+}
+
 export interface ApiDevolucionPosDevolucionPos
   extends Struct.CollectionTypeSchema {
   collectionName: 'devoluciones_pos';
@@ -3608,6 +3667,7 @@ declare module '@strapi/strapi' {
       'api::category.category': ApiCategoryCategory;
       'api::clinic.clinic': ApiClinicClinic;
       'api::compra-pos.compra-pos': ApiCompraPosCompraPos;
+      'api::contexto-empresa.contexto-empresa': ApiContextoEmpresaContextoEmpresa;
       'api::devolucion-pos.devolucion-pos': ApiDevolucionPosDevolucionPos;
       'api::doctor.doctor': ApiDoctorDoctor;
       'api::entrega.entrega': ApiEntregaEntrega;

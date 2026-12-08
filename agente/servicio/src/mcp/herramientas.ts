@@ -210,7 +210,7 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "conocimiento_organizacional",
-      "Consulta el documento organizacional V3 y la identidad de la sesión autenticada. Úsala para horarios, rutinas, responsabilidades y delegaciones.",
+      "Consulta el contexto de empresa vigente (rumbo con objetivos y meta, compromisos con responsable y fecha, quién hace qué, reglas de la casa; si aún no hay, el documento organizacional V3 de respaldo) y la identidad de la sesión autenticada. Úsala para qué está construyendo la empresa y por qué, horarios, rutinas, responsabilidades y delegaciones. Cita la fuente que devuelve.",
       {},
       () => ejecutar(() => conocimientoOrganizacional(ctx), "found"),
       { annotations: { readOnlyHint: true } },

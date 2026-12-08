@@ -83,12 +83,22 @@ it("si Strapi no puede registrar la lectura, no se entrega el documento", async 
   }
 });
 
-it("informa que falta la fuente sin divulgar detalles del archivo, y sin registrar nada", async () => {
+it("sin contexto de empresa ni V3: informa que falta la fuente sin divulgar detalles del archivo", async () => {
   leerArchivo.mockRejectedValue(new Error("ENOENT: ruta interna"));
-  const { ctx, llamadas } = ctxCon(async () => ({ data: { permitido: true } }));
-  expect(await consultar(ctx)).toMatchObject({
-    status: "failed",
-    error: { code: "UNAVAILABLE", message: "El documento organizacional V3 no está disponible." },
-  });
-  expect(llamadas).toEqual([]);
+  const { ctx } = ctxCon(async () => ({ data: { permitido: true, contexto: null } }));
+  const r = await consultar(ctx);
+  expect(r).toMatchObject({ status: "failed", error: { code: "UNAVAILABLE" } });
+  expect(JSON.stringify(r)).not.toMatch(/ENOENT|ruta interna/);
+});
+
+it("con contexto de empresa vigente: lo entrega como fuente y el V3 queda de respaldo", async () => {
+  leerArchivo.mockResolvedValue(TEXTO);
+  const contexto = { version: 3, actualizado: "2026-12-07T10:00:00.000Z", texto: "## Rumbo (objetivos con meta)\n- Objetivo sintético con meta" };
+  const { ctx } = ctxCon(async () => ({ data: { permitido: true, contexto } }));
+  const r = await consultar(ctx);
+  expect(r).toMatchObject({ status: "found", data: { fuente: "Contexto de empresa v3 (2026-12-07)", texto: contexto.texto } });
+  expect(JSON.stringify(r)).not.toContain("Horario, rutina");
+  // Sin el archivo V3 también funciona.
+  leerArchivo.mockRejectedValue(new Error("ENOENT"));
+  expect((await consultar(ctxCon(async () => ({ data: { permitido: true, contexto } })).ctx)).status).toBe("found");
 });

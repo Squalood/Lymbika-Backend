@@ -1,5 +1,7 @@
 /**
- * Conocimiento organizacional (documento V3: personal, horarios, delegaciones).
+ * Conocimiento organizacional. Fuente: el contexto de empresa vigente
+ * (contexto-empresa, lo edita dirección en Configuración); si aún no hay, el
+ * documento V3 del servicio del asistente queda de respaldo.
  * Revisión de Adrián, C6: quién puede leerlo y registro de cada lectura.
  *
  * - POST /operacion/conocimiento/lectura   el servicio del asistente lo llama con
@@ -20,6 +22,7 @@
 
 import crypto from "node:crypto";
 import { CAMPOS_USUARIO, doctorDelUsuario, nombreDeUsuario } from "../../case/utils/alcance";
+import { contextoVigente, seccionesPara, textoContexto } from "../../contexto-empresa/utils/contexto";
 
 const ACT = "api::actividad.actividad";
 const USER = "plugin::users-permissions.user";
@@ -44,7 +47,7 @@ export default ({ strapi }) => ({
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();
     const [perfil, doctor] = await Promise.all([
-      strapi.db.query(USER).findOne({ where: { id: user.id }, select: ["nivelEquipo", "blocked"] }),
+      strapi.db.query(USER).findOne({ where: { id: user.id }, select: ["nivelEquipo", "blocked", "veConfidencial"] }),
       doctorDelUsuario(strapi, user.id),
     ]);
     const motivo = motivoSinAcceso(perfil, Boolean(doctor));
@@ -68,7 +71,16 @@ export default ({ strapi }) => ({
           : "La guía organizacional es solo para integrantes del equipo con nivel asignado en Configuración.",
       );
     }
-    ctx.body = { data: { permitido: true, registradoEn: fecha.toISOString() } };
+    // Contexto de empresa vigente, sin las secciones confidenciales si esta persona no ve lo confidencial.
+    const contexto = await contextoVigente(strapi).catch(() => null);
+    const visibles = contexto ? seccionesPara(contexto.secciones, perfil?.veConfidencial === true) : [];
+    ctx.body = {
+      data: {
+        permitido: true,
+        registradoEn: fecha.toISOString(),
+        contexto: contexto && visibles.length ? { version: contexto.version, actualizado: contexto.actualizado, texto: textoContexto(visibles) } : null,
+      },
+    };
   },
 
   async lecturas(ctx) {

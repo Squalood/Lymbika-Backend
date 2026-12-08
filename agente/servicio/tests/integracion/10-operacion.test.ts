@@ -33,7 +33,9 @@ describe.skipIf(!semilla().hasOwnProperty("fase2"))("prueba 10: operación", () 
   });
 
   it("brief: al menos 5 puntos para el equipo operativo y máximo 5 para datos", async () => {
-    const r = await api(jwt("control"), "POST", "/operacion/rutinas/brief", {});
+    // A media mañana (hora de Juárez): de noche el brief ya no cuenta lo «de hoy» y la prueba dependía de la hora.
+    const ahora = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "America/Ciudad_Juarez" }).format(new Date())}T17:00:00Z`).toISOString();
+    const r = await api(jwt("control"), "POST", "/operacion/rutinas/brief", { ahora });
     const por = Object.fromEntries(r.json.data.resultados.map((x: any) => [x.persona.split(" ")[0], x]));
     for (const p of ["Mario", "Olga", "Vera", "Rita"]) expect(por[p].puntos).toBeGreaterThanOrEqual(5);
     expect(por.Ariel.puntos).toBeLessThanOrEqual(5);
