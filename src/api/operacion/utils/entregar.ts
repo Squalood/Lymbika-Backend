@@ -28,7 +28,7 @@ import { recibeCorreoManana, type MetaSemana } from "./manana";
 
 const UID = "api::entrega.entrega";
 
-export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos" | "mejoras" | "plan" | "reparto" | "propuestas";
+export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos" | "mejoras" | "plan" | "reparto" | "propuestas" | "resumen_dia";
 
 /** Lo que se queda solo en el panel: se ve al entrar, no llena la bandeja de correo. */
 // Las propuestas del viernes van dentro del WBR de dirección.
@@ -43,6 +43,7 @@ function saludo(tipo: TipoEntrega, nombre: string | null) {
   if (tipo === "supervision") return `Hola${n}. Así va el equipo hoy:`;
   if (tipo === "recordatorio") return `Hola${n}, hoy todavía no registras avances. Entra dos minutos y empieza por aquí:`;
   if (tipo === "vencidos") return `Hola${n}. Estas tareas ya pasaron su fecha:`;
+  if (tipo === "resumen_dia") return `Buenas noches${n}. Así fue el día en Lymbika:`;
   if (tipo === "plan") return `Buenos días${n}. Tu plan de hoy para construir empresa:`;
   if (tipo === "reparto") return `Hola${n}. Esta es la propuesta de reparto de la semana; apruébala, edítala o recházala en Configuración → Semana:`;
   if (tipo === "mejoras") return `Hola${n}. Esto le enseñó o le pidió el equipo al asistente esta semana; los 3 cambios que más ayudarían:`;

@@ -30,7 +30,8 @@
         "mejoras",
         "plan",
         "reparto",
-        "propuestas"
+        "propuestas",
+        "resumen_dia"
       ],
       "required": true
     },

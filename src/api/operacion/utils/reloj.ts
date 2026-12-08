@@ -29,6 +29,7 @@ import { cargarRegistros, correoManana, horaManana, lunesDe, recibeCorreoManana,
 import { ejecutarPlaneador, planesDeHoy, type Simulacion } from "./planeador";
 import { construccionSemana, ejecutarPropuestas, ejecutarReparto, objetivosVisibles, propuestasDeLaSemana, repartoDeLaSemana, type Construccion, type PropuestaViernes } from "./semana";
 import { contextoVigente } from "../../contexto-empresa/utils/contexto";
+import { resumenDia, type ExtrasResumen } from "./resumen-dia";
 import { contextoDeAsignacion } from "./tareas";
 import { cargarMejoras, resumenMejoras, type DatosMejoras } from "../../aprendizaje/utils/mejoras";
 
@@ -45,6 +46,7 @@ export const RUTINAS = [
   "supervision",
   "planeacion",
   "wbr",
+  "resumen_dia",
   "cierre",
   "recordatorio",
   "vencidos",
@@ -68,6 +70,7 @@ const TIPO: Record<Exclude<Rutina, RutinaModelo>, TipoEntrega> = {
   recordatorio: "recordatorio",
   vencidos: "vencidos",
   mejoras: "mejoras",
+  resumen_dia: "resumen_dia",
 };
 
 export function diasHabiles(): number[] {
@@ -124,14 +127,23 @@ export function momentoRutina(m: Miembro, rutina: Rutina, diaSemana: number): nu
       if (diaSemana !== 5) return null;
       if (!(m.nivel === "direccion" || m.nivel === "direccion_medica")) return null;
       return dentroOInicio(aMinutos("09:00"));
+    case "resumen_dia":
+      // Dirección general: el resumen de toda la actividad a las 19:00 (resumen-dia.ts).
+      return m.nivel === "direccion" ? horaResumenDia() : null;
     case "cierre":
-      // Dirección: al final de su jornada si termina a las 18:00 o después; si
+      // Dirección médica: al final de su jornada si termina a las 18:00 o después; si
       // no, al inicio de la siguiente (y entonces reporta el día hábil anterior).
-      if (!(m.nivel === "direccion" || m.nivel === "direccion_medica")) return null;
+      // Dirección general ya no: recibe el resumen del día.
+      if (m.nivel !== "direccion_medica") return null;
       return fin >= CIERRE_MIN ? fin - 15 : ini;
     default:
       return null;
   }
+}
+
+/** Hora del resumen del día (RESUMEN_DIA_HORA, HH:MM; 19:00 por defecto). */
+export function horaResumenDia(valor = process.env.RESUMEN_DIA_HORA): number {
+  return /^\d{1,2}:\d{2}$/.test(valor ?? "") ? aMinutos(valor!) : aMinutos("19:00");
 }
 
 /** A partir de esta hora el cierre reporta el mismo día; antes, el día hábil anterior. */
@@ -162,10 +174,13 @@ export function calcular(
   mejoras: DatosMejoras | null = null,
   planes: Map<number, PlanDelDia> = new Map(),
   semana: Map<number, { construccion: Construccion; propuestas: PropuestaViernes[] }> = new Map(),
+  resumen: ExtrasResumen | null = null,
 ) {
   switch (rutina) {
     case "manana":
       return correoManana(m, s, registros, hoy, diaHabilAnterior(hoy), planes.get(m.id) ?? null);
+    case "resumen_dia":
+      return resumenDia(m, equipo, s, hoy, diaHabilAnterior(hoy), ahora, { ...(resumen ?? { nombres: new Map(), construccion: null, preguntasSinRespuesta: null }), construccion: semana.get(m.id)?.construccion ?? resumen?.construccion ?? null });
     case "cierre":
       return R.cierre(equipo, s, diaDelCierre(hoy, ahora), ahora);
     case "brief":
@@ -232,7 +247,8 @@ export async function ejecutarRutina(
   const mejoras = rutina === "mejoras" ? await cargarMejoras(strapi, ahora) : null;
   const planes = rutina === "manana" ? await planesDeHoy(strapi, hoy).catch(() => new Map()) : new Map();
   // WBR: «Construir empresa» con los objetivos que cada quien ve y, para dirección, las propuestas sin decidir.
-  const semana = rutina === "wbr" ? await extrasWbr(strapi, equipo, s, hoy).catch(() => new Map()) : new Map();
+  const semana = rutina === "wbr" || rutina === "resumen_dia" ? await extrasWbr(strapi, equipo, s, hoy).catch(() => new Map()) : new Map();
+  const resumen = rutina === "resumen_dia" ? await extrasResumen(strapi, s, hoy).catch(() => null) : null;
   const dia = diaSemanaLocal(ahora);
   const minuto = aMinutos(horaLocal(ahora));
   const habil = diasHabiles().includes(dia);
@@ -245,7 +261,9 @@ export async function ejecutarRutina(
     if (!opciones.forzar) {
       if (!habil) continue;
       // Solo dentro de su horario (regla 12): desde el momento hasta el fin de jornada.
-      if (minuto < momento || minuto > aMinutos(m.fin)) continue;
+      // El resumen del día sale después de su jornada (19:00): hasta el final del día.
+      const hasta = rutina === "resumen_dia" ? aMinutos("23:59") : aMinutos(m.fin);
+      if (minuto < momento || minuto > hasta) continue;
     }
     const base = `${rutina}:${m.documentId}:${hoy}`;
     const opKey = opciones.repetir ? `${base}:manual:${ahora.getTime()}` : base;
@@ -255,9 +273,9 @@ export async function ejecutarRutina(
     }
     // Brief: con menos de 5 pendientes, sus primeras tareas del día son de captura.
     if (rutina === "brief" && (await completarConCaptura(strapi, m, s, hoy, ahora))) s = await cargarSnapshot(strapi, hoy);
-    const reporte = calcular(rutina, m, s, equipo, hoy, ahora, rutinas, registros, mejoras, planes, semana);
+    const reporte = calcular(rutina, m, s, equipo, hoy, ahora, rutinas, registros, mejoras, planes, semana, resumen);
     // C10: el correo lleva folio y conteos; títulos y próximas acciones, solo en el panel.
-    const reporteCorreo = reporte ? paraCorreo(() => calcular(rutina, m, s, equipo, hoy, ahora, rutinas, registros, mejoras, planes, semana)) : null;
+    const reporteCorreo = reporte ? paraCorreo(() => calcular(rutina, m, s, equipo, hoy, ahora, rutinas, registros, mejoras, planes, semana, resumen)) : null;
     if (!reporte) {
       // 13:30 sin excepciones: no se manda nada (y tampoco se marca, por si
       // aparece una excepción antes de que termine su jornada).
@@ -271,6 +289,21 @@ export async function ejecutarRutina(
   }
   if (opciones.forzar) await marcarCorridas(strapi, [rutina], ahora);
   return { resultados };
+}
+
+/** Para el resumen del día: nombres de los pacientes (para nombrarlos) y preguntas sin respuesta de hoy. */
+async function extrasResumen(strapi: any, s: Awaited<ReturnType<typeof cargarSnapshot>>, hoy: string): Promise<ExtrasResumen> {
+  const docs = s.casos.map((c) => c.documentId);
+  const filas = docs.length ? await strapi.db.query("api::case.case").findMany({ where: { documentId: { $in: docs } }, select: ["documentId", "fullName"], limit: docs.length }) : [];
+  const nombres = new Map<string, string>(filas.map((f: any) => [f.documentId, String(f.fullName ?? "")]));
+  // Desde el inicio del día en Juárez (UTC−7; en horario de verano cuenta una hora de más).
+  let preguntasSinRespuesta: number | null = null;
+  try {
+    preguntasSinRespuesta = await strapi.db.query("api::aprendizaje.aprendizaje").count({ where: { origen: "pregunta_sin_respuesta", createdAt: { $gte: new Date(`${hoy}T07:00:00Z`) } } });
+  } catch {
+    preguntasSinRespuesta = null;
+  }
+  return { nombres, construccion: null, preguntasSinRespuesta };
 }
 
 async function extrasWbr(strapi: any, equipo: Miembro[], s: Awaited<ReturnType<typeof cargarSnapshot>>, hoy: string) {
