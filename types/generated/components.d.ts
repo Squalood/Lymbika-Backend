@@ -582,7 +582,7 @@ export interface ItemFaqItem extends Struct.ComponentSchema {
   };
   attributes: {
     answer: Schema.Attribute.Text;
-    question: Schema.Attribute.Text;
+    question: Schema.Attribute.String;
   };
 }
 
