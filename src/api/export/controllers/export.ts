@@ -28,6 +28,8 @@ import { renglonDeSal } from '../../product/utils/derivar-ficha';
  *   El principio activo se busca por nombre o sinónimo y tiene que existir en el admin,
  *   salvo con `?crearFaltantes=true` (ver prepararFaltantes).
  * - `indicaciones`: nombres separados por `;`, tienen que existir (o `?crearFaltantes=true`).
+ * - `laboratorio`: tiene que existir (o `?crearFaltantes=true`, que lo crea publicado).
+ *   `category` siempre tiene que existir: las categorías llevan imagen y slug de la tienda.
  *
  * `GET /export/products/:documentId/prompt` arma el prompt para llenar la ficha de UN
  * producto con ChatGPT/Claude y regresar un CSV de una fila (ver fichaPrompt).
@@ -307,19 +309,24 @@ function avisoDeRespetados(etiquetas: string[], respetados: string[][]): string[
   return [`Solo campos vacíos: en ${conCambios.length} productos se respetó lo ya capturado (${detalle})`];
 }
 
-// ── Principios activos e indicaciones que faltan ─────────────────────────────
+// ── Principios activos, indicaciones y laboratorios que faltan ───────────────
 
 /**
- * Con `?crearFaltantes=true`, los principios activos e indicaciones que el CSV nombra y no
- * existen se crean solo con el nombre (`estadoFicha = pendiente`; la información clínica se
- * llena después). Pensado para dar de alta productos nuevos uno por uno.
+ * Con `?crearFaltantes=true`, los principios activos, indicaciones y laboratorios que el CSV
+ * nombra y no existen se crean solo con el nombre (principios e indicaciones quedan con
+ * `estadoFicha = pendiente`; la información clínica se llena después). Pensado para dar de
+ * alta productos nuevos, uno por uno o en bloque desde las facturas.
  *
  * Se hace antes de procesar las filas para que todas los encuentren. En simulación no se crea
  * nada: se registran con un id provisional y se reporta qué se crearía, para que un error de
  * dedo ("Loratdina") se vea antes de confirmar.
  */
 async function prepararFaltantes(rows: Record<string, string>[], catalogos: any, dryRun: boolean) {
-  const faltan = { principios: new Map<string, string>(), indicaciones: new Map<string, string>() };
+  const faltan = {
+    principios: new Map<string, string>(),
+    indicaciones: new Map<string, string>(),
+    laboratorios: new Map<string, string>(),
+  };
   // Si el mismo nombre viene escrito de dos formas ("Picazón" / "picazon"), se crea con la
   // primera, que suele ser la bien escrita.
   const anotar = (mapa: Map<string, string>, existentes: Map<string, string>, nombre: string) => {
@@ -333,6 +340,9 @@ async function prepararFaltantes(rows: Record<string, string>[], catalogos: any,
     if (row.indicaciones && row.indicaciones !== BORRAR) {
       for (const nombre of nombresDeIndicaciones(row.indicaciones)) anotar(faltan.indicaciones, catalogos.indicaciones, nombre);
     }
+    if (row.laboratorio && row.laboratorio !== BORRAR) {
+      anotar(faltan.laboratorios, catalogos.laboratorios, row.laboratorio.trim());
+    }
   }
 
   const crear = async (uid: string, mapa: Map<string, string>, k: string, nombre: string) => {
@@ -343,8 +353,23 @@ async function prepararFaltantes(rows: Record<string, string>[], catalogos: any,
   };
   for (const [k, nombre] of faltan.principios) await crear('api::principio-activo.principio-activo', catalogos.principios, k, nombre);
   for (const [k, nombre] of faltan.indicaciones) await crear('api::indicacion.indicacion', catalogos.indicaciones, k, nombre);
+  // El laboratorio es solo un nombre y su colección usa borrador/publicado: se crea publicado,
+  // porque si quedara solo en borrador el producto, al publicarse, perdería la relación (la
+  // versión publicada del producto apunta a la publicada del laboratorio, que no existiría).
+  for (const [k, name] of faltan.laboratorios) {
+    if (dryRun) {
+      catalogos.laboratorios.set(k, `nuevo:${k}`);
+      continue;
+    }
+    const doc = await strapi.documents('api::laboratorio.laboratorio').create({ data: { name }, status: 'published' });
+    catalogos.laboratorios.set(k, doc.documentId);
+  }
 
-  return { principiosActivos: [...faltan.principios.values()], indicaciones: [...faltan.indicaciones.values()] };
+  return {
+    principiosActivos: [...faltan.principios.values()],
+    indicaciones: [...faltan.indicaciones.values()],
+    laboratorios: [...faltan.laboratorios.values()],
+  };
 }
 
 // ── Fila → data ──────────────────────────────────────────────────────────────
@@ -600,7 +625,7 @@ export default {
 
     const newCatalogEntries = opcion('crearFaltantes')
       ? await prepararFaltantes(rows.filter((_, i) => sinErrorPrevio[i]), catalogos, dryRun)
-      : { principiosActivos: [] as string[], indicaciones: [] as string[] };
+      : { principiosActivos: [] as string[], indicaciones: [] as string[], laboratorios: [] as string[] };
 
     for (const [i, row] of rows.entries()) {
       const etiqueta = etiquetas[i];

@@ -260,7 +260,7 @@ Formato de las columnas de la ficha:
 | `drug_type` | También acepta `genérico` y `marca` | |
 | Sí/no | `true`/`false`, `VERDADERO`/`FALSO`, `sí`/`no`, `1`/`0` | |
 | `fechaRevision` | `AAAA-MM-DD` o `DD/MM/AAAA` | `19/11/2026` |
-| `category`, `laboratorio` | Nombre exacto (sin importar mayúsculas ni acentos); tiene que existir | |
+| `category`, `laboratorio` | Nombre exacto (sin importar mayúsculas ni acentos); tiene que existir. El laboratorio se crea (publicado, solo con nombre) si el import va con `?crearFaltantes=true`; la categoría nunca | |
 
 La ruta también se puede llamar a mano (Postman/curl) con el archivo en el campo `file` de un multipart, usando el JWT de un usuario Operador.
 
@@ -296,14 +296,14 @@ Para los productos que van llegando, sin script ni API key: el colaborador usa e
 1. **POS → Admin → Productos**, buscar el producto y pulsar el ícono de portapapeles junto al nombre (**"Copiar prompt de ficha"**).
 2. **Pegar el prompt** en ChatGPT o Claude y **adjuntar fotos del empaque y del instructivo**. Con fotos, la IA copia dosis, contenido, edad, registro sanitario y si dice "requiere receta"; sin ellas, deduce. El prompt le pide marcar `fuenteInfo = empaque`/`ipp` o `ia` según el caso.
 3. **Copiar el CSV** que responde (una fila) y pegarlo en **Importar CSV → "…o pega aquí el CSV"**. Se puede pegar la respuesta con el bloque ```csv incluido; el POS lo limpia.
-4. **Revisar** y luego **Importar**. Con "Crear los principios activos e indicaciones que todavía no existan" (activado por defecto), la revisión muestra cuáles se crearían; un nombre mal escrito se corrige en el CSV antes de importar.
+4. **Revisar** y luego **Importar**. Con "Crear los principios activos, indicaciones y laboratorios que todavía no existan" (activado por defecto), la revisión muestra cuáles se crearían; un nombre mal escrito se corrige en el CSV antes de importar.
 
 Detalles:
 - El prompt lo arma el backend (`GET /api/export/products/:documentId/prompt`). Los valores permitidos salen del schema y los nombres de principios activos e indicaciones de la BD, así que nunca queda desactualizado. Lista lo ya capturado y le pide a la IA dejar esas celdas vacías.
 - **Producto que ya tiene ficha:** se puede volver a usar el prompt para completar lo que falte. Aunque la IA no obedezca y llene una celda ya capturada, con "Solo llenar campos vacíos" (activado por defecto) no se pisa: la revisión dice qué columnas se respetaron. Una ficha `revisada` sigue revisada.
 - **Duplicados de producto:** si la IA omite el `documentId`, la fila sale como error ("Crear productos nuevos" está apagado), en vez de dar de alta otro producto.
 - **Duplicados de principios/indicaciones:** el import reconoce el mismo nombre sin importar mayúsculas, acentos ni espacios, y los sinónimos de un principio activo. Una variante ("Esporas de Bacillus clausii", "Ácido ascórbico") sí se crearía como nueva: revisar la lista "Se crearán" antes de importar.
-- Los principios activos e indicaciones creados así (`?crearFaltantes=true` en el import) solo llevan nombre y `slug`, y quedan `pendiente`: su información clínica se llena después en Strapi.
+- Los principios activos e indicaciones creados así (`?crearFaltantes=true` en el import) solo llevan nombre y `slug`, y quedan `pendiente`: su información clínica se llena después en Strapi. Los laboratorios que falten también se crean, solo con nombre y ya publicados (si quedaran en borrador, el producto publicado perdería la relación). Revisar la lista antes de importar: un nombre corto o abreviado puede ser un laboratorio que ya existe con su nombre completo, y se duplicaría.
 - Lo importado queda `estadoFicha = pendiente`; marcarlo `revisada` sigue siendo decisión del farmacéutico responsable.
 - **Permiso:** rol Operador → Export → `fichaPrompt` (además de `exportProducts` e `importProducts`).
 
