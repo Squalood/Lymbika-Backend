@@ -154,15 +154,10 @@
       "component": "doctor.historia",
       "repeatable": true
     },
-    "landingServicios": {
-      "type": "component",
-      "component": "feature.features",
-      "repeatable": true
-    },
-    "landingPreguntas": {
-      "type": "component",
-      "component": "item.faq-item",
-      "repeatable": true
+    "landingFaq": {
+      "type": "relation",
+      "relation": "oneToOne",
+      "target": "api::faq-group.faq-group"
     }
   }
 }

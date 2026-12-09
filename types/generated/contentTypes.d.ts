@@ -1251,9 +1251,11 @@ export interface ApiDoctorDoctor extends Struct.CollectionTypeSchema {
     instagram: Schema.Attribute.String;
     landing: Schema.Attribute.Component<'doctor.landing', false>;
     landingCasos: Schema.Attribute.Component<'doctor.caso-landing', true>;
+    landingFaq: Schema.Attribute.Relation<
+      'oneToOne',
+      'api::faq-group.faq-group'
+    >;
     landingHistorias: Schema.Attribute.Component<'doctor.historia', true>;
-    landingPreguntas: Schema.Attribute.Component<'item.faq-item', true>;
-    landingServicios: Schema.Attribute.Component<'feature.features', true>;
     languagesSpoken: Schema.Attribute.String;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
