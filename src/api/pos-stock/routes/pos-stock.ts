@@ -1,6 +1,7 @@
 /**
  * Rutas de stock del POS (/api/pos-stock/...). Requieren JWT: hay que habilitar cada acción
- * para el rol Authenticated en Settings → Users & Permissions → Roles → Pos-stock.
+ * para el rol del POS en Settings → Users & Permissions → Roles → Pos-stock (Operador = todas,
+ * Cajero = solo `sale`). Nunca al rol Authenticated: son los clientes de la tienda.
  */
 const route = (method: 'GET' | 'POST', path: string, handler: string) => ({
   method,
