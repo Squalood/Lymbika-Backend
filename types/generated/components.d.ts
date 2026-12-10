@@ -696,6 +696,24 @@ export interface ModalTrustModal extends Struct.ComponentSchema {
   };
 }
 
+export interface PharmacyPosConfig extends Struct.ComponentSchema {
+  collectionName: 'components_pharmacy_pos_configs';
+  info: {
+    description: 'Qu\u00E9 tarifas y formas de pago ofrece el POS en esta farmacia. Sin capturar = todo encendido.';
+    displayName: 'pos-config';
+    icon: 'cog';
+  };
+  attributes: {
+    pagoTarjeta: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
+    pagoTransferencia: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<true>;
+    pagoUSD: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
+    precioMiembro: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
+    precioProveedor: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<true>;
+  };
+}
+
 export interface PlusPlus extends Struct.ComponentSchema {
   collectionName: 'components_plus_pluses';
   info: {
@@ -853,6 +871,7 @@ declare module '@strapi/strapi' {
       'landing-texts.membership-texts': LandingTextsMembershipTexts;
       'modal.steps': ModalSteps;
       'modal.trust-modal': ModalTrustModal;
+      'pharmacy.pos-config': PharmacyPosConfig;
       'plus.plus': PlusPlus;
       'pricing.plan': PricingPlan;
       'producto.composicion': ProductoComposicion;

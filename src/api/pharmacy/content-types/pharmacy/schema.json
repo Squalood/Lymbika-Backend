@@ -65,6 +65,11 @@
       "relation": "oneToMany",
       "target": "api::inventory-lot.inventory-lot",
       "mappedBy": "pharmacy"
+    },
+    "posConfig": {
+      "type": "component",
+      "repeatable": false,
+      "component": "pharmacy.pos-config"
     }
   }
 }

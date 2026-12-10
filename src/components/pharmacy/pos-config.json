@@ -1,0 +1,31 @@
+{
+  "collectionName": "components_pharmacy_pos_configs",
+  "info": {
+    "displayName": "pos-config",
+    "icon": "cog",
+    "description": "Qué tarifas y formas de pago ofrece el POS en esta farmacia. Sin capturar = todo encendido."
+  },
+  "options": {},
+  "attributes": {
+    "precioMiembro": {
+      "type": "boolean",
+      "default": true
+    },
+    "precioProveedor": {
+      "type": "boolean",
+      "default": true
+    },
+    "pagoUSD": {
+      "type": "boolean",
+      "default": true
+    },
+    "pagoTarjeta": {
+      "type": "boolean",
+      "default": true
+    },
+    "pagoTransferencia": {
+      "type": "boolean",
+      "default": true
+    }
+  }
+}

@@ -2106,6 +2106,7 @@ export interface ApiPharmacyPharmacy extends Struct.CollectionTypeSchema {
       'oneToMany',
       'api::pharmacy-stock.pharmacy-stock'
     >;
+    posConfig: Schema.Attribute.Component<'pharmacy.pos-config', false>;
     publishedAt: Schema.Attribute.DateTime;
     razonSocial: Schema.Attribute.String;
     rfc: Schema.Attribute.String;
