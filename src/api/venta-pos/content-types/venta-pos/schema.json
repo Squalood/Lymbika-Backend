@@ -100,6 +100,13 @@
     },
     "managementFee": {
       "type": "decimal"
+    },
+    "esPrecioPorTipo": {
+      "type": "boolean",
+      "default": false
+    },
+    "aumentoPorTipo": {
+      "type": "decimal"
     }
   }
 }

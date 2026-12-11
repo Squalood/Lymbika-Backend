@@ -699,11 +699,25 @@ export interface ModalTrustModal extends Struct.ComponentSchema {
 export interface PharmacyPosConfig extends Struct.ComponentSchema {
   collectionName: 'components_pharmacy_pos_configs';
   info: {
-    description: 'Qu\u00E9 tarifas y formas de pago ofrece el POS en esta farmacia. Sin capturar = todo encendido.';
+    description: 'Qu\u00E9 tarifas y formas de pago ofrece el POS en esta farmacia. Sin capturar = todo encendido, salvo Precio por tipo: aumentoPatente y aumentoGenerico (% sobre priceMember) solo ofrecen la tarifa si los dos est\u00E1n capturados.';
     displayName: 'pos-config';
     icon: 'cog';
   };
   attributes: {
+    aumentoGenerico: Schema.Attribute.Decimal &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 0;
+        },
+        number
+      >;
+    aumentoPatente: Schema.Attribute.Decimal &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 0;
+        },
+        number
+      >;
     pagoTarjeta: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
     pagoTransferencia: Schema.Attribute.Boolean &
       Schema.Attribute.DefaultTo<true>;

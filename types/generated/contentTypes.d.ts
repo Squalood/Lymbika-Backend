@@ -3075,6 +3075,7 @@ export interface ApiVentaPosVentaPos extends Struct.CollectionTypeSchema {
     draftAndPublish: true;
   };
   attributes: {
+    aumentoPorTipo: Schema.Attribute.Decimal;
     cambio: Schema.Attribute.Decimal;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
@@ -3084,6 +3085,8 @@ export interface ApiVentaPosVentaPos extends Struct.CollectionTypeSchema {
       'api::devolucion-pos.devolucion-pos'
     >;
     esMembresia: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    esPrecioPorTipo: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
     esProveedor: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
     estado: Schema.Attribute.Enumeration<['completada', 'cancelada']>;
     facturas: Schema.Attribute.Relation<'oneToMany', 'api::factura.factura'>;
