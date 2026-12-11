@@ -38,6 +38,7 @@ Casi todos usan controller/service/router de fábrica (`factories.createCore*`, 
 - `stripe/services/membership.ts` = **única** regla de `membershipActive` (active/trialing/past_due conceden).
 - `profile` ★ — `PUT /profile`: el usuario edita solo `firstName`, `lastName`, `bio` (reemplaza el `update` de users-permissions, que dejaba regalarse la membresía).
 - `src/extensions/users-permissions/`: campos extra del `user` (Stripe, suscripción, `membershipManual`, `membershipActive`) y `strapi-server.ts` que hace visible `provider` en el admin.
+- **Roles: cada usuario tiene un solo rol y no se heredan.** Authenticated es solo el rol por defecto de quien se registra; un usuario con otro rol (Operador, Cajero, Coordinador…) no recibe sus permisos. Como toda cuenta del equipo también es cliente de lymbika.com, **todo rol nuevo debe llevar el paquete de cliente** o la tienda no le funciona: Users-permissions → User → `me` (sin él la tienda lo trata como no conectado: sin precio de membresía ni perfil), Order → `create` y `porSesion`, Profile → `updateMe`, Subscription → `checkout` y `portal`, Review → `create`. Es lo único que la tienda pide con el JWT; el contenido (inicio, productos, médicos) lo lee sin sesión con los permisos de Public, y login/registro también van por Public. Operador y Coordinador ya lo tienen.
 
 **Clínicas / servicios médicos**
 - `clinic`, `doctor`, `hospital`, `service` (especialidad), `medical-service` (con landing: hero, FAQ, galería, hospitales), `service-rate` (precio por servicio+doctor+clínica, paquetes), `surgery`, `faq-group`.
