@@ -2100,6 +2100,7 @@ export interface ApiPharmacyPharmacy extends Struct.CollectionTypeSchema {
       'api::pharmacy.pharmacy'
     > &
       Schema.Attribute.Private;
+    marca: Schema.Attribute.Component<'pharmacy.marca', false>;
     min_stock_default: Schema.Attribute.Integer & Schema.Attribute.DefaultTo<5>;
     nombre: Schema.Attribute.String & Schema.Attribute.Required;
     pharmacy_stocks: Schema.Attribute.Relation<

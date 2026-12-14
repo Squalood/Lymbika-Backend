@@ -696,6 +696,23 @@ export interface ModalTrustModal extends Struct.ComponentSchema {
   };
 }
 
+export interface PharmacyMarca extends Struct.ComponentSchema {
+  collectionName: 'components_pharmacy_marcas';
+  info: {
+    description: 'Apariencia del POS en esta farmacia. Sin capturar = la de Lymbika. colorPrincipal en hexadecimal (#1E88E5); logo = pantalla (navbar); logoTicket = tickets y corte de caja (blanco y negro, para la impresora t\u00E9rmica).';
+    displayName: 'marca';
+    icon: 'brush';
+  };
+  attributes: {
+    colorPrincipal: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 7;
+      }>;
+    logo: Schema.Attribute.Media<'images'>;
+    logoTicket: Schema.Attribute.Media<'images'>;
+  };
+}
+
 export interface PharmacyPosConfig extends Struct.ComponentSchema {
   collectionName: 'components_pharmacy_pos_configs';
   info: {
@@ -885,6 +902,7 @@ declare module '@strapi/strapi' {
       'landing-texts.membership-texts': LandingTextsMembershipTexts;
       'modal.steps': ModalSteps;
       'modal.trust-modal': ModalTrustModal;
+      'pharmacy.marca': PharmacyMarca;
       'pharmacy.pos-config': PharmacyPosConfig;
       'plus.plus': PlusPlus;
       'pricing.plan': PricingPlan;

@@ -70,6 +70,11 @@
       "type": "component",
       "repeatable": false,
       "component": "pharmacy.pos-config"
+    },
+    "marca": {
+      "type": "component",
+      "repeatable": false,
+      "component": "pharmacy.marca"
     }
   }
 }

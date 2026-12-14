@@ -1,0 +1,32 @@
+{
+  "collectionName": "components_pharmacy_marcas",
+  "info": {
+    "displayName": "marca",
+    "icon": "brush",
+    "description": "Apariencia del POS en esta farmacia. Sin capturar = la de Lymbika. colorPrincipal en hexadecimal (#1E88E5); logo = pantalla (navbar); logoTicket = tickets y corte de caja (blanco y negro, para la impresora térmica)."
+  },
+  "options": {},
+  "attributes": {
+    "colorPrincipal": {
+      "type": "string",
+      "maxLength": 7,
+      "regex": "^#[0-9A-Fa-f]{6}$"
+    },
+    "logo": {
+      "type": "media",
+      "multiple": false,
+      "required": false,
+      "allowedTypes": [
+        "images"
+      ]
+    },
+    "logoTicket": {
+      "type": "media",
+      "multiple": false,
+      "required": false,
+      "allowedTypes": [
+        "images"
+      ]
+    }
+  }
+}
