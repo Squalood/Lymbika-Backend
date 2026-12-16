@@ -1,0 +1,42 @@
+{
+  "collectionName": "components_pharmacy_tarifas",
+  "info": {
+    "displayName": "tarifa",
+    "icon": "priceTag",
+    "description": "Tarifa extra del POS en esta farmacia: precioBase + el % de la regla que le aplica a cada producto. Lo que no cae en ninguna regla, sin precio base o las consultas van a precio de mostrador. Una tarifa por carrito; activaPorDefecto = el carrito arranca con ella (si hay varias, la primera)."
+  },
+  "options": {},
+  "attributes": {
+    "nombre": {
+      "type": "string",
+      "required": true,
+      "maxLength": 40
+    },
+    "precioBase": {
+      "type": "enumeration",
+      "enum": [
+        "priceMember",
+        "price"
+      ],
+      "default": "priceMember",
+      "required": true
+    },
+    "activaPorDefecto": {
+      "type": "boolean",
+      "default": false
+    },
+    "recargoTarjeta": {
+      "type": "boolean",
+      "default": false
+    },
+    "mostrarEnTicket": {
+      "type": "boolean",
+      "default": false
+    },
+    "reglas": {
+      "type": "component",
+      "repeatable": true,
+      "component": "pharmacy.tarifa-regla"
+    }
+  }
+}

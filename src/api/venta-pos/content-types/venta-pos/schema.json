@@ -107,6 +107,12 @@
     },
     "aumentoPorTipo": {
       "type": "decimal"
+    },
+    "tarifaNombre": {
+      "type": "string"
+    },
+    "aumentoTarifa": {
+      "type": "decimal"
     }
   }
 }

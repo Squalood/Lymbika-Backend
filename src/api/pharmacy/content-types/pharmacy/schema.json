@@ -75,6 +75,11 @@
       "type": "component",
       "repeatable": false,
       "component": "pharmacy.marca"
+    },
+    "tarifas": {
+      "type": "component",
+      "repeatable": true,
+      "component": "pharmacy.tarifa"
     }
   }
 }

@@ -745,6 +745,54 @@ export interface PharmacyPosConfig extends Struct.ComponentSchema {
   };
 }
 
+export interface PharmacyTarifa extends Struct.ComponentSchema {
+  collectionName: 'components_pharmacy_tarifas';
+  info: {
+    description: 'Tarifa extra del POS en esta farmacia: precioBase + el % de la regla que le aplica a cada producto. Lo que no cae en ninguna regla, sin precio base o las consultas van a precio de mostrador. Una tarifa por carrito; activaPorDefecto = el carrito arranca con ella (si hay varias, la primera).';
+    displayName: 'tarifa';
+    icon: 'priceTag';
+  };
+  attributes: {
+    activaPorDefecto: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
+    mostrarEnTicket: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
+    nombre: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 40;
+      }>;
+    precioBase: Schema.Attribute.Enumeration<['priceMember', 'price']> &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'priceMember'>;
+    recargoTarjeta: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
+    reglas: Schema.Attribute.Component<'pharmacy.tarifa-regla', true>;
+  };
+}
+
+export interface PharmacyTarifaRegla extends Struct.ComponentSchema {
+  collectionName: 'components_pharmacy_tarifa_reglas';
+  info: {
+    description: 'A qu\u00E9 productos sube la tarifa y cu\u00E1nto. grupo patente/generico usa drug_type; categoria usa la categor\u00EDa elegida. Si un producto cae en dos reglas, gana la de categor\u00EDa.';
+    displayName: 'tarifa-regla';
+    icon: 'filter';
+  };
+  attributes: {
+    categoria: Schema.Attribute.Relation<'oneToOne', 'api::category.category'>;
+    grupo: Schema.Attribute.Enumeration<['patente', 'generico', 'categoria']> &
+      Schema.Attribute.Required;
+    porcentaje: Schema.Attribute.Decimal &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 0;
+        },
+        number
+      >;
+  };
+}
+
 export interface PlusPlus extends Struct.ComponentSchema {
   collectionName: 'components_plus_pluses';
   info: {
@@ -904,6 +952,8 @@ declare module '@strapi/strapi' {
       'modal.trust-modal': ModalTrustModal;
       'pharmacy.marca': PharmacyMarca;
       'pharmacy.pos-config': PharmacyPosConfig;
+      'pharmacy.tarifa': PharmacyTarifa;
+      'pharmacy.tarifa-regla': PharmacyTarifaRegla;
       'plus.plus': PlusPlus;
       'pricing.plan': PricingPlan;
       'producto.composicion': ProductoComposicion;

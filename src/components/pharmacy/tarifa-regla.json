@@ -1,0 +1,30 @@
+{
+  "collectionName": "components_pharmacy_tarifa_reglas",
+  "info": {
+    "displayName": "tarifa-regla",
+    "icon": "filter",
+    "description": "A qué productos sube la tarifa y cuánto. grupo patente/generico usa drug_type; categoria usa la categoría elegida. Si un producto cae en dos reglas, gana la de categoría."
+  },
+  "options": {},
+  "attributes": {
+    "grupo": {
+      "type": "enumeration",
+      "enum": [
+        "patente",
+        "generico",
+        "categoria"
+      ],
+      "required": true
+    },
+    "categoria": {
+      "type": "relation",
+      "relation": "oneToOne",
+      "target": "api::category.category"
+    },
+    "porcentaje": {
+      "type": "decimal",
+      "required": true,
+      "min": 0
+    }
+  }
+}

@@ -2111,6 +2111,7 @@ export interface ApiPharmacyPharmacy extends Struct.CollectionTypeSchema {
     publishedAt: Schema.Attribute.DateTime;
     razonSocial: Schema.Attribute.String;
     rfc: Schema.Attribute.String;
+    tarifas: Schema.Attribute.Component<'pharmacy.tarifa', true>;
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -3077,6 +3078,7 @@ export interface ApiVentaPosVentaPos extends Struct.CollectionTypeSchema {
   };
   attributes: {
     aumentoPorTipo: Schema.Attribute.Decimal;
+    aumentoTarifa: Schema.Attribute.Decimal;
     cambio: Schema.Attribute.Decimal;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
@@ -3116,6 +3118,7 @@ export interface ApiVentaPosVentaPos extends Struct.CollectionTypeSchema {
     recibido: Schema.Attribute.Decimal;
     recibidoUSD: Schema.Attribute.Decimal & Schema.Attribute.DefaultTo<0>;
     subtotal: Schema.Attribute.Decimal;
+    tarifaNombre: Schema.Attribute.String;
     tipoCambioUsado: Schema.Attribute.Decimal;
     total: Schema.Attribute.Decimal;
     updatedAt: Schema.Attribute.DateTime;
