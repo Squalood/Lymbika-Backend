@@ -33,6 +33,10 @@
       "type": "boolean",
       "default": false
     },
+    "mostrarPorcentaje": {
+      "type": "boolean",
+      "default": true
+    },
     "reglas": {
       "type": "component",
       "repeatable": true,

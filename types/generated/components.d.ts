@@ -757,6 +757,8 @@ export interface PharmacyTarifa extends Struct.ComponentSchema {
       Schema.Attribute.DefaultTo<false>;
     mostrarEnTicket: Schema.Attribute.Boolean &
       Schema.Attribute.DefaultTo<false>;
+    mostrarPorcentaje: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<true>;
     nombre: Schema.Attribute.String &
       Schema.Attribute.Required &
       Schema.Attribute.SetMinMaxLength<{
