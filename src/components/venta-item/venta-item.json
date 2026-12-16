@@ -52,6 +52,12 @@
     },
     "dispensedLots": {
       "type": "json"
+    },
+    "precioManual": {
+      "type": "boolean"
+    },
+    "precioLista": {
+      "type": "decimal"
     }
   }
 }
