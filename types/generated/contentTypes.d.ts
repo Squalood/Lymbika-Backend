@@ -2081,6 +2081,10 @@ export interface ApiPharmacyPharmacy extends Struct.CollectionTypeSchema {
   };
   attributes: {
     clave: Schema.Attribute.UID<'nombre'> & Schema.Attribute.Required;
+    consultas: Schema.Attribute.Relation<
+      'manyToMany',
+      'api::service-rate.service-rate'
+    >;
     contacto_email: Schema.Attribute.Email;
     contacto_tel: Schema.Attribute.String;
     createdAt: Schema.Attribute.DateTime;
@@ -2615,6 +2619,10 @@ export interface ApiServiceRateServiceRate extends Struct.CollectionTypeSchema {
     package_label: Schema.Attribute.String;
     package_note: Schema.Attribute.Text;
     periodo: Schema.Attribute.String;
+    pharmacies: Schema.Attribute.Relation<
+      'manyToMany',
+      'api::pharmacy.pharmacy'
+    >;
     price: Schema.Attribute.Decimal & Schema.Attribute.Required;
     publishedAt: Schema.Attribute.DateTime;
     requiereCirugia: Schema.Attribute.Boolean;

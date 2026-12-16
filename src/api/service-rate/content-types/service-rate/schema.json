@@ -127,6 +127,12 @@
         "Ribbon",
         "Sparkles"
       ]
+    },
+    "pharmacies": {
+      "type": "relation",
+      "relation": "manyToMany",
+      "target": "api::pharmacy.pharmacy",
+      "mappedBy": "consultas"
     }
   }
 }
