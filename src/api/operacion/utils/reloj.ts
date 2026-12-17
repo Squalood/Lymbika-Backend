@@ -33,6 +33,7 @@ import { resumenDia, type ExtrasResumen } from "./resumen-dia";
 import { contextoDeAsignacion } from "./tareas";
 import { cargarMejoras, resumenMejoras, type DatosMejoras } from "../../aprendizaje/utils/mejoras";
 import { ejecutarVigia, horasVigia, modoVigia, reglaCron } from "./vigia";
+import { ejecutarTablero } from "./tablero";
 
 export const RUTINAS = [
   "planeador",
@@ -54,10 +55,11 @@ export const RUTINAS = [
   "mejoras",
   "deteccion",
   "vigia",
+  "tablero",
 ] as const;
 export type Rutina = (typeof RUTINAS)[number];
 
-type RutinaModelo = "deteccion" | "planeador" | "reparto" | "propuestas" | "vigia";
+type RutinaModelo = "deteccion" | "planeador" | "reparto" | "propuestas" | "vigia" | "tablero";
 const TIPO: Record<Exclude<Rutina, RutinaModelo>, TipoEntrega> = {
   manana: "manana",
   brief: "brief",
@@ -219,7 +221,7 @@ export async function ejecutarRutina(
   strapi: any,
   rutina: Rutina,
   opciones: { ahora?: Date; forzar?: boolean; repetir?: boolean; soloUserId?: number | null; simular?: Simulacion | null } = {},
-): Promise<{ resultados: ResultadoRutina[]; deteccion?: unknown; vigia?: unknown }> {
+): Promise<{ resultados: ResultadoRutina[]; deteccion?: unknown; vigia?: unknown; tablero?: unknown }> {
   const ahora = opciones.ahora ?? new Date();
   const hoy = hoyLocal(ahora);
   if (rutina === "planeador") {
@@ -241,6 +243,12 @@ export async function ejecutarRutina(
     const vigia = await ejecutarVigia(strapi, { ahora, hoy, forzar: opciones.forzar, repetir: opciones.repetir });
     if (opciones.forzar) await marcarCorridas(strapi, ["vigia"], ahora);
     return { resultados: [], vigia };
+  }
+  if (rutina === "tablero") {
+    // Lunes: tablero del Dr. Parra (tablero.ts); lo que falta va a supervisión.
+    const tablero = await ejecutarTablero(strapi, { ahora, repetir: opciones.repetir });
+    if (opciones.forzar) await marcarCorridas(strapi, ["tablero"], ahora);
+    return { resultados: [], tablero };
   }
   if (rutina === "deteccion") {
     const [s, ctx] = await Promise.all([cargarSnapshot(strapi, hoy), contextoDeAsignacion(strapi, hoy)]);
@@ -346,7 +354,7 @@ export async function tick(strapi: any, ahora = new Date()) {
   try {
     const corridas: string[] = [];
     // Detección y vigía tienen su propio horario (programarOperacion).
-    for (const r of RUTINAS.filter((r) => r !== "deteccion" && r !== "vigia")) {
+    for (const r of RUTINAS.filter((r) => r !== "deteccion" && r !== "vigia" && r !== "tablero")) {
       try {
         const { resultados } = await ejecutarRutina(strapi, r, { ahora });
         const n = resultados.filter((x) => x.entregada).length;
@@ -383,6 +391,20 @@ export function programarOperacion(strapi: any) {
         }
       },
       options: { rule: "5 */2 * * *", tz: ZONA_OPERACION },
+    },
+  });
+  // Tablero del Dr. Parra: lunes 08:15 (después del reparto de las 08:00).
+  strapi.cron.add({
+    operacionTablero: {
+      task: async ({ strapi }: { strapi: any }) => {
+        try {
+          const { tablero } = await ejecutarRutina(strapi, "tablero");
+          strapi.log.info(`[tablero] ${JSON.stringify({ ...(tablero as any), texto: undefined })}`);
+        } catch (error: any) {
+          strapi.log.error(`[tablero] ${error.message}`);
+        }
+      },
+      options: { rule: "15 8 * * 1", tz: ZONA_OPERACION },
     },
   });
   // Vigía: a sus horas, solo en días hábiles y si VIGIA_MODO no está apagado.

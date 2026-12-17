@@ -28,7 +28,7 @@ import { recibeCorreoManana, type MetaSemana } from "./manana";
 
 const UID = "api::entrega.entrega";
 
-export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos" | "mejoras" | "plan" | "reparto" | "propuestas" | "resumen_dia" | "vigia";
+export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos" | "mejoras" | "plan" | "reparto" | "propuestas" | "resumen_dia" | "vigia" | "tablero";
 
 /** Lo que se queda solo en el panel: se ve al entrar, no llena la bandeja de correo. */
 // Las propuestas del viernes van dentro del WBR de dirección.

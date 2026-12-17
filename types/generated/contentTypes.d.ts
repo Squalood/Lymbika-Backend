@@ -1347,6 +1347,7 @@ export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
         'resumen_dia',
         'vigia',
         'grupo',
+        'tablero',
       ]
     > &
       Schema.Attribute.Required;
