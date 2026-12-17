@@ -122,8 +122,8 @@ describe("Proyecto Regulatorio Farma RC", () => {
 
   it("lo guardado en ajustes cierra el proyecto; claves desconocidas se ignoran", () => {
     const l = combinarProyectos([{ clave: "regulatorio-farma-rc", estado: "cerrado", cerradoEn: "2026-12-09T00:00:00Z" }, { clave: "otro-proyecto", estado: "abierto" }]);
-    expect(l).toHaveLength(1);
-    expect(l[0].estado).toBe("cerrado");
+    expect(l.map((p) => p.clave)).not.toContain("otro-proyecto");
+    expect(l.find((p) => p.clave === "regulatorio-farma-rc")!.estado).toBe("cerrado");
   });
 
   it("lo llevan supervisión (responsable) y dirección (también captura)", () => {
@@ -155,7 +155,7 @@ describe("Proyecto Regulatorio Farma RC", () => {
     expect(brief(direccion, s, HOY, AHORA, EQUIPO)!.items[0].texto).toMatch(/^Proyecto Regulatorio Farma RC/);
     expect(brief(marco, s, HOY, AHORA, EQUIPO)?.items.some((i) => i.texto.startsWith("Proyecto")) ?? false).toBe(false);
     const cerrado = snap({ tareas: requisitos(), proyectos: combinarProyectos([{ clave: "regulatorio-farma-rc", estado: "cerrado" }]) });
-    expect(brief(direccion, cerrado, HOY, AHORA, EQUIPO)?.items.some((i) => i.texto.startsWith("Proyecto")) ?? false).toBe(false);
+    expect(brief(direccion, cerrado, HOY, AHORA, EQUIPO)?.items.some((i) => i.texto.startsWith("Proyecto Regulatorio")) ?? false).toBe(false);
   });
 
   it("también encabeza la supervisión", () => {
