@@ -18,7 +18,8 @@
  */
 
 import { diasAtraso } from "./vencidos";
-import { esSupervision, type Miembro } from "./equipo";
+import { cargarEquipo, esSupervision, type Miembro } from "./equipo";
+import { contextoDeAsignacion, crearTareaServidor } from "./tareas";
 import type { Item } from "./rutinas";
 import type { Snapshot, TareaOp } from "./snapshot";
 import { ESTADOS_ABIERTOS, type Area, type TipoTrabajo } from "./tipos";
@@ -58,7 +59,6 @@ export const REQUISITOS_INICIALES: ReadonlyArray<{ proyecto: string; clave: stri
 /** Crea los requisitos iniciales que falten (idempotente). Nunca lanza. */
 export async function sembrarRequisitos(strapi: any) {
   try {
-    const [{ cargarEquipo }, { crearTareaServidor, contextoDeAsignacion }] = await Promise.all([import("./equipo"), import("./tareas")]);
     const equipo = await cargarEquipo(strapi);
     const ctx = await contextoDeAsignacion(strapi);
     let creadas = 0;

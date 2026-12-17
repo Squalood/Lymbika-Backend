@@ -64,6 +64,7 @@ export const ETIQUETA_AREA: Record<string, string> = {
   seguimiento: "Seguimiento",
   cotizaciones: "Cotizaciones y estudios",
   agenda: "Agenda",
+  farmacia: "Farmacia",
   administracion: "Administración",
   control: "Control",
   datos: "Datos",

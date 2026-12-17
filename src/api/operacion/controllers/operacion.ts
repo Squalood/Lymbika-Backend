@@ -47,7 +47,7 @@ import { quienTeEspera, type Decision, type SugerenciaOp } from "../utils/decisi
 import { guardarAjustes, leerAjustes, leerFunciones } from "../utils/ajustes";
 import { esSupervision } from "../utils/equipo";
 import { combinarProyectos, estadoProyecto, proyectosAbiertos, puedeCapturarProyecto, type EstadoProyecto } from "../utils/proyectos";
-import { diasAtraso, pideCompromiso } from "../utils/vencidos";
+import { diasAtraso, pideCompromiso, pideDecision } from "../utils/vencidos";
 import { rutinaParaPanel } from "../utils/mi-rutina";
 
 const PESO_PRIORIDAD: Record<string, number> = { urgente: 0, alta: 1, normal: 2 };
@@ -242,7 +242,8 @@ export default {
         // Escalamiento de vencidos: días de atraso siempre a la vista y, a los 7, su fecha de compromiso.
         diasAtraso: diasAtraso(t, hoy),
         fechaCompromiso: t.fechaCompromiso ?? null,
-        pideCompromiso: pideCompromiso({ estado: t.estado, vencimiento: t.vencimiento ?? null, fechaCompromiso: t.fechaCompromiso ?? null }, hoy),
+        pideCompromiso: pideCompromiso({ estado: t.estado, vencimiento: t.vencimiento ?? null, fechaCompromiso: t.fechaCompromiso ?? null, tipo: t.tipoTrabajo }, hoy),
+        pideDecision: pideDecision({ estado: t.estado, vencimiento: t.vencimiento ?? null, tipo: t.tipoTrabajo }, hoy),
         proyecto: t.proyecto ?? null,
         ...(clave ? { captura: clave, accion: ACCION_DE_CAPTURA[clave] ?? null } : {}),
         // Nombre corto y procedimiento: para reconocer al paciente sin el folio.

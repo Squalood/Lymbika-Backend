@@ -35,6 +35,7 @@ import { cargarMejoras, resumenMejoras, type DatosMejoras } from "../../aprendiz
 import { ejecutarVigia, horasVigia, modoVigia, reglaCron } from "./vigia";
 import { ejecutarTablero } from "./tablero";
 import { ejecutarCaducidades } from "./caducidades";
+import { ejecutarFarmacias } from "./farmacias";
 import { sembrarRequisitos } from "./proyectos";
 
 export const RUTINAS = [
@@ -59,10 +60,11 @@ export const RUTINAS = [
   "vigia",
   "tablero",
   "caducidades",
+  "farmacias",
 ] as const;
 export type Rutina = (typeof RUTINAS)[number];
 
-type RutinaModelo = "deteccion" | "planeador" | "reparto" | "propuestas" | "vigia" | "tablero" | "caducidades";
+type RutinaModelo = "deteccion" | "planeador" | "reparto" | "propuestas" | "vigia" | "tablero" | "caducidades" | "farmacias";
 const TIPO: Record<Exclude<Rutina, RutinaModelo>, TipoEntrega> = {
   manana: "manana",
   brief: "brief",
@@ -224,7 +226,7 @@ export async function ejecutarRutina(
   strapi: any,
   rutina: Rutina,
   opciones: { ahora?: Date; forzar?: boolean; repetir?: boolean; soloUserId?: number | null; simular?: Simulacion | null } = {},
-): Promise<{ resultados: ResultadoRutina[]; deteccion?: unknown; vigia?: unknown; tablero?: unknown; caducidades?: unknown }> {
+): Promise<{ resultados: ResultadoRutina[]; deteccion?: unknown; vigia?: unknown; tablero?: unknown; caducidades?: unknown; farmacias?: unknown }> {
   const ahora = opciones.ahora ?? new Date();
   const hoy = hoyLocal(ahora);
   if (rutina === "planeador") {
@@ -246,6 +248,12 @@ export async function ejecutarRutina(
     const vigia = await ejecutarVigia(strapi, { ahora, hoy, forzar: opciones.forzar, repetir: opciones.repetir });
     if (opciones.forzar) await marcarCorridas(strapi, ["vigia"], ahora);
     return { resultados: [], vigia };
+  }
+  if (rutina === "farmacias") {
+    // Días hábiles: revisión de cada farmacia con datos del POS (farmacias.ts).
+    const farmacias = await ejecutarFarmacias(strapi, { ahora });
+    if (opciones.forzar) await marcarCorridas(strapi, ["farmacias"], ahora);
+    return { resultados: [], farmacias };
   }
   if (rutina === "caducidades") {
     // Lunes y jueves: una tarea de farmacia por farmacia con lo vencido y lo que caduca en 30 días.
@@ -363,7 +371,7 @@ export async function tick(strapi: any, ahora = new Date()) {
   try {
     const corridas: string[] = [];
     // Detección y vigía tienen su propio horario (programarOperacion).
-    for (const r of RUTINAS.filter((r) => r !== "deteccion" && r !== "vigia" && r !== "tablero" && r !== "caducidades")) {
+    for (const r of RUTINAS.filter((r) => r !== "deteccion" && r !== "vigia" && r !== "tablero" && r !== "caducidades" && r !== "farmacias")) {
       try {
         const { resultados } = await ejecutarRutina(strapi, r, { ahora });
         const n = resultados.filter((x) => x.entregada).length;
@@ -416,6 +424,20 @@ export function programarOperacion(strapi: any) {
         }
       },
       options: { rule: "15 8 * * 1", tz: ZONA_OPERACION },
+    },
+  });
+  // Revisión de farmacias: lunes a sábado 09:15 (las farmacias abren en sábado).
+  strapi.cron.add({
+    operacionFarmacias: {
+      task: async ({ strapi }: { strapi: any }) => {
+        try {
+          const { farmacias } = await ejecutarRutina(strapi, "farmacias");
+          strapi.log.info(`[farmacias] ${JSON.stringify({ ...(farmacias as any), revisiones: undefined })}`);
+        } catch (error: any) {
+          strapi.log.error(`[farmacias] ${error.message}`);
+        }
+      },
+      options: { rule: "15 9 * * 1-6", tz: ZONA_OPERACION },
     },
   });
   // Caducidades: lunes y jueves 09:00.

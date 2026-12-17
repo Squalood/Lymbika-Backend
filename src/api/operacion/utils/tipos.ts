@@ -9,7 +9,8 @@
 export const AREAS = [
   "seguimiento", // seguimiento no clínico de casos; apoyo administrativo no confidencial
   "cotizaciones", // cotizaciones, estudios y logística quirúrgica
-  "agenda", // agenda, farmacia y comunidades
+  "agenda", // agenda y comunidades (y farmacia si nadie tiene el área farmacia)
+  "farmacia", // farmacias: inventario, caducidades, cortes de caja, surtido
   "administracion", // facturación, pagos, depósitos, conciliación, administración general
   "control", // control de pendientes
   "datos", // datos e incidencias técnicas
@@ -59,7 +60,7 @@ export const AREA_POR_TIPO: Record<TipoTrabajo, Area> = {
   agenda: "agenda",
   // Con dueño fijo (utils/citas.ts); sin configurar, se reparte como agenda.
   cita_especialidad: "agenda",
-  farmacia: "agenda",
+  farmacia: "farmacia", // sin nadie con el área, cae en agenda (equipo.ts)
   comunidades: "agenda",
   facturacion: "administracion",
   pagos: "administracion",

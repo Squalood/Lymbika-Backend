@@ -153,7 +153,7 @@ export function dtoTarea(fila) {
     criterio: fila.criterio ?? null,
     fechaCompromiso: fila.fechaCompromiso ?? null,
     diasAtraso: diasAtraso({ estado: fila.estado, vencimiento: fila.vencimiento ?? null }, hoyLocal()),
-    pideCompromiso: pideCompromiso({ estado: fila.estado, vencimiento: fila.vencimiento ?? null, fechaCompromiso: fila.fechaCompromiso ?? null }, hoyLocal()),
+    pideCompromiso: pideCompromiso({ estado: fila.estado, vencimiento: fila.vencimiento ?? null, fechaCompromiso: fila.fechaCompromiso ?? null, tipo: fila.tipoTrabajo }, hoyLocal()),
     caso: fila.caso ? { documentId: fila.caso.documentId, caseNumber: fila.caso.caseNumber } : null,
     responsable: miembro(fila.responsable),
     responsableAnterior: miembro(fila.responsableAnterior),
