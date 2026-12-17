@@ -23,6 +23,10 @@ export default {
     { method: 'GET', path: '/operacion/grupo/equipo', handler: 'grupo.equipo', config: grupo },
     { method: 'GET', path: '/operacion/grupo/resumen', handler: 'grupo.resumen', config: grupo },
     { method: 'POST', path: '/operacion/grupo/resumen/enviado', handler: 'grupo.resumenEnviado', config: grupo },
+    // PM del grupo: pendientes numerados, revisiones, respuestas («1 hecho») y marcador.
+    { method: 'GET', path: '/operacion/grupo/pm/:momento', handler: 'grupo.pm', config: grupo },
+    { method: 'POST', path: '/operacion/grupo/pm/enviado', handler: 'grupo.pmEnviado', config: grupo },
+    { method: 'POST', path: '/operacion/grupo/pm/respuesta', handler: 'grupo.pmRespuesta', config: grupo },
     // Proyectos sin caso (Regulatorio Farma RC): el controller limita cerrar/reabrir a supervisión o dirección.
     { method: 'GET', path: '/operacion/proyectos', handler: 'operacion.proyectos', config: leer },
     { method: 'PUT', path: '/operacion/proyectos/:clave', handler: 'operacion.estadoProyecto', config: escribir },
@@ -48,6 +52,8 @@ export default {
     { method: 'PUT', path: '/operacion/configuracion/citas', handler: 'configuracion.guardarCitas', config: escribir },
     // Correo de las rutinas ({ correoRutinas }) o funciones y horarios del equipo ({ personas: [...] }).
     { method: 'PUT', path: '/operacion/configuracion/rutinas', handler: 'configuracion.guardarRutinas', config: escribir },
+    { method: 'POST', path: '/operacion/configuracion/archivar', handler: 'configuracion.archivarTareas', config: escribir },
+    { method: 'POST', path: '/operacion/configuracion/archivar/deshacer', handler: 'configuracion.deshacerArchivo', config: escribir },
     { method: 'POST', path: '/operacion/configuracion/rutinas/vista-previa', handler: 'configuracion.vistaPreviaRutinas', config: escribir },
     // «Mi trabajo» y recorrido especialista → equipo → especialista (el controller restringe por perfil y caso).
     { method: 'GET', path: '/operacion/mi-trabajo', handler: 'trabajo.miTrabajo', config: leer },

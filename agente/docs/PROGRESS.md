@@ -9,6 +9,40 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### PM del grupo de WhatsApp: listas numeradas, «1 hecho», aviso a supervisión y marcador — 16 de diciembre de 2026 (rama `agente/vigia`, sin commit ni PR)
+
+**Pedido del Dr. Parra:** que el asistente sea project manager: que ande detrás de todo, que el equipo lo alimente sin llenar formularios y que haya un hook. Por el grupo («para que se sientan escuchados»), con todo el equipo (Adrián después); si alguien no se apega, a Adilene; al Dr. Parra, individual (pendiente: plantilla de Meta).
+
+- **Strapi** (`operacion/utils/pm-grupo.ts`, rutas `/operacion/grupo/pm/:momento`, `/pm/enviado`, `/pm/respuesta` con `X-Grupo-Clave`): lista del día por persona (entrega `grupo`, enum aditivo; números estables), textos de mañana/mediodía/tarde, marcador del cierre con rachas, aplicación de «N acción» solo sobre tareas propias (hecho con evidencia, en curso, bloqueado con motivo, no contesta → siguiente día + bitácora) y tarea privada `control` para supervisión a las 3 h sin reporte.
+- **Servicio** (`src/grupo/pm.ts`): `interpretarRespuesta` (reglas, sin modelo), horario `GRUPO_PM_HORAS` y publicación con marca en Strapi solo si Meta aceptó. Con `GRUPO_PM=1` reemplaza al resumen de la mañana. Apagado por defecto.
+- **Privacidad:** en el grupo, folio y nombre de pila; lo confidencial y lo clínico (`decision_clinica`, `revision_estudio`) sin detalle; sin teléfonos; dirección general fuera (`GRUPO_PM_EXCLUIR` para alguien más). El aviso por falta de reporte nunca sale al grupo.
+- **Pruebas** (Node 22, Strapi local SQLite, semilla sintética): `probar.sh` dos veces, pasada A OK; pasada B 58 archivos, 490 pasan y 1 omitida. Nuevas: unitarias `pm-grupo.test.ts` (32: respuestas, horario, listas, privacidad, aviso a 3 h, respuestas, racha y cierre) y prueba 31 (lista numerada sin teléfonos ni dirección general, visible en el panel; sin `GRUPO_PM` no hace nada; número inexistente, bloqueado sin motivo, en curso, hecho con evidencia y doble cierre; fuera del equipo no mueve nada; marcador). La prueba 31 encontró un error de interpretación («ya quedó» tomado como «ya que»), corregido.
+- **No probado:** Meta real (grupo, plantillas, webhook); el aviso de 3 h contra Strapi (solo unitarias: no se puede simular la hora en esa ruta); el mensaje individual al Dr. Parra (no construido: requiere plantilla aprobada).
+- **Para activarlo:** número de WhatsApp Business en Cloud API (no la línea de pacientes), grupo creado por el número del negocio (máx. 8: Valeshka, Marco, Omar, Adilene, Dra. Calleros y el asistente; Adrián después), WhatsApp de cada quien en su perfil, Adilene con área `control`, `GRUPO_PM=1`.
+- **Archivos fuera de la zona del asistente:** `types/generated/contentTypes.d.ts`, `.env.example` (aditivos).
+- **Ajuste (mismo día, pedido del Dr. Parra: «ya no queremos las viejas; solo de esta semana en adelante… prospectos, casos, cosas que construir»):** `TAREAS_DESDE` (AAAA-MM-DD, en Strapi) deja fuera de las listas y del vigía lo creado antes; no borra nada (archivar las viejas queda como propuesta). Cada lista va en orden: pacientes, prospectos, construir empresa y lo demás, con título por bloque. Pruebas: unitarias nuevas del corte y del orden.
+
+**Revisión de Adrián:** sin revisión de Adrián.
+
+### Vigía: atención, proceso, sistema y plataforma varias veces al día — 13 de diciembre de 2026 (rama `agente/vigia`, sin commit ni PR)
+
+**Pedido del Dr. Parra:** que el agente sea proactivo como parte del equipo: detectar lo que se atora y proponer la acción con el mensaje listo para aprobar; nada a pacientes sin aprobación y nada clínico al grupo.
+
+- **`operacion/utils/vigia.ts`** (reglas puras, sin modelo), a las 9:30, 12:30 y 16:30 de los días hábiles (`VIGIA_HORAS`):
+  - atención: caso nuevo sin primer contacto en 2 h (tarea de contacto ligada al caso, alta; urgente a las 24 h; pide subir el chat de WhatsApp si ya hablaron) y contacto escalado sin resolver en 4 h (solo folio y tiempo, nunca el motivo);
+  - proceso: tarea bloqueada 24 h y tarea sin responsable 4 h (tarea `control` para supervisión; las confidenciales sin título);
+  - sistema: correos de rutinas fallidos hoy y eventos de Stripe fallidos en 24 h (solo el conteo; tarea `incidencia`);
+  - plataforma: 3+ preguntas sin respuesta del asistente hoy (solo aviso).
+- **Mensaje listo:** el vigía no redacta ni envía. Crea la tarea de contacto y «Mi trabajo» ya ofrece «Preparar mensaje» (plantilla nueva de primer contacto en `textoBorrador`, no clínica); la persona lo revisa, lo abre en WhatsApp y lo envía ella.
+- **Modo (`VIGIA_MODO`), apagado por defecto:** `sombra` = corre sobre los datos reales y solo dirección general ve el reporte (entrega `vigia`, solo panel), sin crear tareas; `activo` = además crea las tareas (opKey `vig:…`, idempotentes) y cierra solas las que dejaron de aplicar. Requiere `OPERACION_CRON=true`. A mano (`POST /operacion/rutinas/vigia`) corre en sombra aunque esté apagado.
+- **Nada al grupo de WhatsApp** en esta fase.
+- **Archivos fuera de la zona del asistente:** `types/generated/contentTypes.d.ts` y `.env.example` (aditivos). Zona: `entrega` (enum `vigia`, aditivo), `operacion/utils/{vigia,reloj,entregar,trabajo}.ts`. Lee `stripe-event` solo para contar fallidos; no toca dinero ni stock.
+- **Pruebas** (Node 22, Strapi local SQLite, semilla sintética, puerto 1339): `probar.sh` pasada A OK; pasada B 56 archivos, 453 pasan y 1 omitida (modelo real). Nuevas: unitarias `vigia.test.ts` (17) y prueba 30 (sombra solo a dirección general, sin tareas, idempotente por horario, sin teléfonos, 403 a seguimiento). `tsc` de Strapi y del servicio limpios. Con la semilla detectó 1 caso sin contacto, 1 bloqueada y 9 sin responsable.
+- **No probado:** el modo activo contra Strapi (solo unitarias: el Strapi de pruebas corre sin `VIGIA_MODO`); el cron real; la tarjeta `vigia` en el panel del frontend (el panel debería mostrarla como cualquier entrega; no se verificó); Postgres.
+- **Rollback:** `VIGIA_MODO` vacío lo apaga; revertir la rama. El valor `vigia` del enum queda sin uso.
+
+**Revisión de Adrián:** sin revisión de Adrián.
+
 ### El asistente nombra a los pacientes con su nombre completo — 7 de diciembre de 2026 (#60)
 
 **Pedido:** «en el agente que diga el nombre porque es confuso». Con solo el nombre de pila, el equipo confundía pacientes.

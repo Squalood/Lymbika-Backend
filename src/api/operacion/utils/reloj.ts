@@ -32,6 +32,7 @@ import { contextoVigente } from "../../contexto-empresa/utils/contexto";
 import { resumenDia, type ExtrasResumen } from "./resumen-dia";
 import { contextoDeAsignacion } from "./tareas";
 import { cargarMejoras, resumenMejoras, type DatosMejoras } from "../../aprendizaje/utils/mejoras";
+import { ejecutarVigia, horasVigia, modoVigia, reglaCron } from "./vigia";
 
 export const RUTINAS = [
   "planeador",
@@ -52,10 +53,11 @@ export const RUTINAS = [
   "vencidos",
   "mejoras",
   "deteccion",
+  "vigia",
 ] as const;
 export type Rutina = (typeof RUTINAS)[number];
 
-type RutinaModelo = "deteccion" | "planeador" | "reparto" | "propuestas";
+type RutinaModelo = "deteccion" | "planeador" | "reparto" | "propuestas" | "vigia";
 const TIPO: Record<Exclude<Rutina, RutinaModelo>, TipoEntrega> = {
   manana: "manana",
   brief: "brief",
@@ -217,7 +219,7 @@ export async function ejecutarRutina(
   strapi: any,
   rutina: Rutina,
   opciones: { ahora?: Date; forzar?: boolean; repetir?: boolean; soloUserId?: number | null; simular?: Simulacion | null } = {},
-): Promise<{ resultados: ResultadoRutina[]; deteccion?: unknown }> {
+): Promise<{ resultados: ResultadoRutina[]; deteccion?: unknown; vigia?: unknown }> {
   const ahora = opciones.ahora ?? new Date();
   const hoy = hoyLocal(ahora);
   if (rutina === "planeador") {
@@ -232,6 +234,13 @@ export async function ejecutarRutina(
     const r = await correr(strapi, { ahora, forzar: opciones.forzar, soloUserId: opciones.soloUserId, simular: opciones.simular, habiles: diasHabiles() });
     if (opciones.forzar) await marcarCorridas(strapi, [rutina], ahora);
     return { resultados: r.map((x) => ({ rutina, ...x })) };
+  }
+  if (rutina === "vigia") {
+    // Atención, proceso, sistema y plataforma (vigia.ts). Apagado salvo VIGIA_MODO;
+    // a mano corre en sombra aunque esté apagado (sin crear tareas).
+    const vigia = await ejecutarVigia(strapi, { ahora, hoy, forzar: opciones.forzar, repetir: opciones.repetir });
+    if (opciones.forzar) await marcarCorridas(strapi, ["vigia"], ahora);
+    return { resultados: [], vigia };
   }
   if (rutina === "deteccion") {
     const [s, ctx] = await Promise.all([cargarSnapshot(strapi, hoy), contextoDeAsignacion(strapi, hoy)]);
@@ -336,7 +345,8 @@ export async function tick(strapi: any, ahora = new Date()) {
   ocupado = true;
   try {
     const corridas: string[] = [];
-    for (const r of RUTINAS.filter((r) => r !== "deteccion")) {
+    // Detección y vigía tienen su propio horario (programarOperacion).
+    for (const r of RUTINAS.filter((r) => r !== "deteccion" && r !== "vigia")) {
       try {
         const { resultados } = await ejecutarRutina(strapi, r, { ahora });
         const n = resultados.filter((x) => x.entregada).length;
@@ -375,5 +385,27 @@ export function programarOperacion(strapi: any) {
       options: { rule: "5 */2 * * *", tz: ZONA_OPERACION },
     },
   });
+  // Vigía: a sus horas, solo en días hábiles y si VIGIA_MODO no está apagado.
+  if (modoVigia() !== "apagado") {
+    for (const hora of horasVigia()) {
+      strapi.cron.add({
+        [`operacionVigia${hora.replace(":", "")}`]: {
+          task: async ({ strapi }: { strapi: any }) => {
+            const ahora = new Date();
+            if (!diasHabiles().includes(diaSemanaLocal(ahora))) return;
+            try {
+              await ejecutarRutina(strapi, "vigia", { ahora });
+            } catch (error: any) {
+              strapi.log.error(`[vigia] ${error.message}`);
+            }
+          },
+          options: { rule: reglaCron(hora), tz: ZONA_OPERACION },
+        },
+      });
+    }
+    strapi.log.info(`[vigia] modo ${modoVigia()}: ${horasVigia().join(", ")} en días hábiles`);
+  } else {
+    strapi.log.info("[vigia] apagado (VIGIA_MODO no es sombra ni activo)");
+  }
   strapi.log.info(`[operacion] rutinas activas: tick cada 15 min y detección cada 2 h (${ZONA_OPERACION})`);
 }

@@ -31,7 +31,9 @@
         "plan",
         "reparto",
         "propuestas",
-        "resumen_dia"
+        "resumen_dia",
+        "vigia",
+        "grupo"
       ],
       "required": true
     },

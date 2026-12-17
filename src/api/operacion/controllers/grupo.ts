@@ -13,6 +13,10 @@
  * - GET  /operacion/grupo/equipo                     → a quién invitar (nombre y WhatsApp).
  * - GET  /operacion/grupo/resumen                    → texto del resumen de la mañana y si ya salió hoy.
  * - POST /operacion/grupo/resumen/enviado            → marca que ya salió hoy (no se repite).
+ * - GET  /operacion/grupo/pm/:momento                 → PM: texto de manana|mediodia|tarde|cierre y si ya salió
+ *   (en mediodía y tarde, además, avisa en privado a supervisión de quien no ha reportado).
+ * - POST /operacion/grupo/pm/enviado    { momento }   → marca que salió y desde cuándo se preguntó.
+ * - POST /operacion/grupo/pm/respuesta  { whatsapp, numeros, accion, nota } → «1 hecho»… sobre SU lista.
  *
  * Quién es del equipo: usuario no bloqueado con jornada capturada
  * (`horasJornada`) y su WhatsApp en el perfil. Cualquier otro número se ignora.
@@ -23,7 +27,52 @@ import { leerAjustes, marcarCorridas } from "../utils/ajustes";
 import { cargarEquipo, type Miembro } from "../utils/equipo";
 import { claveGrupo, claveValida, diezDigitos, nombreDePila, textoResumenGrupo } from "../utils/grupo";
 import { resumenEquipo } from "../utils/rutinas";
-import { cargarSnapshot } from "../utils/snapshot";
+import { cargarSnapshot, type Snapshot } from "../utils/snapshot";
+import { ACCIONES, MOMENTOS, abiertosDe, actualizarLista, marcador, pendientesDe, resolverRespuesta, sinReporte, textoAcuse, textoCierre, textoPm, tituloParaGrupo, type Accion, type Lista, type Momento } from "../utils/pm-grupo";
+import { diasHabiles } from "../utils/reloj";
+import { contextoDeAsignacion, crearTareaServidor } from "../utils/tareas";
+import { horaLocal } from "../utils/equipo";
+
+const ENTREGA = "api::entrega.entrega";
+const TAREA = "api::tarea.tarea";
+
+/**
+ * Quién está en el PM del grupo: equipo con jornada y WhatsApp, sin dirección
+ * general (a ella le llega aparte) ni quien esté en GRUPO_PM_EXCLUIR
+ * (documentId de usuario, separados por coma).
+ */
+async function miembrosPm(): Promise<Miembro[]> {
+  const excluir = new Set((process.env.GRUPO_PM_EXCLUIR ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+  return (await cargarEquipo(strapi)).filter((m) => diezDigitos(m.whatsapp) && m.nivel !== "direccion" && !excluir.has(m.documentId));
+}
+
+const opKeyLista = (m: Miembro, hoy: string) => `grupo:${m.documentId}:${hoy}`;
+
+async function leerLista(m: Miembro, hoy: string): Promise<{ documentId: string | null; lista: Lista | null }> {
+  const fila = await strapi.db.query(ENTREGA).findOne({ where: { opKey: opKeyLista(m, hoy) }, select: ["documentId", "contenido"] });
+  return { documentId: fila?.documentId ?? null, lista: fila?.contenido?.lista ?? null };
+}
+
+/** Guarda la lista del día (entrega `grupo`, solo panel: la persona la ve también en su panel). */
+async function guardarLista(m: Miembro, hoy: string, documentId: string | null, lista: Lista, s: Snapshot, nombres: Map<string, string>) {
+  const porId = new Map(s.tareas.map((t) => [t.documentId, t]));
+  const contenido = {
+    titulo: "Tu lista del grupo",
+    items: lista.items.filter((i) => porId.get(i.tarea)).map((i) => ({ texto: `${i.n}) ${tituloParaGrupo(porId.get(i.tarea)!, nombres)}`, tarea: i.tarea, impacto: 1 })),
+    notas: ["Contesta en el grupo con el número: «1 hecho», «2 no contesta», «3 bloqueado porque…»."],
+    lista,
+  };
+  if (documentId) await strapi.documents(ENTREGA).update({ documentId, data: { contenido } as any });
+  else await strapi.documents(ENTREGA).create({ data: { tipo: "grupo", destinatario: m.id, fecha: hoy, titulo: "Tu lista del grupo", contenido, correo: "solo_panel", opKey: opKeyLista(m, hoy) } as any });
+}
+
+async function nombresDeCasos(s: Snapshot): Promise<Map<string, string>> {
+  const casos = [...new Set(s.tareas.map((t) => t.casoDocumentId).filter(Boolean))] as string[];
+  const filas = casos.length ? await strapi.db.query("api::case.case").findMany({ where: { documentId: { $in: casos } }, select: ["documentId", "fullName"], limit: casos.length }) : [];
+  return new Map<string, string>(filas.map((c: any) => [c.documentId, nombreDePila(c.fullName) ?? ""]).filter(([, n]) => n) as Array<[string, string]>);
+}
+
+const marcaPm = (momento: Momento) => `grupo_pm_${momento}`;
 
 const VIGENCIA_SESION = "15m";
 const MARCA_RESUMEN = "grupo_resumen";
@@ -94,6 +143,124 @@ export default {
     const nombres = new Map<string, string>(filas.map((c: any) => [c.documentId, nombreDePila(c.fullName) ?? ""]).filter(([, n]) => n) as Array<[string, string]>);
     const ultima = ajustes.ultimasCorridas?.[MARCA_RESUMEN] ?? null;
     ctx.body = { data: { fecha: hoy, yaEnviado: Boolean(ultima && hoyLocal(new Date(ultima)) === hoy), texto: textoResumenGrupo(r, nombres, fechaLarga(hoy)) } };
+  },
+
+  async pm(ctx) {
+    if (!autorizado(ctx)) return;
+    const momento = ctx.params.momento as Momento;
+    if (!(MOMENTOS as readonly string[]).includes(momento)) return ctx.badRequest(`momento inválido (${MOMENTOS.join(", ")}).`);
+    const ahora = new Date();
+    const hoy = hoyLocal(ahora);
+    const [miembros, s, ajustes] = await Promise.all([miembrosPm(), cargarSnapshot(strapi, hoy), leerAjustes(strapi)]);
+    const ultima = ajustes.ultimasCorridas?.[marcaPm(momento)] ?? null;
+    const yaEnviado = Boolean(ultima && hoyLocal(new Date(ultima)) === hoy);
+    if (momento === "cierre") {
+      ctx.body = { data: { fecha: hoy, yaEnviado, texto: textoCierre(marcador(s, miembros, hoy, diasHabiles())) } };
+      return;
+    }
+    const nombres = await nombresDeCasos(s);
+    const listas: Array<{ m: Miembro; lista: Lista }> = [];
+    for (const m of miembros) {
+      const previa = await leerLista(m, hoy);
+      const lista = actualizarLista(previa.lista, m, s, hoy);
+      if (!yaEnviado && lista.items.length) await guardarLista(m, hoy, previa.documentId, lista, s, nombres);
+      listas.push({ m, lista });
+    }
+    // Quien no reportó lo preguntado hace 3 h: aviso privado a supervisión (nunca en el grupo).
+    let avisos = 0;
+    if (momento !== "manana" && !yaEnviado) {
+      const ctxAsignacion = await contextoDeAsignacion(strapi, hoy);
+      for (const x of sinReporte(listas, s, ahora)) {
+        const pila = nombreDePila(x.m.nombre) ?? x.m.nombre;
+        const r = await crearTareaServidor(
+          strapi,
+          {
+            titulo: `${pila} no ha reportado ${x.total} pendiente${x.total === 1 ? "" : "s"} del grupo (preguntado a las ${horaLocal(new Date(x.desde!))})`,
+            motivo: "Pregúntale en privado cómo va y si necesita ayuda; su lista está en su panel.",
+            tipo: "control",
+            origen: "deteccion",
+            prioridad: "alta",
+            vencimiento: hoy,
+            minutos: 5,
+            opKey: `pm:sinreporte:${x.m.documentId}:${hoy}:${momento}`,
+          },
+          ctxAsignacion,
+        ).catch((error: any) => (strapi.log.error(`[grupo] aviso de ${x.m.documentId}: ${error.message}`), null));
+        if (r?.creada) avisos++;
+      }
+    }
+    ctx.body = { data: { fecha: hoy, yaEnviado, texto: textoPm(momento, listas, s, nombres), avisos } };
+  },
+
+  async pmEnviado(ctx) {
+    if (!autorizado(ctx)) return;
+    const momento = ctx.request.body?.momento as Momento;
+    if (!(MOMENTOS as readonly string[]).includes(momento)) return ctx.badRequest("momento inválido.");
+    const ahora = new Date();
+    const hoy = hoyLocal(ahora);
+    if (momento !== "cierre") {
+      // Desde cuándo se preguntó cada pendiente abierto (para el aviso de 3 h).
+      const [miembros, s] = await Promise.all([miembrosPm(), cargarSnapshot(strapi, hoy)]);
+      const nombres = await nombresDeCasos(s);
+      for (const m of miembros) {
+        const { documentId, lista } = await leerLista(m, hoy);
+        if (!documentId || !lista) continue;
+        const abiertos = new Set(abiertosDe(lista, s).map((x) => x.item.tarea));
+        for (const i of lista.items) if (abiertos.has(i.tarea)) i.preguntadoEn = ahora.toISOString();
+        await guardarLista(m, hoy, documentId, lista, s, nombres);
+      }
+    }
+    await marcarCorridas(strapi, [marcaPm(momento)], ahora);
+    ctx.body = { data: { ok: true } };
+  },
+
+  async pmRespuesta(ctx) {
+    if (!autorizado(ctx)) return;
+    const body = ctx.request.body ?? {};
+    const m = await miembroPorWhatsapp(body.whatsapp);
+    if (!m) return ctx.notFound("No es del equipo.");
+    const accion = body.accion as Accion;
+    if (!(ACCIONES as readonly string[]).includes(accion)) return ctx.badRequest("accion inválida.");
+    const numeros = Array.isArray(body.numeros) ? [...new Set(body.numeros.map(Number).filter((n: number) => Number.isInteger(n) && n >= 1 && n <= 20))] as number[] : [];
+    if (!numeros.length) return ctx.badRequest("Faltan los números.");
+    const nota = typeof body.nota === "string" ? body.nota.replace(/\s+/g, " ").trim().slice(0, 300) : "";
+    const ahora = new Date();
+    const hoy = hoyLocal(ahora);
+    const pila = nombreDePila(m.nombre) ?? m.nombre;
+    const [{ documentId, lista }, s] = await Promise.all([leerLista(m, hoy), cargarSnapshot(strapi, hoy)]);
+    if (!documentId || !lista) {
+      ctx.body = { data: { texto: `${pila}, hoy todavía no tienes lista en el grupo; sale a las 9:00.` } };
+      return;
+    }
+    const resultados = numeros.map((n) => resolverRespuesta(n, accion, nota, lista, s, m, ahora));
+    for (const r of resultados) {
+      if (!r.ok || !r.cambio) continue;
+      try {
+        await strapi.documents(TAREA).update({ documentId: r.cambio.tarea, data: r.cambio.datos as any });
+        const t = s.tareas.find((x) => x.documentId === r.cambio!.tarea)!;
+        Object.assign(t, { estado: (r.cambio.datos.estado as string) ?? t.estado, vencimiento: (r.cambio.datos.vencimiento as string) ?? t.vencimiento });
+        if (r.cambio.bitacora && t.casoDocumentId) {
+          await strapi.service("api::actividad.actividad").registrar({
+            casoDocumentId: t.casoDocumentId,
+            autorId: m.id,
+            tipo: accion === "hecho" ? "sistema" : "nota",
+            texto: r.cambio.bitacora,
+            opKey: `grupo:${r.cambio.tarea}:${accion}:${ahora.getTime()}`.slice(0, 200),
+            ...(accion === "no_contesta" ? { tipoRegistro: "mensajes" } : {}),
+          });
+        }
+        const item = lista.items.find((i) => i.n === r.n)!;
+        item.respondidoEn = ahora.toISOString();
+        item.respuesta = accion;
+      } catch (error: any) {
+        strapi.log.error(`[grupo] respuesta ${r.n} de ${m.documentId}: ${error.message}`);
+        Object.assign(r, { ok: false, motivo: `no pude guardar el ${r.n}; intenta de nuevo o hazlo en el panel` });
+      }
+    }
+    // Cualquier respuesta cuenta como reporte: pausa el aviso a supervisión para sus demás pendientes.
+    for (const i of lista.items) if (!i.respondidoEn || (i.preguntadoEn && i.respondidoEn < i.preguntadoEn)) i.respondidoEn = ahora.toISOString();
+    await guardarLista(m, hoy, documentId, lista, s, await nombresDeCasos(s));
+    ctx.body = { data: { texto: textoAcuse(pila, resultados, pendientesDe(m, s, hoy).length) } };
   },
 
   async resumenEnviado(ctx) {

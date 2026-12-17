@@ -28,11 +28,11 @@ import { recibeCorreoManana, type MetaSemana } from "./manana";
 
 const UID = "api::entrega.entrega";
 
-export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos" | "mejoras" | "plan" | "reparto" | "propuestas" | "resumen_dia";
+export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos" | "mejoras" | "plan" | "reparto" | "propuestas" | "resumen_dia" | "vigia";
 
 /** Lo que se queda solo en el panel: se ve al entrar, no llena la bandeja de correo. */
 // Las propuestas del viernes van dentro del WBR de dirección.
-export const SOLO_PANEL: readonly TipoEntrega[] = ["excepciones", "pregunta", "reporte_dia", "plan", "propuestas"];
+export const SOLO_PANEL: readonly TipoEntrega[] = ["excepciones", "pregunta", "reporte_dia", "plan", "propuestas", "vigia"];
 const MAX_PUNTOS_CORREO = 5;
 const urlAsistente = () => `${(process.env.CLIENT_URL ?? "").replace(/\/$/, "")}/dashboard/asistente`;
 

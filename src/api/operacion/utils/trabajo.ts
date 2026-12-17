@@ -279,6 +279,10 @@ export function textoBorrador(t: any, yo: string): string {
   const doctor = t.caso?.selected_doctor?.doctorName;
   const proc = t.caso?.medical_service?.name;
   const accion = sinFolio(t.titulo).replace(/^[A-ZÁÉÍÓÚ]/, (l: string) => l.toLowerCase());
+  // Vigía: caso nuevo que nadie ha contactado (sin datos clínicos: solo que recibimos su solicitud).
+  if (/^primer contacto/i.test(String(t.titulo ?? ""))) {
+    return `${saludo} Recibimos tu solicitud${proc ? ` sobre ${proc}` : ""} y queremos ayudarte. ¿Prefieres que te llamemos o seguimos por aquí? ¿Qué horario te acomoda?`;
+  }
   if (t.tipoTrabajo === "estudio") {
     const estudio = t.estudio?.tipo ?? (accion.replace(/^recuperar estudio:?\s*/i, "") || "el estudio pendiente");
     return `${saludo} Para avanzar con tu caso${doctor ? ` con ${doctor}` : ""} necesitamos ${estudio}. ¿Ya lo tienes? Si es así, compártenoslo por aquí, por favor.`;
