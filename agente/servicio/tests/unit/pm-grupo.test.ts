@@ -124,13 +124,13 @@ describe("listas y textos (Strapi)", () => {
     expect(textoPm("mediodia", [{ m: vale, lista: { items: [] } }], foto([]), new Map())).toBeNull();
     expect(textoPm("manana", [], foto([]), new Map())).toBeNull();
   });
-  it("sin reporte en 3 h → aviso; si contestó después de la pregunta, no", () => {
+  it("sin reporte en 2 h → aviso; si contestó después de la pregunta, no", () => {
     const t = tarea();
     const preguntado = "2026-12-16T16:00:00.000Z"; // 9:00
     const lista = (respondidoEn: string | null): Lista => ({ items: [{ n: 1, tarea: t.documentId, preguntadoEn: preguntado, respondidoEn, respuesta: null }] });
     expect(sinReporte([{ m: vale, lista: lista(null) }], foto([t]), AHORA)).toMatchObject([{ total: 1, desde: preguntado }]);
     expect(sinReporte([{ m: vale, lista: lista("2026-12-16T17:00:00.000Z") }], foto([t]), AHORA)).toEqual([]);
-    expect(sinReporte([{ m: vale, lista: lista(null) }], foto([t]), new Date("2026-12-16T18:00:00Z"))).toEqual([]); // solo 2 h
+    expect(sinReporte([{ m: vale, lista: lista(null) }], foto([t]), new Date("2026-12-16T17:30:00Z"))).toEqual([]); // solo 1.5 h
   });
 });
 
@@ -189,6 +189,13 @@ describe("marcador (Strapi)", () => {
     expect(texto).toContain("• Valeshka: 3 cerradas");
     expect(texto).toContain("• Marco: 0 cerradas, 1 pasa a mañana");
     expect(texto).toContain("Gracias, Valeshka: hoy fuiste quien más cerró.");
+    expect(texto).not.toContain("Sin plan ni cierres");
+  });
+
+  it("cierre: nombra a quien no tuvo plan ni cerró nada", () => {
+    const omar = miembro(3, "Omar Prueba");
+    const texto = textoCierre(marcador(foto([tarea({ responsableId: 2 })]), [marco, omar], HOY, HABILES))!;
+    expect(texto).toContain("Sin plan ni cierres hoy: Omar. Mañana a las 9:00 manden su «hoy: …».");
   });
 });
 
