@@ -52,6 +52,8 @@ export default {
     { method: 'PUT', path: '/operacion/configuracion/citas', handler: 'configuracion.guardarCitas', config: escribir },
     // Correo de las rutinas ({ correoRutinas }) o funciones y horarios del equipo ({ personas: [...] }).
     { method: 'PUT', path: '/operacion/configuracion/rutinas', handler: 'configuracion.guardarRutinas', config: escribir },
+    { method: 'POST', path: '/operacion/configuracion/archivar', handler: 'configuracion.archivarTareas', config: escribir },
+    { method: 'POST', path: '/operacion/configuracion/archivar/deshacer', handler: 'configuracion.deshacerArchivo', config: escribir },
     { method: 'POST', path: '/operacion/configuracion/rutinas/vista-previa', handler: 'configuracion.vistaPreviaRutinas', config: escribir },
     // «Mi trabajo» y recorrido especialista → equipo → especialista (el controller restringe por perfil y caso).
     { method: 'GET', path: '/operacion/mi-trabajo', handler: 'trabajo.miTrabajo', config: leer },

@@ -29,11 +29,14 @@ import { EstructuraInvalida, coincidir, normalizarEstructura, type PerfilSugerid
 import { CATALOGO_REGISTROS } from "../utils/registros";
 import { DocxInvalido, leerDocx, parsearRutinas } from "../utils/rutinas-docx";
 import { RUTINAS } from "../utils/reloj";
+import { hoyLocal } from "../../case/utils/fechas";
+import { ABIERTAS, fechaValida, leerMotivo, motivoArchivo, nuevoLote, resumen, seleccionar } from "../utils/archivar";
 import { AREAS } from "../utils/tipos";
 
 const USER = "plugin::users-permissions.user";
 const AGENDA = "api::agenda-medico.agenda-medico";
 const PROC = "api::procedimiento.procedimiento";
+const TAREA = "api::tarea.tarea";
 const NIVELES = ["operativo", "control", "tecnico", "direccion_medica", "direccion"] as const;
 const TIPOS_AGENDA = ["google", "doctoralia", "whatsapp"] as const;
 const DIAS = ["dom", "lun", "mar", "mie", "jue", "vie", "sab"];
@@ -567,6 +570,57 @@ export default ({ strapi }) => {
           respaldo: { de: proc?.respaldo?.documentId ?? null, a: resp2?.documentId ?? null },
         });
         return { responsable: resp.documentId, respaldo: resp2?.documentId ?? null };
+      });
+    },
+
+    // ── Archivar tareas viejas ───────────────────────────────────────────
+    // No borra: cancela con un motivo que guarda el lote y el estado anterior,
+    // así «deshacer» las devuelve tal como estaban. Sin `confirmar` solo cuenta.
+
+    async archivarTareas(ctx) {
+      return conDireccion(ctx, async () => {
+        const d = ctx.request.body?.data ?? {};
+        const antes = d.antes;
+        if (!fechaValida(antes)) throw new Invalido("Indica la fecha de corte (AAAA-MM-DD).");
+        if (antes > hoyLocal()) throw new Invalido("La fecha de corte no puede ser posterior a hoy.");
+        const incluirClinicas = d.incluirClinicas === true;
+        const filas = await strapi.db.query(TAREA).findMany({
+          where: { estado: { $in: [...ABIERTAS] } },
+          select: ["documentId", "estado", "tipoTrabajo", "createdAt"],
+          populate: { responsable: { select: ["firstName", "lastName", "username", "email"] } },
+          limit: 100000,
+        });
+        const tareas = filas.map((t: any) => ({ ...t, createdAt: new Date(t.createdAt).toISOString(), responsable: t.responsable ? nombreDeUsuario(t.responsable) : null }));
+        const lote = seleccionar(tareas, antes, incluirClinicas);
+        const clinicasQueQuedan = incluirClinicas ? 0 : seleccionar(tareas, antes, true).length - lote.length;
+        if (d.confirmar !== true) return { antes, ...resumen(lote), clinicasQueQuedan, archivadas: 0 };
+        const id = nuevoLote();
+        for (const t of lote) {
+          await strapi.documents(TAREA).update({ documentId: t.documentId, data: { estado: "cancelada", motivo: motivoArchivo(id, antes, t.estado) } as any });
+        }
+        await registrar(ctx.state.user.id, "Archivo de tareas", id, `${lote.length} tareas creadas antes del ${antes}`, { antes, total: lote.length, incluirClinicas });
+        return { antes, lote: id, ...resumen(lote), clinicasQueQuedan, archivadas: lote.length };
+      });
+    },
+
+    async deshacerArchivo(ctx) {
+      return conDireccion(ctx, async () => {
+        const lote = String(ctx.request.body?.data?.lote ?? "");
+        if (!/^arch-\d{8}-\d{4}$/.test(lote)) throw new Invalido("Lote inválido.");
+        const filas = await strapi.db.query(TAREA).findMany({
+          where: { estado: "cancelada", motivo: { $startsWith: `Archivada en limpieza (${lote})` } },
+          select: ["documentId", "motivo"],
+          limit: 100000,
+        });
+        let n = 0;
+        for (const t of filas) {
+          const m = leerMotivo(t.motivo);
+          if (!m || m.lote !== lote) continue;
+          await strapi.documents(TAREA).update({ documentId: t.documentId, data: { estado: m.estado, motivo: null } as any });
+          n++;
+        }
+        await registrar(ctx.state.user.id, "Archivo de tareas", lote, `deshecho: ${n} tareas recuperadas`, { recuperadas: n });
+        return { lote, recuperadas: n };
       });
     },
 
