@@ -22,6 +22,7 @@
  * (`horasJornada`) y su WhatsApp en el perfil. Cualquier otro número se ignora.
  */
 
+import { AREA_POR_TIPO, type TipoTrabajo } from "../utils/tipos";
 import crypto from "node:crypto";
 import { hoyLocal } from "../../case/utils/fechas";
 import { leerAjustes, marcarCorridas } from "../utils/ajustes";
@@ -29,7 +30,7 @@ import { cargarEquipo, type Miembro } from "../utils/equipo";
 import { claveGrupo, claveValida, diezDigitos, nombreDePila, textoResumenGrupo } from "../utils/grupo";
 import { resumenEquipo } from "../utils/rutinas";
 import { cargarSnapshot, type Snapshot } from "../utils/snapshot";
-import { ACCIONES, FOLIO, MOMENTOS, abiertosDe, partirPlan, textoPlanAnotado, tipoParaPlan, actualizarLista, marcador, pendientesDe, resolverRespuesta, sinReporte, textoAcuse, textoCierre, textoPm, tituloParaGrupo, type Accion, type Lista, type Momento } from "../utils/pm-grupo";
+import { ACCIONES, AVISO_HECHO, FOLIO, MOMENTOS, abiertosDe, partesDelAviso, tareaDelAviso, textoAvisoHecho, partirPlan, textoPlanAnotado, tipoParaPlan, actualizarLista, marcador, pendientesDe, resolverRespuesta, sinReporte, textoAcuse, textoCierre, textoPm, tituloParaGrupo, type Accion, type Lista, type Momento } from "../utils/pm-grupo";
 import { diasHabiles } from "../utils/reloj";
 import { contextoDeAsignacion, crearTareaServidor } from "../utils/tareas";
 import { horaLocal } from "../utils/equipo";
@@ -327,6 +328,68 @@ export default {
     const porId = new Map(s.tareas.map((t) => [t.documentId, t]));
     const anotadas = lista.items.filter((i) => ids.includes(i.tarea) && previa.lista?.items.every((p) => p.tarea !== i.tarea) !== false).map((i) => ({ n: i.n, titulo: tituloParaGrupo(porId.get(i.tarea)!, nombres) }));
     ctx.body = { data: { texto: textoPlanAnotado(pila, anotadas, abiertosDe(lista, s).length), creadas: ids.length } };
+  },
+
+  /**
+   * «ya envié los PNOs, regulaciones y el libro de antibióticos» en el grupo:
+   * cada parte se cruza con lo abierto de quien escribe (o sin responsable en
+   * sus áreas o de un proyecto) y, si hay una sola coincidencia clara, se marca
+   * hecha con su mensaje como evidencia. Sin coincidencia, no contesta nada.
+   */
+  async pmDetectar(ctx) {
+    if (!autorizado(ctx)) return;
+    const body = ctx.request.body ?? {};
+    const m = await miembroPorWhatsapp(body.whatsapp);
+    if (!m) return ctx.notFound("No es del equipo.");
+    const texto = String(body.texto ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
+    if (!AVISO_HECHO.test(texto)) {
+      ctx.body = { data: { texto: null, cerradas: 0 } };
+      return;
+    }
+    const ahora = new Date();
+    const hoy = hoyLocal(ahora);
+    const s = await cargarSnapshot(strapi, hoy);
+    const DECISION = new Set(["decision_clinica", "decision_direccion", "revision_estudio"]);
+    const candidatas = s.tareas.filter(
+      (t) =>
+        ["pendiente", "en_curso", "bloqueada"].includes(t.estado) &&
+        !DECISION.has(t.tipo) &&
+        (m.veConfidencial || !t.confidencial) &&
+        (t.responsableId === m.id || (!t.responsableId && (Boolean(t.proyecto) || m.areas.includes(AREA_POR_TIPO[t.tipo as TipoTrabajo])))),
+    );
+    const pila = nombreDePila(m.nombre) ?? m.nombre;
+    const cerradas: string[] = [];
+    const dudas: string[] = [];
+    const usadas = new Set<string>();
+    for (const parte of partesDelAviso(texto)) {
+      const x = tareaDelAviso(parte, candidatas.filter((t) => !usadas.has(t.documentId)));
+      if (!x) {
+        dudas.push(parte.slice(0, 60));
+        continue;
+      }
+      usadas.add(x.tarea.documentId);
+      try {
+        await strapi.documents(TAREA).update({
+          documentId: x.tarea.documentId,
+          data: { estado: "hecha", completadaEn: ahora.toISOString(), evidencia: `Avisado en el grupo por ${pila}: «${texto}»`.slice(0, 2000), ...(x.tarea.responsableId ? {} : { responsable: m.id }) } as any,
+        });
+        if (x.tarea.casoDocumentId) {
+          await strapi.service("api::actividad.actividad").registrar({
+            casoDocumentId: x.tarea.casoDocumentId,
+            autorId: m.id,
+            tipo: "sistema",
+            texto: `Hecho (avisado en el grupo): ${x.tarea.titulo}`,
+            opKey: `grupo:aviso:${x.tarea.documentId}`.slice(0, 200),
+          });
+        }
+        cerradas.push(tituloParaGrupo(x.tarea, new Map()));
+      } catch (error: any) {
+        strapi.log.error(`[grupo] aviso de hecho ${x.tarea.documentId}: ${error.message}`);
+        dudas.push(parte.slice(0, 60));
+      }
+    }
+    // Sin ninguna coincidencia no se contesta: un «ya llegué» no merece respuesta.
+    ctx.body = { data: { texto: cerradas.length ? textoAvisoHecho(pila, cerradas, dudas) : null, cerradas: cerradas.length } };
   },
 
   async resumenEnviado(ctx) {

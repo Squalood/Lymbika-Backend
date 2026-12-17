@@ -14,6 +14,7 @@ export default {
     { method: 'GET', path: '/operacion/hoy', handler: 'operacion.hoy', config: leer },
     { method: 'GET', path: '/operacion/avisos', handler: 'operacion.avisos', config: leer },
     { method: 'GET', path: '/operacion/equipo/carga', handler: 'operacion.carga', config: leer },
+    { method: 'GET', path: '/operacion/equipo/estado', handler: 'operacion.estadoEquipo', config: leer },
     { method: 'GET', path: '/operacion/equipo', handler: 'operacion.equipo', config: leer },
     { method: 'POST', path: '/operacion/alertas', handler: 'operacion.alerta', config: escribir },
     { method: 'POST', path: '/operacion/escalar', handler: 'operacion.escalar', config: escribir },
@@ -28,6 +29,7 @@ export default {
     { method: 'POST', path: '/operacion/grupo/pm/enviado', handler: 'grupo.pmEnviado', config: grupo },
     { method: 'POST', path: '/operacion/grupo/pm/respuesta', handler: 'grupo.pmRespuesta', config: grupo },
     { method: 'POST', path: '/operacion/grupo/pm/plan', handler: 'grupo.pmPlan', config: grupo },
+    { method: 'POST', path: '/operacion/grupo/pm/detectar', handler: 'grupo.pmDetectar', config: grupo },
     // Proyectos sin caso (Regulatorio Farma RC): el controller limita cerrar/reabrir a supervisión o dirección.
     { method: 'GET', path: '/operacion/proyectos', handler: 'operacion.proyectos', config: leer },
     { method: 'PUT', path: '/operacion/proyectos/:clave', handler: 'operacion.estadoProyecto', config: escribir },

@@ -70,6 +70,12 @@ export class StrapiGrupo {
     return x.estado === 404 ? null : (x.json?.data?.texto ?? null);
   }
 
+  /** «ya envié X»: Strapi cierra lo que coincide y devuelve el acuse (null = nada que decir). */
+  async pmDetectar(whatsapp: string, texto: string): Promise<string | null> {
+    const x = await this.pedir("POST", "/pm/detectar", { whatsapp, texto });
+    return x.estado === 404 ? null : (x.json?.data?.texto ?? null);
+  }
+
   async pmRespuesta(whatsapp: string, r: { numeros: number[]; accion: string; nota: string }): Promise<string | null> {
     const x = await this.pedir("POST", "/pm/respuesta", { whatsapp, ...r });
     return x.estado === 404 ? null : (x.json?.data?.texto ?? null);

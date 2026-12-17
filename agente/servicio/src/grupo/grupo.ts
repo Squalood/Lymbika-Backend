@@ -33,7 +33,7 @@ import type { ConfigGrupo } from "./config.ts";
 import { combinar, detectarEnTexto, hayAlgo, type DatosCaso, type LectorArchivo } from "./extraer.ts";
 import type { ClienteGraph } from "./graph.ts";
 import type { Miembro, StrapiGrupo } from "./strapi-grupo.ts";
-import { interpretarRespuesta } from "./pm.ts";
+import { AVISO_HECHO, interpretarRespuesta } from "./pm.ts";
 
 const DIA_MS = 24 * 60 * 60_000;
 const SESION_MS = 10 * 60_000; // el JWT dura 15 min; se renueva antes
@@ -65,7 +65,7 @@ export type Dependencias = {
   config: ConfigGrupo;
   servicio: Pick<Config, "strapiUrl" | "secretoPropuestas">;
   graph: Pick<ClienteGraph, "enviarTextoAlGrupo" | "descargarMedia">;
-  strapi: Pick<StrapiGrupo, "identificar" | "sesion"> & Partial<Pick<StrapiGrupo, "pmRespuesta" | "pmPlan">>;
+  strapi: Pick<StrapiGrupo, "identificar" | "sesion"> & Partial<Pick<StrapiGrupo, "pmRespuesta" | "pmPlan" | "pmDetectar">>;
   lector: LectorArchivo | null;
   conversar: Conversar | null;
   ahora?: () => Date;
@@ -277,6 +277,15 @@ export class AgenteGrupo {
       const acuse = this.d.strapi.pmRespuesta ? await this.d.strapi.pmRespuesta(wa, reporte) : null;
       if (acuse) await this.publicar(acuse);
       return;
+    }
+    // PM: «ya envié los PNOs…» = aviso de algo terminado: Strapi lo cruza con sus pendientes y lo cierra.
+    if (this.d.config.pm?.activo && AVISO_HECHO.test(texto) && this.d.strapi.pmDetectar) {
+      const acuse = await this.d.strapi.pmDetectar(wa, texto);
+      if (acuse) {
+        this.log({ evento: "pm_aviso_hecho" });
+        await this.publicar(acuse);
+        return;
+      }
     }
     if (texto && this.mencionado(texto, m)) return this.responder(wa, quien, texto);
 

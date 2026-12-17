@@ -67,6 +67,12 @@ const decisionCorta = (i: any) => ({
   clinica: Boolean(i.clinica),
 });
 
+/** Estado de cada persona (GET /operacion/equipo/estado; Strapi decide quién lo ve). */
+export async function estadoEquipo(ctx: Contexto) {
+  const r = await ctx.strapi.get("/operacion/equipo/estado");
+  return r?.data ?? null;
+}
+
 export async function misPendientes(ctx: Contexto) {
   const r = await ctx.strapi.get("/operacion/hoy");
   const d = r?.data ?? {};
@@ -149,7 +155,7 @@ export const esquemaActualizarTarea = z
   })
   .strict();
 
-/** Solo tareas propias: el estado de una tarea lo cambia su responsable. */
+/** Tareas propias; dirección y supervisión además cierran las de otros con evidencia o motivo. */
 export async function actualizarTarea(ctx: Contexto, entrada: z.input<typeof esquemaActualizarTarea>) {
   const e = esquemaActualizarTarea.parse(entrada);
   if ((e.estado === "bloqueada" || e.estado === "cancelada") && !e.motivo) {
@@ -157,7 +163,17 @@ export async function actualizarTarea(ctx: Contexto, entrada: z.input<typeof esq
   }
   const mias = await ctx.strapi.get("/tareas", { responsable: "yo", estado: "abiertas", pageSize: 100 });
   if (!(mias?.data ?? []).some((t: any) => t.documentId === e.tarea)) {
-    throw new ErrorDeNegocio("NOT_FOUND", "No tienes abierta esa tarea.");
+    // Dirección o supervisión cierran lo de otro cuando les consta que ya se hizo (el equipo trabaja
+    // mucho por WhatsApp): solo hecha (con evidencia de quién y qué) o cancelada (con motivo).
+    // Quién es lo decide Strapi: /operacion/equipo/estado solo responde a esos niveles.
+    const cerrar = (e.estado === "hecha" && e.evidencia) || (e.estado === "cancelada" && e.motivo);
+    const supervisa = cerrar && !e.fechaCompromiso ? await ctx.strapi.get("/operacion/equipo/estado").then(() => true).catch(() => false) : false;
+    if (!supervisa) {
+      throw new ErrorDeNegocio(
+        "NOT_FOUND",
+        e.estado === "hecha" && !e.evidencia ? "Para cerrar la tarea de otra persona indica la evidencia (qué se hizo y quién lo dijo)." : "No tienes abierta esa tarea.",
+      );
+    }
   }
   // La fecha de compromiso va por su propia ruta: Strapi exige que sea de la persona responsable y que esté vencida.
   let r: any = null;
