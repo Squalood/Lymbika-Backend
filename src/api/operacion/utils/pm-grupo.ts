@@ -40,7 +40,8 @@ export const ACCIONES = ["hecho", "no_contesta", "bloqueado", "en_curso"] as con
 export type Accion = (typeof ACCIONES)[number];
 
 /** Horas sin reportar antes de avisarle (en privado) a supervisión. */
-export const HORAS_SIN_REPORTE = 3;
+// 2 h (dic-2026, pedido del Dr. Parra: más ritmo); antes 3 h.
+export const HORAS_SIN_REPORTE = 2;
 const MAX_POR_PERSONA = 8;
 
 export type ItemLista = { n: number; tarea: string; preguntadoEn: string | null; respondidoEn: string | null; respuesta: Accion | null };
@@ -199,17 +200,20 @@ export function marcador(s: Snapshot, equipo: Miembro[], hoy: string, habiles: n
       return { m, hechas: hechas.length, aTiempo, quedan, racha: racha(m, s, hoy, habiles) };
     })
     .filter((p) => p.hechas || p.quedan);
-  return { personas, total: personas.reduce((a, p) => a + p.hechas, 0), aTiempo: personas.reduce((a, p) => a + p.aTiempo, 0), quedan: personas.reduce((a, p) => a + p.quedan, 0) };
+  // Quien no cerró nada ni tiene nada en el día: se nombra en el cierre (sin plan = sin trabajo visible).
+  const sinNada = equipo.filter((m) => !personas.some((p) => p.m.id === m.id));
+  return { personas, sinNada, total: personas.reduce((a, p) => a + p.hechas, 0), aTiempo: personas.reduce((a, p) => a + p.aTiempo, 0), quedan: personas.reduce((a, p) => a + p.quedan, 0) };
 }
 
 export function textoCierre(r: ReturnType<typeof marcador>): string | null {
-  if (!r.personas.length) return null;
+  if (!r.personas.length && !r.sinNada?.length) return null;
   const lineas = [`Cierre del día: el equipo cerró *${r.total}* pendiente${r.total === 1 ? "" : "s"}${r.total ? ` (${r.aTiempo} a tiempo)` : ""}.`, ""];
   for (const p of [...r.personas].sort((a, b) => b.hechas - a.hechas)) {
     lineas.push(`• ${nombreDePila(p.m.nombre) ?? p.m.nombre}: ${p.hechas} cerrada${p.hechas === 1 ? "" : "s"}${p.quedan ? `, ${p.quedan} pasa${p.quedan === 1 ? "" : "n"} a mañana` : ""}`);
   }
   const rachas = r.personas.filter((p) => p.racha >= 2).sort((a, b) => b.racha - a.racha);
   if (rachas.length) lineas.push("", `🔥 ${rachas.map((p) => `${nombreDePila(p.m.nombre)} lleva ${p.racha} días cerrando todo lo de su día`).join("; ")}.`);
+  if (r.sinNada?.length) lineas.push("", `Sin plan ni cierres hoy: ${r.sinNada.map((m) => nombreDePila(m.nombre) ?? m.nombre).join(", ")}. Mañana a las 9:00 manden su «hoy: …».`);
   const top = [...r.personas].sort((a, b) => b.hechas - a.hechas)[0];
   if (top?.hechas >= 3) lineas.push("", `Gracias, ${nombreDePila(top.m.nombre)}: hoy fuiste quien más cerró. 👏`);
   return lineas.join("\n");
