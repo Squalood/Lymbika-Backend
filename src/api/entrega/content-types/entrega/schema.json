@@ -33,7 +33,8 @@
         "propuestas",
         "resumen_dia",
         "vigia",
-        "grupo"
+        "grupo",
+        "tablero"
       ],
       "required": true
     },
