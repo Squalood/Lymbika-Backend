@@ -6,7 +6,7 @@
  *   tareas normales con `tarea.proyecto = <clave>`: cada una con fecha
  *   (obligatoria al crearla) y evidencia (obligatoria para cerrarla).
  * - Los requisitos los capturan supervisión o dirección. El asistente no
- *   inventa trámites: aquí no hay ninguna lista de requisitos precargada.
+ *   inventa trámites: solo se precargan los que dictó dirección (REQUISITOS_INICIALES).
  * - Mientras esté abierto aparece arriba del panel de supervisión y en el
  *   brief de dirección. Se cierra a mano (supervisión o dirección) cuando no
  *   le quedan tareas abiertas.
@@ -35,7 +35,52 @@ export type Proyecto = {
 
 export const PROYECTOS_INICIALES: readonly Proyecto[] = [
   { clave: "regulatorio-farma-rc", nombre: "Regulatorio Farma RC", area: "regulatorio", tipo: "regulatorio", estado: "abierto" },
+  // Pedido del Dr. Parra (17-dic-2026): pendientes de la web, a cargo del área técnica (datos).
+  { clave: "web-plataforma", nombre: "Web y plataforma", area: "datos", tipo: "datos", estado: "abierto" },
 ];
+
+/**
+ * Requisitos que dictó dirección al abrir un proyecto (no los inventa el
+ * asistente). Se crean una sola vez al arrancar (opKey fija); si alguien los
+ * cierra o reprograma, no se vuelven a tocar. Las fechas son las que dio el
+ * Dr. Parra: si ya pasaron, la tarea nace vencida y sigue el escalamiento.
+ */
+export const REQUISITOS_INICIALES: ReadonlyArray<{ proyecto: string; clave: string; titulo: string; vencimiento: string }> = [
+  { proyecto: "web-plataforma", clave: "perfiles-clinica", titulo: "Perfil de clínica de cada médico en lymbika.com", vencimiento: "2026-12-04" },
+  { proyecto: "web-plataforma", clave: "asistente-farmacia", titulo: "Arreglar el asistente de farmacia de la página (hoy no funciona)", vencimiento: "2026-12-04" },
+  { proyecto: "web-plataforma", clave: "clinicas-virtuales", titulo: "Clínicas como clínicas virtuales, con los servicios del hospital en la página principal", vencimiento: "2026-12-04" },
+  { proyecto: "web-plataforma", clave: "farmacia-agente", titulo: "Nueva versión de la farmacia en línea como agente", vencimiento: "2026-12-04" },
+  { proyecto: "web-plataforma", clave: "landing-principal", titulo: "Landing principal más interactiva, como punto de venta: cirugías, hospitales y estudios con precio", vencimiento: "2026-11-30" },
+  { proyecto: "web-plataforma", clave: "siguiente-version", titulo: "Siguiente versión de Lymbika", vencimiento: "2026-11-30" },
+  { proyecto: "web-plataforma", clave: "sistema-fluido", titulo: "Sistema más fluido: que el panel y el asistente carguen rápido y se usen sin pasos de más", vencimiento: "2026-12-04" },
+];
+
+/** Crea los requisitos iniciales que falten (idempotente). Nunca lanza. */
+export async function sembrarRequisitos(strapi: any) {
+  try {
+    const [{ cargarEquipo }, { crearTareaServidor, contextoDeAsignacion }] = await Promise.all([import("./equipo"), import("./tareas")]);
+    const equipo = await cargarEquipo(strapi);
+    const ctx = await contextoDeAsignacion(strapi);
+    let creadas = 0;
+    for (const r of REQUISITOS_INICIALES) {
+      const p = PROYECTOS_INICIALES.find((x) => x.clave === r.proyecto)!;
+      const resp = responsableDelProyecto(equipo, p);
+      const x = await crearTareaServidor(
+        strapi,
+        { titulo: r.titulo, tipo: p.tipo, origen: "manual", prioridad: "alta", vencimiento: r.vencimiento, opKey: `proyecto:${r.proyecto}:${r.clave}`, responsableFijoId: resp?.id ?? null, motivo: `Proyecto ${p.nombre}: fecha que puso dirección.` },
+        ctx,
+      );
+      // crearTareaServidor no conoce el proyecto: se marca aparte (solo al crearla).
+      if (x.creada) {
+        await strapi.documents("api::tarea.tarea").update({ documentId: x.documentId, data: { proyecto: r.proyecto } as any });
+        creadas++;
+      }
+    }
+    if (creadas) strapi.log.info(`[proyectos] ${creadas} requisito(s) inicial(es) creados`);
+  } catch (error: any) {
+    strapi.log.error(`[proyectos] no se sembraron los requisitos: ${error.message}`);
+  }
+}
 
 const CLAVE = /^[a-z0-9-]{3,60}$/;
 

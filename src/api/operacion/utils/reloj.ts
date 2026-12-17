@@ -34,6 +34,7 @@ import { contextoDeAsignacion } from "./tareas";
 import { cargarMejoras, resumenMejoras, type DatosMejoras } from "../../aprendizaje/utils/mejoras";
 import { ejecutarVigia, horasVigia, modoVigia, reglaCron } from "./vigia";
 import { ejecutarTablero } from "./tablero";
+import { sembrarRequisitos } from "./proyectos";
 
 export const RUTINAS = [
   "planeador",
@@ -372,6 +373,8 @@ export async function tick(strapi: any, ahora = new Date()) {
 }
 
 export function programarOperacion(strapi: any) {
+  // Requisitos que dictó dirección (proyectos.ts): se crean una vez, con o sin cron.
+  void sembrarRequisitos(strapi);
   if (process.env.OPERACION_CRON !== "true") {
     strapi.log.info("[operacion] rutinas automáticas apagadas (OPERACION_CRON != true)");
     return;
