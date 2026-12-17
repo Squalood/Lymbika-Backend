@@ -15,6 +15,6 @@ describe.skipIf(!semilla().hasOwnProperty("fase2"))("prueba 35: proyecto web", (
     expect(p?.nombre).toBe("Web y plataforma");
     expect(p.tareas).toHaveLength(7);
     expect(p.tareas.filter((t: any) => t.vencimiento === "2026-11-30")).toHaveLength(2);
-    expect(p.tareas.find((t: any) => /landing principal/.test(t.titulo))?.vencimiento).toBe("2026-11-30");
+    expect(p.tareas.find((t: any) => /landing principal/i.test(t.titulo))?.vencimiento).toBe("2026-11-30");
   });
 });
