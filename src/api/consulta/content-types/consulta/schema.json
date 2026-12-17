@@ -1,0 +1,42 @@
+{
+  "kind": "collectionType",
+  "collectionName": "consultas",
+  "info": {
+    "singularName": "consulta",
+    "pluralName": "consultas",
+    "displayName": "Consulta",
+    "description": "Consulta médica capturada por el doctor (dic-2026): nota clínica, receta, documentos (certificados, constancias, referencias), pedido a la farmacia del POS y seguimientos. La ve su doctor y dirección médica."
+  },
+  "options": { "draftAndPublish": false },
+  "pluginOptions": {},
+  "attributes": {
+    "folio": { "type": "string", "unique": true, "maxLength": 20 },
+    "estado": { "type": "enumeration", "enum": ["borrador", "cerrada"], "default": "borrador", "required": true },
+    "fecha": { "type": "datetime" },
+    "doctor": { "type": "relation", "relation": "manyToOne", "target": "api::doctor.doctor" },
+    "autor": { "type": "relation", "relation": "manyToOne", "target": "plugin::users-permissions.user" },
+    "caso": { "type": "relation", "relation": "manyToOne", "target": "api::case.case" },
+    "pacienteNombre": { "type": "string", "maxLength": 160 },
+    "pacienteEdad": { "type": "string", "maxLength": 40 },
+    "pacienteSexo": { "type": "enumeration", "enum": ["F", "M", "otro"] },
+    "pacienteTelefono": { "type": "string", "maxLength": 30 },
+    "signos": { "type": "json" },
+    "alergias": { "type": "text" },
+    "antecedentes": { "type": "text" },
+    "motivo": { "type": "text" },
+    "exploracion": { "type": "text" },
+    "diagnostico": { "type": "text" },
+    "plan": { "type": "text" },
+    "indicaciones": { "type": "text" },
+    "receta": { "type": "json" },
+    "documentos": { "type": "json" },
+    "membrete": { "type": "json" },
+    "farmacia": { "type": "relation", "relation": "manyToOne", "target": "api::pharmacy.pharmacy" },
+    "cobroConsulta": { "type": "relation", "relation": "manyToOne", "target": "api::service-rate.service-rate" },
+    "pedidoEstado": { "type": "enumeration", "enum": ["sin_pedido", "pendiente", "surtido", "cancelado"], "default": "sin_pedido", "required": true },
+    "pedidoEn": { "type": "datetime" },
+    "surtidoEn": { "type": "datetime" },
+    "surtidoPor": { "type": "string", "maxLength": 120 },
+    "seguimientos": { "type": "json" }
+  }
+}
