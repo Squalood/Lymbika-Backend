@@ -112,3 +112,10 @@ export function programarPm(c: ConfigGrupo, strapi: StrapiGrupo, publicar: (text
   void tic();
   return () => clearInterval(t);
 }
+
+/**
+ * «ya envié…», «ya quedó…», «listo…»: aviso de algo terminado. Strapi decide si
+ * corresponde a un pendiente (misma expresión que AVISO_HECHO en
+ * operacion/utils/pm-grupo.ts; el servicio no importa código de Strapi).
+ */
+export const AVISO_HECHO = /\b(?:ya\s+(?:envi[eé]|mand[eé]|qued[oó]|qued[aá]ron|est[aá]n?|termin[eé]|sub[ií]|entregu[eé]|hice|pagu[eé]|llam[eé]|cerr[eé]|captur[eé]|registr[eé]|actualic[eé])|list[oa]s?\b|terminad[oa]s?|entregad[oa]s?)/i;

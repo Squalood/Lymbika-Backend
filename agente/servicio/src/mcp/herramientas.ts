@@ -40,6 +40,7 @@ import {
   esquemaEstudios,
   esquemaProponerEstudio,
   listarEstudios,
+  estadoEquipo,
   misPendientes,
   proponerEstudio,
 } from "../servicios/operacion.ts";
@@ -83,6 +84,7 @@ export const HERRAMIENTAS = [
   "resumen_operacion",
   "reporte_origen",
   "mis_pendientes",
+  "estado_equipo",
   "contar_cirugias",
   "listar_estudios",
   "proponer_estudio",
@@ -337,6 +339,13 @@ export function crearHerramientas(ctx: Contexto) {
       { annotations: { readOnlyHint: true } },
     ),
     tool(
+      "estado_equipo",
+      "Una fila por persona del equipo (dirección, dirección médica o supervisión): si mandó su plan hoy por el grupo (plan = cosas en su lista; null = no mandó), abiertas, vencidas y la más atrasada, cerradas hoy y en 7 días, y su última actividad (tarea, registro o respuesta en el grupo). Úsala cuando dirección pida pendientes, cómo va el equipo o quién no ha avanzado.",
+      {},
+      () => ejecutar(() => estadoEquipo(ctx), "found", { lista: ctx.graficas, herramienta: "estado_equipo" }),
+      { annotations: { readOnlyHint: true } },
+    ),
+    tool(
       "contar_cirugias",
       "Cuenta cirugías con fecha entre desde y hasta (YYYY-MM-DD, ambos incluidos), por especialista y por hospital. Sin casos perdidos.",
       esquemaCirugias.shape,
@@ -358,7 +367,7 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "actualizar_tarea",
-      "Cambia el estado de una tarea PROPIA (en_curso, bloqueada con motivo, hecha con evidencia, cancelada con motivo), o pone su fechaCompromiso (YYYY-MM-DD, de hoy a 30 días) cuando está vencida y mis_pendientes dice pideCompromiso. tarea = documentId de mis_pendientes. Los requisitos de un proyecto solo se cierran con evidencia.",
+      "Cambia el estado de una tarea PROPIA (en_curso, bloqueada con motivo, hecha con evidencia, cancelada con motivo); dirección y supervisión también cierran la de otra persona (hecha con evidencia de qué se hizo y quién lo dijo, o cancelada con motivo), o pone su fechaCompromiso (YYYY-MM-DD, de hoy a 30 días) cuando está vencida y mis_pendientes dice pideCompromiso. tarea = documentId de mis_pendientes. Los requisitos de un proyecto solo se cierran con evidencia.",
       esquemaActualizarTarea.shape,
       (args) => ejecutar(() => actualizarTarea(ctx, args), "executed"),
     ),

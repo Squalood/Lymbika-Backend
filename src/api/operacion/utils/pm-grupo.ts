@@ -297,3 +297,55 @@ export function textoPlanAnotado(pila: string, anotadas: Array<{ n: number; titu
   if (!anotadas.length) return `${pila}, eso ya lo tenías en tu lista de hoy.`;
   return [`${pila}, anotado:`, ...anotadas.map((a) => `${a.n}) ${a.titulo}`), "", `Llevas ${total} para hoy. Cuando termines una: «${anotadas[0].n} hecho».`].join("\n");
 }
+
+// ── «Ya envié los PNOs» en el grupo ─────────────────────────────────────────
+// El equipo avisa por WhatsApp lo que termina; si no se registra, el sistema
+// cree que nada avanza. Aquí se reconoce el aviso y se cruza con lo abierto de
+// quien escribe (o sin responsable en sus áreas, p. ej. requisitos de proyecto).
+
+export const AVISO_HECHO = /\b(?:ya\s+(?:envi[eé]|mand[eé]|qued[oó]|qued[aá]ron|est[aá]n?|termin[eé]|sub[ií]|entregu[eé]|hice|pagu[eé]|llam[eé]|cerr[eé]|captur[eé]|registr[eé]|actualic[eé])|list[oa]s?\b|terminad[oa]s?|entregad[oa]s?)/i;
+
+const VACIAS = new Set(["para", "como", "con", "los", "las", "del", "que", "una", "uno", "por", "sus", "este", "esta", "todo", "todos", "ya", "envie", "envié", "mande", "mandé", "quedo", "quedó", "listo", "lista", "hice", "termine", "terminé", "subi", "subí", "entregue", "entregué", "mas", "más", "farma", "hoy"]);
+
+/** Palabras con significado (sin acentos, raíz de 5 letras) para comparar. */
+export function raices(texto: string): Set<string> {
+  return new Set(
+    texto
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .toLowerCase()
+      .split(/[^a-z0-9ñ]+/)
+      .filter((w) => w.length >= 3 && !VACIAS.has(w))
+      .map((w) => w.slice(0, 5)),
+  );
+}
+
+/** «ya envié PNOs, regulaciones y libro de antibióticos» → ["PNOs", "regulaciones", "libro de antibióticos"]. */
+export function partesDelAviso(texto: string): string[] {
+  const sinVerbo = texto.replace(AVISO_HECHO, " ").replace(/^\s*(?:y|ya|tambi[eé]n)\s+/i, "");
+  return sinVerbo.split(/,|;|\n|\sy\s|\stambi[eé]n\s/i).map((x) => x.trim()).filter((x) => raices(x).size > 0);
+}
+
+/** La tarea abierta que mejor coincide con una parte del aviso (null si ninguna o empate). */
+export function tareaDelAviso<T extends { documentId: string; titulo: string }>(parte: string, tareas: T[]): { tarea: T; puntos: number } | null {
+  const r = raices(parte);
+  const puntuadas = tareas
+    .map((t) => {
+      const rt = raices(t.titulo);
+      return { tarea: t, puntos: [...r].filter((w) => rt.has(w)).length };
+    })
+    .filter((x) => x.puntos > 0)
+    .sort((a, b) => b.puntos - a.puntos);
+  if (!puntuadas.length) return null;
+  // Con 2+ palabras en el aviso pide 2 coincidencias («ya está el paciente» no cierra cualquier cosa con «paciente»).
+  if (r.size >= 2 && puntuadas[0].puntos < 2) return null;
+  if (puntuadas[1] && puntuadas[1].puntos === puntuadas[0].puntos) return null;
+  return puntuadas[0];
+}
+
+export function textoAvisoHecho(pila: string, cerradas: string[], dudas: string[]) {
+  const out: string[] = [];
+  if (cerradas.length) out.push(`${pila}, lo marqué como hecho: ${cerradas.map((t) => `«${t}»`).join(", ")}. Si no era eso, avísame.`);
+  if (dudas.length) out.push(`${cerradas.length ? "No encontré" : `${pila}, no encontré`} a qué pendiente corresponde: ${dudas.map((t) => `«${t}»`).join(", ")}. Si es de tu lista, contesta «N hecho».`);
+  return out.join("\n");
+}
