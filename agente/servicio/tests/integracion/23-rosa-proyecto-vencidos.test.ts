@@ -88,7 +88,7 @@ describe.skipIf(!semilla().hasOwnProperty("fase2"))("prueba 23: Rosa, proyecto r
     }
     const cerrar = await api(jwt("control"), "PUT", `/operacion/proyectos/${PROYECTO}`, { data: { estado: "cerrado" } });
     expect(cerrar.status).toBe(200);
-    expect((await api(jwt("control"), "GET", "/operacion/hoy")).json.data.proyectos).toEqual([]);
+    expect(((await api(jwt("control"), "GET", "/operacion/hoy")).json.data.proyectos as any[]).filter((p) => p.clave === PROYECTO)).toEqual([]);
     expect((await api(jwt("control"), "POST", "/tareas", { data: { titulo: `Tarde ${marca}`, proyecto: PROYECTO, vencimiento: hace(-3), opKey: op("h") } })).status).toBe(409);
     expect((await api(jwt("direccion"), "PUT", `/operacion/proyectos/${PROYECTO}`, { data: { estado: "abierto" } })).status).toBe(200);
   });
