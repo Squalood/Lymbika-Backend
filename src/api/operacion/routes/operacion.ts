@@ -27,6 +27,7 @@ export default {
     { method: 'GET', path: '/operacion/grupo/pm/:momento', handler: 'grupo.pm', config: grupo },
     { method: 'POST', path: '/operacion/grupo/pm/enviado', handler: 'grupo.pmEnviado', config: grupo },
     { method: 'POST', path: '/operacion/grupo/pm/respuesta', handler: 'grupo.pmRespuesta', config: grupo },
+    { method: 'POST', path: '/operacion/grupo/pm/plan', handler: 'grupo.pmPlan', config: grupo },
     // Proyectos sin caso (Regulatorio Farma RC): el controller limita cerrar/reabrir a supervisión o dirección.
     { method: 'GET', path: '/operacion/proyectos', handler: 'operacion.proyectos', config: leer },
     { method: 'PUT', path: '/operacion/proyectos/:clave', handler: 'operacion.estadoProyecto', config: escribir },

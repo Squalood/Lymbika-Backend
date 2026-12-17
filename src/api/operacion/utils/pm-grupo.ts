@@ -31,6 +31,7 @@ import type { Miembro } from "./equipo";
 import { nombreDePila } from "./grupo";
 import { abierta } from "./jornada";
 import type { CasoOp, Snapshot, TareaOp } from "./snapshot";
+import type { TipoTrabajo } from "./tipos";
 
 export const MOMENTOS = ["manana", "mediodia", "tarde", "cierre"] as const;
 export type Momento = (typeof MOMENTOS)[number];
@@ -115,6 +116,7 @@ export function abiertosDe(lista: Lista, s: Snapshot): Array<{ item: ItemLista; 
   return lista.items.map((item) => ({ item, t: porId.get(item.tarea)! })).filter((x) => x.t && abierta(x.t));
 }
 
+export const PIDE_PLAN = "¿Qué 3 cosas sacan hoy? Contesten así: «hoy: llamar a Ana LYM-2026-000102, cotización de Luis, visitar al Dr. Ríos».";
 const COMO_CONTESTAR = "Contesten con el número: «1 hecho», «2 no contesta», «3 bloqueado porque…» o «1 en curso».";
 
 /** Texto de la mañana o de una revisión. Null si nadie tiene nada abierto. */
@@ -134,8 +136,19 @@ export function textoPm(momento: Exclude<Momento, "cierre">, listas: Array<{ m: 
     ]);
     bloques.push([encabezado, ...lineas].join("\n"));
   }
+  if (momento === "manana") {
+    // Cada mañana se pide el plan aunque nadie tenga pendientes: el plan de cada quien llena su lista.
+    const sinLista = listas.filter(({ lista }) => !abiertosDe(lista, s).length).map(({ m }) => nombreDePila(m.nombre) ?? m.nombre);
+    if (!listas.length) return null;
+    const partes = [bloques.length ? "Buenos días, equipo. Esto toca hoy:" : "Buenos días, equipo."];
+    if (bloques.length) partes.push("", bloques.join("\n\n"));
+    partes.push("", PIDE_PLAN);
+    if (sinLista.length) partes.push(`Sin lista todavía: ${sinLista.join(", ")}.`);
+    if (bloques.length) partes.push("", COMO_CONTESTAR);
+    return partes.join("\n");
+  }
   if (!bloques.length) return null;
-  const saludo = momento === "manana" ? "Buenos días, equipo. Esto toca hoy:" : momento === "mediodia" ? "Revisión de mediodía:" : "Revisión de la tarde, antes del cierre:";
+  const saludo = momento === "mediodia" ? "Revisión de mediodía:" : "Revisión de la tarde, antes del cierre:";
   return [saludo, "", bloques.join("\n\n"), "", COMO_CONTESTAR].join("\n");
 }
 
@@ -245,4 +258,38 @@ export function textoAcuse(pila: string, resultados: Resultado[], quedan: number
   if (bien.length) partes.push(`${pila}, anotado ${bien.join(", ")} ✅.${quedan ? ` Te quedan ${quedan} para hoy.` : " Terminaste lo de hoy. 👏"}`);
   for (const r of mal) partes.push(`${pila}, ${r.motivo}.`);
   return partes.join("\n");
+}
+
+// ── Plan del día («hoy: …» en el grupo) ─────────────────────────────────────
+
+export const MAX_PLAN = 5;
+/** «hoy: a, b, c» o «hoy:» con renglones / «1) a 2) b». null si no es un plan. */
+export function partirPlan(texto: string): string[] | null {
+  const m = /^\s*(?:hoy|plan(?: de hoy)?)\s*[:\-–]\s*([\s\S]+)$/i.exec(texto ?? "");
+  if (!m) return null;
+  const cuerpo = m[1].trim();
+  const porRenglon = /\n|;|(?:^|\s)\d{1,2}[).-]\s/.test(cuerpo);
+  const partes = (porRenglon ? cuerpo.split(/\n|;|(?:^|\s)\d{1,2}[).-]\s+/) : cuerpo.split(/,|\sy\s(?=[a-záéíóúñ])/i))
+    .map((x) => x.replace(/^[\s•*\-–]+|[\s.]+$/g, "").replace(/\s+/g, " ").trim())
+    .filter((x) => x.length >= 3)
+    .map((x) => (x[0].toUpperCase() + x.slice(1)).slice(0, 200));
+  return partes.length ? [...new Set(partes)].slice(0, MAX_PLAN) : null;
+}
+
+export const FOLIO = /LYM-\d{4}-\d{6}/i;
+
+/** Tipo de trabajo de una cosa del plan: con caso, seguimiento; sin caso, por su área. */
+export function tipoParaPlan(m: Pick<Miembro, "areas">, conCaso: boolean): TipoTrabajo {
+  if (conCaso) return "seguimiento";
+  const porArea: Partial<Record<string, TipoTrabajo>> = {
+    comercial: "comercial", agenda: "agenda", cotizaciones: "cotizacion", administracion: "administracion_apoyo",
+    control: "control", datos: "datos", regulatorio: "regulatorio",
+  };
+  for (const a of m.areas) if (porArea[a]) return porArea[a]!;
+  return "administracion_apoyo";
+}
+
+export function textoPlanAnotado(pila: string, anotadas: Array<{ n: number; titulo: string }>, total: number) {
+  if (!anotadas.length) return `${pila}, eso ya lo tenías en tu lista de hoy.`;
+  return [`${pila}, anotado:`, ...anotadas.map((a) => `${a.n}) ${a.titulo}`), "", `Llevas ${total} para hoy. Cuando termines una: «${anotadas[0].n} hecho».`].join("\n");
 }

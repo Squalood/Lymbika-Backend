@@ -65,12 +65,15 @@ export type Dependencias = {
   config: ConfigGrupo;
   servicio: Pick<Config, "strapiUrl" | "secretoPropuestas">;
   graph: Pick<ClienteGraph, "enviarTextoAlGrupo" | "descargarMedia">;
-  strapi: Pick<StrapiGrupo, "identificar" | "sesion"> & Partial<Pick<StrapiGrupo, "pmRespuesta">>;
+  strapi: Pick<StrapiGrupo, "identificar" | "sesion"> & Partial<Pick<StrapiGrupo, "pmRespuesta" | "pmPlan">>;
   lector: LectorArchivo | null;
   conversar: Conversar | null;
   ahora?: () => Date;
   log?: (evento: Record<string, unknown>) => void;
 };
+
+/** «hoy: …» o «plan: …» al inicio del mensaje (Strapi lo parte en tareas). */
+export const ES_PLAN = /^\s*(?:hoy|plan(?: de hoy)?)\s*[:\-–]\s*\S/i;
 
 /** "confirmo 3", "Confirmo 3 nuevo", "confirmo 3 LYM-2026-000012". */
 export const CONFIRMA = /^\s*confirmo\s+#?(\d{1,4})(?:\s+(nuevo|LYM-[A-Z0-9-]{2,20}[A-Z0-9]))?\s*[.!]?\s*$/i;
@@ -260,6 +263,13 @@ export class AgenteGrupo {
     const texto = String(m.text?.body ?? m.image?.caption ?? m.document?.caption ?? "").slice(0, MAX_TEXTO);
     const confirma = CONFIRMA.exec(texto);
     if (confirma) return this.confirmar(wa, quien, Number(confirma[1]), confirma[2] ?? null);
+    // PM: «hoy: a, b, c» = su plan del día (Strapi crea sus tareas y las suma a su lista).
+    if (this.d.config.pm?.activo && ES_PLAN.test(texto) && this.d.strapi.pmPlan) {
+      this.log({ evento: "pm_plan" });
+      const acuse = await this.d.strapi.pmPlan(wa, texto);
+      if (acuse) await this.publicar(acuse);
+      return;
+    }
     // PM: «1 hecho», «2 no contesta»… sobre la lista de hoy de quien escribe (Strapi valida que sea suya).
     const reporte = this.d.config.pm?.activo ? interpretarRespuesta(texto) : null;
     if (reporte) {

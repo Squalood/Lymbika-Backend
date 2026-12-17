@@ -64,6 +64,12 @@ export class StrapiGrupo {
   }
 
   /** «1 hecho» de quien escribió (por su WhatsApp); devuelve el acuse para el grupo. */
+  /** «hoy: …»: Strapi crea las tareas de quien escribe y devuelve el acuse. null si la ruta no existe. */
+  async pmPlan(whatsapp: string, texto: string): Promise<string | null> {
+    const x = await this.pedir("POST", "/pm/plan", { whatsapp, texto });
+    return x.estado === 404 ? null : (x.json?.data?.texto ?? null);
+  }
+
   async pmRespuesta(whatsapp: string, r: { numeros: number[]; accion: string; nota: string }): Promise<string | null> {
     const x = await this.pedir("POST", "/pm/respuesta", { whatsapp, ...r });
     return x.estado === 404 ? null : (x.json?.data?.texto ?? null);
