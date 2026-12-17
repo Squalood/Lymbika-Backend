@@ -108,22 +108,25 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
   async membrete(ctx) {
     const a = await acceso(ctx);
     if (!a) return;
-    const [ultima] = await strapi.documents(UID).findMany({
-      filters: { autor: { id: a.userId }, membrete: { $notNull: true } } as any,
-      fields: ["membrete"],
-      sort: ["id:desc"],
-      limit: 1,
-    });
-    const doctor = a.doctor ? await strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: a.doctor.documentId }, select: ["doctorName", "credentials", "location"] }) : null;
-    const farmacias = await strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { estado: "activo" }, select: ["documentId", "nombre"], orderBy: { nombre: "asc" } });
-    const consultas = a.doctor
-      ? await strapi.db.query("api::service-rate.service-rate").findMany({
-          where: { doctor: { documentId: a.doctor.documentId } },
-          select: ["documentId", "price"],
-          populate: { medical_service: { select: ["name"] } },
-          limit: 20,
-        })
-      : [];
+    // En paralelo: son cuatro lecturas independientes y la pantalla espera a todas.
+    const [[ultima], doctor, farmacias, consultas] = await Promise.all([
+      strapi.documents(UID).findMany({
+        filters: { autor: { id: a.userId }, membrete: { $notNull: true } } as any,
+        fields: ["membrete"],
+        sort: ["id:desc"],
+        limit: 1,
+      }),
+      a.doctor ? strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: a.doctor.documentId }, select: ["doctorName", "credentials", "location"] }) : Promise.resolve(null),
+      strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { estado: "activo" }, select: ["documentId", "nombre"], orderBy: { nombre: "asc" } }),
+      a.doctor
+        ? strapi.db.query("api::service-rate.service-rate").findMany({
+            where: { doctor: { documentId: a.doctor.documentId } },
+            select: ["documentId", "price"],
+            populate: { medical_service: { select: ["name"] } },
+            limit: 20,
+          })
+        : Promise.resolve([]),
+    ]);
     ctx.body = {
       data: {
         membrete: ultima?.membrete ?? { nombre: doctor?.doctorName ?? a.nombre, especialidad: doctor?.credentials ?? null, direccion: doctor?.location ?? null },
