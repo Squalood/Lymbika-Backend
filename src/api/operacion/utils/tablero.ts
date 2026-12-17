@@ -15,6 +15,7 @@
 
 import crypto from "node:crypto";
 import { diaLocal, hoyLocal, sumarDias } from "../../case/utils/fechas";
+import { cargarLotesPorCaducar, lineaTablero, porFarmacia } from "./caducidades";
 import { entregar } from "./entregar";
 import { cargarEquipo, esSupervision, type Miembro } from "./equipo";
 import type { Reporte } from "./rutinas";
@@ -28,6 +29,8 @@ export type ExtrasTablero = {
   /** null = no se pudo leer. */
   productos: { total: number; sinPrecio: number; sinPrecioMiembro: number } | null;
   proveedores: number | null;
+  /** Línea de caducidades (caducidades.ts); null = no se pudo leer. */
+  caducidades?: string | null;
   /** Páginas publicadas de lymbika.com (null = no se pudo leer). */
   web?: { medicos: number; medicosConClinica: number; clinicas: number; clinicasDisenoNuevo: number } | null;
 };
@@ -151,6 +154,7 @@ export function calcularTablero(s: Snapshot, equipo: Miembro[], extras: ExtrasTa
       lineas.push({ texto: `Precios: ${p.total - p.sinPrecio} de ${p.total} productos con precio; ${p.sinPrecioMiembro} sin precio de miembro` });
       if (p.sinPrecio) faltan.push(`${p.sinPrecio} productos sin precio en el POS: completarlos.`);
     } else lineas.push({ texto: "Precios: sin dato", sinDato: true });
+    if (extras.caducidades) lineas.push({ texto: extras.caducidades });
     if (extras.proveedores != null) lineas.push({ texto: `Proveedores dados de alta: ${extras.proveedores}` });
     faltan.push("Proveedores: confirmar cuáles faltan (laboratorio, imagen, insumos, cirujanos de la red) y darlos de alta.");
     lineas.push({ texto: "Estudios de imagen y combos de laboratorio en el POS: sin dato (aún no se capturan)", sinDato: true });
@@ -231,7 +235,13 @@ export async function cargarExtrasTablero(strapi: any, hoy: string): Promise<Ext
   } catch {
     web = null;
   }
-  return { registros, productos, proveedores, web };
+  let caducidades: string | null = null;
+  try {
+    caducidades = lineaTablero(porFarmacia(await cargarLotesPorCaducar(strapi, hoy), hoy));
+  } catch {
+    caducidades = null;
+  }
+  return { registros, productos, proveedores, web, caducidades };
 }
 
 export function reporteTablero(t: Tablero): Reporte {
