@@ -9,11 +9,11 @@ beforeAll(async () => {
 });
 
 describe.skipIf(!semilla().hasOwnProperty("fase2"))("prueba 35: proyecto web", () => {
-  it("6 requisitos con su fecha, del área técnica", async () => {
+  it("7 requisitos con su fecha, del área técnica", async () => {
     const r = await api(f.equipo.control.jwt, "GET", "/operacion/proyectos");
     const p = r.json.data.find((x: any) => x.clave === "web-plataforma");
     expect(p?.nombre).toBe("Web y plataforma");
-    expect(p.tareas).toHaveLength(6);
+    expect(p.tareas).toHaveLength(7);
     expect(p.tareas.filter((t: any) => t.vencimiento === "2026-11-30")).toHaveLength(2);
     expect(p.tareas.find((t: any) => /landing principal/.test(t.titulo))?.vencimiento).toBe("2026-11-30");
   });

@@ -50,8 +50,9 @@ export const REQUISITOS_INICIALES: ReadonlyArray<{ proyecto: string; clave: stri
   { proyecto: "web-plataforma", clave: "asistente-farmacia", titulo: "Arreglar el asistente de farmacia de la página (hoy no funciona)", vencimiento: "2026-12-04" },
   { proyecto: "web-plataforma", clave: "clinicas-virtuales", titulo: "Clínicas como clínicas virtuales, con los servicios del hospital en la página principal", vencimiento: "2026-12-04" },
   { proyecto: "web-plataforma", clave: "farmacia-agente", titulo: "Nueva versión de la farmacia en línea como agente", vencimiento: "2026-12-04" },
-  { proyecto: "web-plataforma", clave: "landing-principal", titulo: "Actualizar el landing principal", vencimiento: "2026-11-30" },
+  { proyecto: "web-plataforma", clave: "landing-principal", titulo: "Landing principal más interactiva, como punto de venta: cirugías, hospitales y estudios con precio", vencimiento: "2026-11-30" },
   { proyecto: "web-plataforma", clave: "siguiente-version", titulo: "Siguiente versión de Lymbika", vencimiento: "2026-11-30" },
+  { proyecto: "web-plataforma", clave: "sistema-fluido", titulo: "Sistema más fluido: que el panel y el asistente carguen rápido y se usen sin pasos de más", vencimiento: "2026-12-04" },
 ];
 
 /** Crea los requisitos iniciales que falten (idempotente). Nunca lanza. */
