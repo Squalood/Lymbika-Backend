@@ -52,6 +52,7 @@ import { MAX_CHAT, esquemaImportar, importarChat } from "./servicios/whatsapp.ts
 import { firmaValida, responderHandshake } from "./grupo/firma.ts";
 import { armarGrupo, type Grupo } from "./grupo/index.ts";
 import { programarResumen } from "./grupo/grupo.ts";
+import { programarPm } from "./grupo/pm.ts";
 
 // Meta manda lotes pequeños (un cambio por entrada); 512 KB es de sobra.
 const MAX_CUERPO_WEBHOOK = 512 * 1024;
@@ -451,7 +452,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       ? `[agente] grupo de WhatsApp: activo (grupo ${grupo.config.grupoId ? "configurado" : "SIN WHATSAPP_GRUPO_ID: solo handshake"}; resumen ${grupo.config.resumen.activo ? `${String(grupo.config.resumen.hora).padStart(2, "0")}:${String(grupo.config.resumen.minuto).padStart(2, "0")}` : "apagado"})`
       : "[agente] grupo de WhatsApp: apagado (faltan variables WHATSAPP_* / GRUPO_WHATSAPP_CLAVE)",
   );
-  if (grupo?.config.grupoId && grupo.config.resumen.activo) programarResumen(grupo.config, grupo.strapi, grupo.agente);
+  // Con el PM encendido, su lista numerada de la mañana reemplaza al resumen.
+  if (grupo?.config.grupoId && grupo.config.pm?.activo) programarPm(grupo.config, grupo.strapi, (t) => grupo.agente.publicar(t));
+  else if (grupo?.config.grupoId && grupo.config.resumen.activo) programarResumen(grupo.config, grupo.strapi, grupo.agente);
   crearServidor(config, { grupo }).listen(config.puerto, config.host, () => {
     console.log(`[agente] escuchando en http://${config.host}:${config.puerto} (Strapi: ${config.strapiUrl}, modelo: ${config.modelo}, esfuerzo: ${config.esfuerzo})`);
     console.log(`[agente] ${describirClave(process.env.ANTHROPIC_API_KEY)}`);

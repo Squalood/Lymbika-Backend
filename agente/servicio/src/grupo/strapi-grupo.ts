@@ -52,4 +52,20 @@ export class StrapiGrupo {
   async resumenEnviado(): Promise<void> {
     await this.pedir("POST", "/resumen/enviado", {});
   }
+
+  /** PM: texto del momento (manana, mediodia, tarde, cierre) y si ya salió hoy. */
+  async pm(momento: string): Promise<{ fecha: string; yaEnviado: boolean; texto: string | null } | null> {
+    const r = await this.pedir("GET", `/pm/${encodeURIComponent(momento)}`);
+    return r.estado === 404 ? null : (r.json?.data ?? null);
+  }
+
+  async pmEnviado(momento: string): Promise<void> {
+    await this.pedir("POST", "/pm/enviado", { momento });
+  }
+
+  /** «1 hecho» de quien escribió (por su WhatsApp); devuelve el acuse para el grupo. */
+  async pmRespuesta(whatsapp: string, r: { numeros: number[]; accion: string; nota: string }): Promise<string | null> {
+    const x = await this.pedir("POST", "/pm/respuesta", { whatsapp, ...r });
+    return x.estado === 404 ? null : (x.json?.data?.texto ?? null);
+  }
 }

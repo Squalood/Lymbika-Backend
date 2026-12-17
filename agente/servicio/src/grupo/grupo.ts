@@ -33,6 +33,7 @@ import type { ConfigGrupo } from "./config.ts";
 import { combinar, detectarEnTexto, hayAlgo, type DatosCaso, type LectorArchivo } from "./extraer.ts";
 import type { ClienteGraph } from "./graph.ts";
 import type { Miembro, StrapiGrupo } from "./strapi-grupo.ts";
+import { interpretarRespuesta } from "./pm.ts";
 
 const DIA_MS = 24 * 60 * 60_000;
 const SESION_MS = 10 * 60_000; // el JWT dura 15 min; se renueva antes
@@ -64,7 +65,7 @@ export type Dependencias = {
   config: ConfigGrupo;
   servicio: Pick<Config, "strapiUrl" | "secretoPropuestas">;
   graph: Pick<ClienteGraph, "enviarTextoAlGrupo" | "descargarMedia">;
-  strapi: Pick<StrapiGrupo, "identificar" | "sesion">;
+  strapi: Pick<StrapiGrupo, "identificar" | "sesion"> & Partial<Pick<StrapiGrupo, "pmRespuesta">>;
   lector: LectorArchivo | null;
   conversar: Conversar | null;
   ahora?: () => Date;
@@ -259,6 +260,14 @@ export class AgenteGrupo {
     const texto = String(m.text?.body ?? m.image?.caption ?? m.document?.caption ?? "").slice(0, MAX_TEXTO);
     const confirma = CONFIRMA.exec(texto);
     if (confirma) return this.confirmar(wa, quien, Number(confirma[1]), confirma[2] ?? null);
+    // PM: «1 hecho», «2 no contesta»… sobre la lista de hoy de quien escribe (Strapi valida que sea suya).
+    const reporte = this.d.config.pm?.activo ? interpretarRespuesta(texto) : null;
+    if (reporte) {
+      this.log({ evento: "pm_respuesta", accion: reporte.accion, n: reporte.numeros.length });
+      const acuse = this.d.strapi.pmRespuesta ? await this.d.strapi.pmRespuesta(wa, reporte) : null;
+      if (acuse) await this.publicar(acuse);
+      return;
+    }
     if (texto && this.mencionado(texto, m)) return this.responder(wa, quien, texto);
 
     const hoy = diaJuarez(this.ahora());
