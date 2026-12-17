@@ -17,6 +17,7 @@ import crypto from "node:crypto";
 import { diaLocal, hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { cargarLotesPorCaducar, lineaTablero, porFarmacia } from "./caducidades";
 import { entregar } from "./entregar";
+import { cargarFarmacias, revisarFarmacia } from "./farmacias";
 import { cargarEquipo, esSupervision, type Miembro } from "./equipo";
 import type { Reporte } from "./rutinas";
 import { cargarSnapshot, type CasoOp, type Snapshot } from "./snapshot";
@@ -31,6 +32,8 @@ export type ExtrasTablero = {
   proveedores: number | null;
   /** Línea de caducidades (caducidades.ts); null = no se pudo leer. */
   caducidades?: string | null;
+  /** Revisión por farmacia (farmacias.ts). */
+  farmacias?: Array<{ farmacia: string; lineas: string[] }> | null;
   /** Páginas publicadas de lymbika.com (null = no se pudo leer). */
   web?: { medicos: number; medicosConClinica: number; clinicas: number; clinicasDisenoNuevo: number } | null;
 };
@@ -155,6 +158,7 @@ export function calcularTablero(s: Snapshot, equipo: Miembro[], extras: ExtrasTa
       if (p.sinPrecio) faltan.push(`${p.sinPrecio} productos sin precio en el POS: completarlos.`);
     } else lineas.push({ texto: "Precios: sin dato", sinDato: true });
     if (extras.caducidades) lineas.push({ texto: extras.caducidades });
+    for (const f of extras.farmacias ?? []) for (const l of f.lineas) lineas.push({ texto: `${f.farmacia} · ${l}` });
     if (extras.proveedores != null) lineas.push({ texto: `Proveedores dados de alta: ${extras.proveedores}` });
     faltan.push("Proveedores: confirmar cuáles faltan (laboratorio, imagen, insumos, cirujanos de la red) y darlos de alta.");
     lineas.push({ texto: "Estudios de imagen y combos de laboratorio en el POS: sin dato (aún no se capturan)", sinDato: true });
@@ -241,7 +245,13 @@ export async function cargarExtrasTablero(strapi: any, hoy: string): Promise<Ext
   } catch {
     caducidades = null;
   }
-  return { registros, productos, proveedores, web, caducidades };
+  let farmacias: ExtrasTablero["farmacias"] = null;
+  try {
+    farmacias = (await cargarFarmacias(strapi, hoy)).map((f) => revisarFarmacia(f, hoy));
+  } catch {
+    farmacias = null;
+  }
+  return { registros, productos, proveedores, web, caducidades, farmacias };
 }
 
 export function reporteTablero(t: Tablero): Reporte {

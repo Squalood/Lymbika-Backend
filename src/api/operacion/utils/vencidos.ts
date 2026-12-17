@@ -51,9 +51,17 @@ export const textoDias = (d: number) => `${d} día${d === 1 ? "" : "s"} de atras
 export const compromisoVencido = (t: Pick<TareaOp, "fechaCompromiso">, hoy: string) => Boolean(t.fechaCompromiso && t.fechaCompromiso < hoy);
 
 /** ¿Hay que pedirle (o volver a pedirle) una fecha de compromiso? 7+ días sin compromiso vigente. */
-export function pideCompromiso(t: Pick<TareaOp, "estado" | "vencimiento" | "fechaCompromiso">, hoy: string) {
+export function pideCompromiso(t: Pick<TareaOp, "estado" | "vencimiento" | "fechaCompromiso"> & { tipo?: string | null }, hoy: string) {
+  // Una decisión no se aplaza con fecha: se decide (pideDecision). Pedirle fecha a quien decide no destraba a quien espera.
+  if (esDecision(t.tipo)) return false;
   return diasAtraso(t, hoy) >= DIAS_DIRECCION && (!t.fechaCompromiso || compromisoVencido(t, hoy));
 }
+
+const DECISIONES = new Set(["decision_direccion", "decision_clinica", "revision_estudio"]);
+export const esDecision = (tipo: string | null | undefined) => DECISIONES.has(String(tipo ?? ""));
+
+/** Decisión con 1+ día de atraso: hay que decidir hoy (con opciones), no poner fecha. */
+export const pideDecision = (t: Pick<TareaOp, "estado" | "vencimiento"> & { tipo?: string | null }, hoy: string) => esDecision(t.tipo) && diasAtraso(t, hoy) >= 1;
 
 /** El aviso a la persona que toca hoy y aún no se le ha dado, o null. */
 export function avisoPendiente(t: Pick<TareaOp, "estado" | "vencimiento" | "fechaCompromiso" | "avisoVencido">, hoy: string): AvisoVencido | null {
@@ -91,11 +99,13 @@ export function avisoVencidosPersona(m: Miembro, s: Snapshot, hoy: string): Repo
     caso: t.casoDocumentId,
     tarea: t.documentId,
     impacto: 50 + Math.min(dias, 40),
-    ...(aviso === "recordatorio"
+    ...(esDecision(t.tipo)
+      ? { siguientePaso: "Alguien espera tu decisión: decide hoy en el asistente («¿qué decido hoy?») o en Mi trabajo" }
+      : aviso === "recordatorio"
       ? { siguientePaso: "Ciérrala hoy o avisa qué la detiene" }
       : { pregunta: "¿Para qué fecha te comprometes a cerrarla? Ponla en el asistente (Fecha de compromiso)." }),
   }));
-  const piden = avisos.filter((a) => a.aviso !== "recordatorio").length;
+  const piden = avisos.filter((a) => a.aviso !== "recordatorio" && !esDecision(a.t.tipo)).length;
   return {
     titulo: `Tienes ${avisos.length} ${avisos.length === 1 ? "tarea vencida" : "tareas vencidas"}`,
     items,

@@ -64,7 +64,8 @@ export function candidataDelArea(m: Miembro, s: Snapshot): TareaOp | null {
     (t) =>
       t.estado === "pendiente" &&
       !t.responsableId &&
-      m.areas.includes(AREA_POR_TIPO[t.tipo as TipoTrabajo] as Area) &&
+      // Farmacia también la puede tomar agenda (quien la llevaba antes del área farmacia).
+      (m.areas.includes(AREA_POR_TIPO[t.tipo as TipoTrabajo] as Area) || (t.tipo === "farmacia" && m.areas.includes("agenda"))) &&
       puedeRecibir(m, t.tipo) &&
       (m.veConfidencial || !t.confidencial),
   );

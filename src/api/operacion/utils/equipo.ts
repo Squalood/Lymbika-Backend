@@ -220,7 +220,9 @@ export function elegirResponsable(
   opciones: { preferidoId?: number | null; hoy?: string } = {},
 ): Eleccion {
   const hoy = opciones.hoy ?? hoyLocal();
-  const area = AREA_POR_TIPO[tipo];
+  let area = AREA_POR_TIPO[tipo];
+  // Área nueva (dic-2026): mientras nadie la tenga, farmacia la sigue llevando agenda.
+  if (area === "farmacia" && !equipo.some((m) => m.areas.includes("farmacia"))) area = "agenda";
   const delArea = equipo.filter(
     (m) => m.areas.includes(area) && (area === "direccion" || area === "direccion_medica" || area === "coordinacion_medica" || esOperativo(m)) && puedeRecibir(m, tipo),
   );
