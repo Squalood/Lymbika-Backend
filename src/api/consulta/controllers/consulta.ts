@@ -1,0 +1,364 @@
+/**
+ * Consulta del doctor (dic-2026).
+ *
+ * Quién: un usuario ligado a un `doctor` (sus consultas) o dirección médica /
+ * dirección general (todas). Lo demás del equipo no las ve: es nota clínica.
+ * La farmacia (POS) solo ve el pedido: qué surtir, sin la nota clínica
+ * (`pedidoParaFarmacia`), con el permiso de crear ventas.
+ *
+ * Nada sale al paciente sin el doctor: el seguimiento se guarda y devuelve el
+ * enlace de WhatsApp para que él lo envíe; la tarea queda para coordinación.
+ */
+
+import { factories } from "@strapi/strapi";
+import { doctorDelUsuario } from "../../case/utils/alcance";
+import { hoyLocal } from "../../case/utils/fechas";
+import { miembroPorId } from "../../operacion/utils/equipo";
+import { contextoDeAsignacion, crearTareaServidor } from "../../operacion/utils/tareas";
+import { ModeloNoDisponible } from "../../operacion/utils/modelo";
+import {
+  datosDeConsulta,
+  enlaceWhatsapp,
+  folioConsulta,
+  nombreCorto,
+  pedidoParaFarmacia,
+  texto,
+  textoReferencia,
+  validarSeguimiento,
+  type Documento,
+  type Seguimiento,
+} from "../utils/consulta";
+import { estructurarDictado } from "../utils/dictado";
+
+// `as any` hasta que `strapi develop` regenere types/generated con la colección nueva.
+const UID = "api::consulta.consulta" as any;
+const ID = /^[a-z0-9]{20,32}$/;
+const POPULATE = {
+  doctor: { fields: ["documentId", "doctorName", "credentials"] },
+  autor: { fields: ["id", "username"] },
+  caso: { fields: ["documentId", "caseNumber"] },
+  farmacia: { fields: ["documentId", "nombre"] },
+  cobroConsulta: { fields: ["documentId", "price"], populate: { medical_service: { fields: ["name"] } } },
+};
+
+type Acceso = { userId: number; doctor: { documentId: string; doctorName?: string } | null; todas: boolean; nombre: string };
+
+async function acceso(ctx: any): Promise<Acceso | null> {
+  const user = ctx.state.user;
+  if (!user) {
+    ctx.unauthorized();
+    return null;
+  }
+  const [doctor, m] = await Promise.all([doctorDelUsuario(strapi, user.id), miembroPorId(strapi, user.id)]);
+  const todas = Boolean(m && ["direccion_medica", "direccion"].includes(m.nivel));
+  if (!doctor && !todas) {
+    ctx.forbidden("Solo médicos o dirección médica.");
+    return null;
+  }
+  return { userId: user.id, doctor, todas, nombre: doctor?.doctorName ?? m?.nombre ?? user.username };
+}
+
+function filtroAcceso(a: Acceso) {
+  if (a.todas) return {};
+  return { $or: [{ autor: { id: a.userId } }, ...(a.doctor ? [{ doctor: { documentId: a.doctor.documentId } }] : [])] };
+}
+
+async function consultaVisible(a: Acceso, id: string) {
+  if (!ID.test(String(id))) return null;
+  const [c] = await strapi.documents(UID).findMany({ filters: { documentId: id, ...filtroAcceso(a) } as any, populate: POPULATE as any, limit: 1 });
+  return c ?? null;
+}
+
+/** Siguiente folio del año; si dos chocan, el índice único lo rechaza y se reintenta. */
+async function siguienteFolio(anio: number): Promise<string> {
+  const n = await strapi.db.query(UID).count({ where: { folio: { $startsWith: `CON-${anio}-` } } });
+  return folioConsulta(anio, n + 1);
+}
+
+async function documentoPorId(uid: string, documentId: unknown) {
+  if (typeof documentId !== "string" || !ID.test(documentId)) return null;
+  return strapi.db.query(uid).findOne({ where: { documentId }, select: ["id", "documentId"] });
+}
+
+export default factories.createCoreController("api::consulta.consulta" as any, () => ({
+  async listar(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const q = texto(ctx.query?.q, 80);
+    const filtros: any = { ...filtroAcceso(a) };
+    if (q) filtros.$and = [{ $or: [{ pacienteNombre: { $containsi: q } }, { folio: { $containsi: q } }, { pacienteTelefono: { $contains: q.replace(/\D/g, "") || q } }] }];
+    const filas = await strapi.documents(UID).findMany({
+      filters: filtros,
+      fields: ["folio", "fecha", "estado", "pacienteNombre", "pacienteEdad", "diagnostico", "pedidoEstado"],
+      sort: ["fecha:desc", "id:desc"],
+      limit: 50,
+    });
+    ctx.body = { data: filas };
+  },
+
+  async ver(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const c = await consultaVisible(a, ctx.params.id);
+    if (!c) return ctx.notFound("Consulta no encontrada.");
+    ctx.body = { data: c };
+  },
+
+  /** Datos para la hoja: el último membrete que usó este doctor o, si no hay, su ficha. */
+  async membrete(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const [ultima] = await strapi.documents(UID).findMany({
+      filters: { autor: { id: a.userId }, membrete: { $notNull: true } } as any,
+      fields: ["membrete"],
+      sort: ["id:desc"],
+      limit: 1,
+    });
+    const doctor = a.doctor ? await strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: a.doctor.documentId }, select: ["doctorName", "credentials", "location"] }) : null;
+    const farmacias = await strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { estado: "activo" }, select: ["documentId", "nombre"], orderBy: { nombre: "asc" } });
+    const consultas = a.doctor
+      ? await strapi.db.query("api::service-rate.service-rate").findMany({
+          where: { doctor: { documentId: a.doctor.documentId } },
+          select: ["documentId", "price"],
+          populate: { medical_service: { select: ["name"] } },
+          limit: 20,
+        })
+      : [];
+    ctx.body = {
+      data: {
+        membrete: ultima?.membrete ?? { nombre: doctor?.doctorName ?? a.nombre, especialidad: doctor?.credentials ?? null, direccion: doctor?.location ?? null },
+        farmacias,
+        cobros: consultas.map((s: any) => ({ documentId: s.documentId, nombre: s.medical_service?.name ?? "Consulta", precio: s.price })),
+      },
+    };
+  },
+
+  async crear(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const body = ctx.request.body?.data ?? {};
+    const ahora = new Date();
+    const datos: any = { ...datosDeConsulta(body, ahora), fecha: ahora.toISOString(), autor: a.userId, estado: "borrador", pedidoEstado: "sin_pedido" };
+    if (a.doctor) datos.doctor = a.doctor.documentId;
+    const caso = await documentoPorId("api::case.case", body.caso);
+    if (caso) datos.caso = caso.documentId;
+    for (let intento = 0; intento < 3; intento++) {
+      datos.folio = await siguienteFolio(Number(hoyLocal(ahora).slice(0, 4)));
+      try {
+        const c = await strapi.documents(UID).create({ data: datos, populate: POPULATE as any });
+        ctx.body = { data: c };
+        return;
+      } catch (error: any) {
+        if (!/unique/i.test(String(error?.message))) throw error;
+      }
+    }
+    return ctx.conflict("No se pudo asignar folio; intenta de nuevo.");
+  },
+
+  async actualizar(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const c = await consultaVisible(a, ctx.params.id);
+    if (!c) return ctx.notFound("Consulta no encontrada.");
+    const body = ctx.request.body?.data ?? {};
+    const datos: any = datosDeConsulta(body, new Date());
+    if ("caso" in body) datos.caso = (await documentoPorId("api::case.case", body.caso))?.documentId ?? null;
+    if ("cobroConsulta" in body) datos.cobroConsulta = (await documentoPorId("api::service-rate.service-rate", body.cobroConsulta))?.documentId ?? null;
+    const r = await strapi.documents(UID).update({ documentId: c.documentId, data: datos, populate: POPULATE as any });
+    ctx.body = { data: r };
+  },
+
+  /** Manda la receta a una farmacia: aparece en su POS como pedido pendiente. */
+  async pedido(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const c: any = await consultaVisible(a, ctx.params.id);
+    if (!c) return ctx.notFound("Consulta no encontrada.");
+    const body = ctx.request.body?.data ?? {};
+    if (body.cancelar === true) {
+      if (c.pedidoEstado !== "pendiente") return ctx.badRequest("No hay un pedido pendiente que cancelar.");
+      const r = await strapi.documents(UID).update({ documentId: c.documentId, data: { pedidoEstado: "cancelado" } as any, populate: POPULATE as any });
+      ctx.body = { data: r };
+      return;
+    }
+    if (c.pedidoEstado === "surtido") return ctx.badRequest("Esta receta ya se surtió.");
+    const farmacia = await strapi.db.query("api::pharmacy.pharmacy").findOne({ where: { documentId: String(body.farmacia ?? ""), estado: "activo" }, select: ["documentId", "nombre"] });
+    if (!farmacia) return ctx.badRequest("Elige una farmacia activa.");
+    if (!(Array.isArray(c.receta) && c.receta.length) && !c.cobroConsulta) return ctx.badRequest("La receta está vacía.");
+    const r = await strapi.documents(UID).update({
+      documentId: c.documentId,
+      data: { farmacia: farmacia.documentId, pedidoEstado: "pendiente", pedidoEn: new Date().toISOString() } as any,
+      populate: POPULATE as any,
+    });
+    ctx.body = { data: r, aviso: `Pedido enviado a ${farmacia.nombre}: lo verán en «Recetas» del POS.` };
+  },
+
+  /**
+   * Seguimiento: se guarda en la consulta, queda una tarea para coordinación en
+   * la fecha (para que alguien confirme que el paciente contestó) y se devuelve
+   * el enlace de WhatsApp con el mensaje para que el doctor lo mande él.
+   */
+  async seguimiento(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const c: any = await consultaVisible(a, ctx.params.id);
+    if (!c) return ctx.notFound("Consulta no encontrada.");
+    const hoy = hoyLocal();
+    const v = validarSeguimiento(ctx.request.body?.data, hoy);
+    if (typeof v === "string") return ctx.badRequest(v);
+    const ctxA = await contextoDeAsignacion(strapi, hoy);
+    const alta = await crearTareaServidor(
+      strapi,
+      {
+        casoDocumentId: c.caso?.documentId ?? null,
+        titulo: `Seguimiento de consulta ${c.folio}: ${nombreCorto(c.pacienteNombre)}`,
+        tipo: "seguimiento",
+        vencimiento: v.fecha,
+        origen: "medico",
+        motivo: [`Lo pidió ${a.nombre}.`, c.pacienteTelefono ? `Tel. ${c.pacienteTelefono}.` : null, `Mensaje: «${v.mensaje}»`].filter(Boolean).join(" ").slice(0, 1000),
+        opKey: `consulta:seg:${c.documentId}:${v.fecha}`,
+        autorId: a.userId,
+      },
+      ctxA,
+    );
+    const seg: Seguimiento = { fecha: v.fecha, mensaje: v.mensaje, creadoEn: new Date().toISOString(), tarea: alta?.documentId ?? null };
+    const lista = [...(Array.isArray(c.seguimientos) ? c.seguimientos : []), seg].slice(-30);
+    const r = await strapi.documents(UID).update({ documentId: c.documentId, data: { seguimientos: lista } as any, populate: POPULATE as any });
+    if (c.caso?.documentId) {
+      try {
+        await strapi.service("api::actividad.actividad").registrar({
+          casoDocumentId: c.caso.documentId,
+          autorId: a.userId,
+          tipo: "nota",
+          texto: `Seguimiento de la consulta ${c.folio} para el ${v.fecha}: «${v.mensaje}»`.slice(0, 2000),
+          opKey: `consulta:seg:${c.documentId}:${v.fecha}`.slice(0, 200),
+        });
+      } catch (error: any) {
+        strapi.log.warn(`[consulta] bitácora del seguimiento ${c.folio}: ${error.message}`);
+      }
+    }
+    ctx.body = { data: r, whatsapp: enlaceWhatsapp(c.pacienteTelefono, v.mensaje) };
+  },
+
+  /** Referir: hoja de referencia en la consulta + tarea para que coordinación agende. */
+  async referir(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const c: any = await consultaVisible(a, ctx.params.id);
+    if (!c) return ctx.notFound("Consulta no encontrada.");
+    const body = ctx.request.body?.data ?? {};
+    const especialidad = texto(body.especialidad, 120);
+    const motivo = texto(body.motivo, 1000);
+    if (!especialidad || !motivo) return ctx.badRequest("Indica la especialidad y el motivo de la referencia.");
+    const hoy = hoyLocal();
+    const urgente = body.urgente === true;
+    const alta = await crearTareaServidor(
+      strapi,
+      {
+        casoDocumentId: c.caso?.documentId ?? null,
+        titulo: `Referencia de consulta ${c.folio}: agendar ${especialidad} para ${nombreCorto(c.pacienteNombre)}`.slice(0, 200),
+        tipo: "seguimiento",
+        vencimiento: hoy,
+        prioridad: urgente ? "urgente" : "alta",
+        origen: "medico",
+        motivo: [`Refiere ${a.nombre}.`, c.pacienteTelefono ? `Tel. ${c.pacienteTelefono}.` : null, `Motivo: ${motivo}`].filter(Boolean).join(" ").slice(0, 1000),
+        opKey: `consulta:ref:${c.documentId}:${especialidad.toLowerCase().replace(/\W+/g, "-")}`.slice(0, 200),
+        autorId: a.userId,
+      },
+      await contextoDeAsignacion(strapi, hoy),
+    );
+    const doc: Documento = { tipo: "referencia", titulo: `Referencia a ${especialidad}`, texto: textoReferencia(c, especialidad, motivo, hoy), creadoEn: new Date().toISOString() };
+    const r = await strapi.documents(UID).update({
+      documentId: c.documentId,
+      data: { documentos: [...(Array.isArray(c.documentos) ? c.documentos : []), doc].slice(-40) } as any,
+      populate: POPULATE as any,
+    });
+    ctx.body = { data: r, tarea: alta?.documentId ?? null };
+  },
+
+  /** Dictado: acomoda en los campos lo que el doctor escribió de corrido (no guarda; él revisa). */
+  async dictado(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const body = ctx.request.body?.data ?? {};
+    const t = texto(body.texto, 8000);
+    if (!t || t.length < 15) return ctx.badRequest("Escribe o dicta la consulta.");
+    try {
+      const r = await estructurarDictado(t, body.simular);
+      ctx.body = { data: { campos: r.campos, signos: r.signos, receta: r.receta, faltan: r.faltan } };
+    } catch (error: any) {
+      if (error instanceof ModeloNoDisponible) return ctx.serviceUnavailable?.("El dictado no está disponible ahora; captura a mano.") ?? ctx.badRequest("El dictado no está disponible ahora; captura a mano.");
+      throw error;
+    }
+  },
+
+  /**
+   * Productos de la farmacia para la receta: por nombre, sal o indicación, con
+   * existencia en la farmacia elegida y precio. Lo que hay va primero.
+   */
+  async productos(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const q = texto(ctx.query?.q, 60);
+    if (!q || q.length < 2) {
+      ctx.body = { data: [] };
+      return;
+    }
+    const farmacia = typeof ctx.query?.farmacia === "string" && ID.test(ctx.query.farmacia) ? ctx.query.farmacia : null;
+    const filas = await strapi.db.query("api::product.product").findMany({
+      where: {
+        publishedAt: { $notNull: true },
+        $or: [{ productName: { $containsi: q } }, { sal: { $containsi: q } }, { indicaciones: { nombre: { $containsi: q } } }],
+      },
+      select: ["documentId", "productName", "sal", "price", "priceMember", "conReceta", "stock_central", "posologia", "contenidoCantidad", "contenidoUnidad", "formaFarmaceutica"],
+      populate: farmacia ? { pharmacy_stocks: { select: ["stock"], where: { pharmacy: { documentId: farmacia } } } } : {},
+      limit: 40,
+    });
+    const vistos = new Set<string>();
+    const lista = filas
+      .filter((p: any) => !vistos.has(p.documentId) && vistos.add(p.documentId))
+      .map((p: any) => ({
+        documentId: p.documentId,
+        nombre: p.productName,
+        sal: p.sal ?? null,
+        presentacion: [p.formaFarmaceutica, p.contenidoCantidad ? `${p.contenidoCantidad} ${p.contenidoUnidad ?? ""}`.trim() : null].filter(Boolean).join(" · ") || null,
+        precio: p.price ?? null,
+        precioMiembro: p.priceMember ?? null,
+        conReceta: Boolean(p.conReceta),
+        posologia: p.posologia ?? null,
+        existencia: farmacia ? (p.pharmacy_stocks ?? []).reduce((s: number, x: any) => s + (Number(x.stock) || 0), 0) : Number(p.stock_central) || 0,
+      }))
+      .sort((x: any, y: any) => Number(y.existencia > 0) - Number(x.existencia > 0) || x.nombre.localeCompare(y.nombre))
+      .slice(0, 15);
+    ctx.body = { data: lista };
+  },
+
+  // ── POS: lo que ve la farmacia ───────────────────────────────────────────
+
+  async pedidosFarmacia(ctx) {
+    if (!ctx.state.user) return ctx.unauthorized();
+    const farmacia = String(ctx.query?.farmacia ?? "");
+    if (!ID.test(farmacia)) return ctx.badRequest("Falta la farmacia.");
+    const filas = await strapi.documents(UID).findMany({
+      filters: { pedidoEstado: "pendiente", farmacia: { documentId: farmacia } } as any,
+      fields: ["folio", "pacienteNombre", "pedidoEn", "receta", "membrete"],
+      populate: { doctor: { fields: ["doctorName"] }, cobroConsulta: { fields: ["documentId"] } } as any,
+      sort: ["pedidoEn:asc"],
+      limit: 30,
+    });
+    ctx.body = { data: filas.map(pedidoParaFarmacia) };
+  },
+
+  async surtir(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    if (!ID.test(String(ctx.params.id))) return ctx.notFound();
+    const c: any = await strapi.db.query(UID).findOne({ where: { documentId: ctx.params.id }, select: ["documentId", "pedidoEstado", "folio"] });
+    if (!c || c.pedidoEstado !== "pendiente") return ctx.notFound("No hay un pedido pendiente con ese folio.");
+    await strapi.documents(UID).update({
+      documentId: c.documentId,
+      data: { pedidoEstado: "surtido", surtidoEn: new Date().toISOString(), surtidoPor: String(user.username ?? user.email ?? "POS").slice(0, 120) } as any,
+    });
+    ctx.body = { data: { folio: c.folio, pedidoEstado: "surtido" } };
+  },
+}));
