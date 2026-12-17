@@ -116,8 +116,13 @@ describe("listas y textos (Strapi)", () => {
     expect(texto).toContain("3) pendiente clínico (ver panel)");
     expect(texto).not.toMatch(/honorarios|resonancia|Ya cerrada/);
   });
-  it("sin nada abierto no hay mensaje", () => {
-    expect(textoPm("manana", [{ m: vale, lista: { items: [] } }], foto([]), new Map())).toBeNull();
+  it("sin nada abierto: en la mañana se pide el plan; en las revisiones no hay mensaje", () => {
+    const t = textoPm("manana", [{ m: vale, lista: { items: [] } }], foto([]), new Map())!;
+    expect(t).toMatch(/^Buenos días, equipo\.\n\n¿Qué 3 cosas sacan hoy\?/);
+    expect(t).toMatch(/Sin lista todavía: Valeshka\./);
+    expect(t).not.toMatch(/«1 hecho»/);
+    expect(textoPm("mediodia", [{ m: vale, lista: { items: [] } }], foto([]), new Map())).toBeNull();
+    expect(textoPm("manana", [], foto([]), new Map())).toBeNull();
   });
   it("sin reporte en 3 h → aviso; si contestó después de la pregunta, no", () => {
     const t = tarea();

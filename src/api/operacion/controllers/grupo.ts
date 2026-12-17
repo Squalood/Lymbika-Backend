@@ -22,13 +22,14 @@
  * (`horasJornada`) y su WhatsApp en el perfil. Cualquier otro número se ignora.
  */
 
+import crypto from "node:crypto";
 import { hoyLocal } from "../../case/utils/fechas";
 import { leerAjustes, marcarCorridas } from "../utils/ajustes";
 import { cargarEquipo, type Miembro } from "../utils/equipo";
 import { claveGrupo, claveValida, diezDigitos, nombreDePila, textoResumenGrupo } from "../utils/grupo";
 import { resumenEquipo } from "../utils/rutinas";
 import { cargarSnapshot, type Snapshot } from "../utils/snapshot";
-import { ACCIONES, MOMENTOS, abiertosDe, actualizarLista, marcador, pendientesDe, resolverRespuesta, sinReporte, textoAcuse, textoCierre, textoPm, tituloParaGrupo, type Accion, type Lista, type Momento } from "../utils/pm-grupo";
+import { ACCIONES, FOLIO, MOMENTOS, abiertosDe, partirPlan, textoPlanAnotado, tipoParaPlan, actualizarLista, marcador, pendientesDe, resolverRespuesta, sinReporte, textoAcuse, textoCierre, textoPm, tituloParaGrupo, type Accion, type Lista, type Momento } from "../utils/pm-grupo";
 import { diasHabiles } from "../utils/reloj";
 import { contextoDeAsignacion, crearTareaServidor } from "../utils/tareas";
 import { horaLocal } from "../utils/equipo";
@@ -189,6 +190,20 @@ export default {
         if (r?.creada) avisos++;
       }
     }
+    // Mediodía: quien no tiene lista ni mandó su plan, aviso privado a supervisión.
+    if (momento === "mediodia" && !yaEnviado) {
+      const ctxAsignacion = await contextoDeAsignacion(strapi, hoy);
+      for (const { m, lista } of listas) {
+        if (lista.items.length) continue;
+        const pila = nombreDePila(m.nombre) ?? m.nombre;
+        const r = await crearTareaServidor(
+          strapi,
+          { titulo: `${pila} no mandó su plan de hoy al grupo`, motivo: "Pregúntale en privado en qué está trabajando y que lo mande con «hoy: …».", tipo: "control", origen: "deteccion", prioridad: "normal", vencimiento: hoy, minutos: 5, opKey: `pm:sinplan:${m.documentId}:${hoy}` },
+          ctxAsignacion,
+        ).catch((error: any) => (strapi.log.error(`[grupo] sin plan de ${m.documentId}: ${error.message}`), null));
+        if (r?.creada) avisos++;
+      }
+    }
     ctx.body = { data: { fecha: hoy, yaEnviado, texto: textoPm(momento, listas, s, nombres), avisos } };
   },
 
@@ -261,6 +276,57 @@ export default {
     for (const i of lista.items) if (!i.respondidoEn || (i.preguntadoEn && i.respondidoEn < i.preguntadoEn)) i.respondidoEn = ahora.toISOString();
     await guardarLista(m, hoy, documentId, lista, s, await nombresDeCasos(s));
     ctx.body = { data: { texto: textoAcuse(pila, resultados, pendientesDe(m, s, hoy).length) } };
+  },
+
+  /**
+   * «hoy: a, b, c» desde el grupo: cada cosa es una tarea de quien escribe, para
+   * hoy (con folio, ligada a su caso), y entra a su lista numerada. Idempotente
+   * por persona, día y texto.
+   */
+  async pmPlan(ctx) {
+    if (!autorizado(ctx)) return;
+    const body = ctx.request.body ?? {};
+    const m = await miembroPorWhatsapp(body.whatsapp);
+    if (!m) return ctx.notFound("No es del equipo.");
+    const cosas = partirPlan(String(body.texto ?? ""));
+    if (!cosas) return ctx.badRequest("No es un plan («hoy: …»).");
+    const ahora = new Date();
+    const hoy = hoyLocal(ahora);
+    const pila = nombreDePila(m.nombre) ?? m.nombre;
+    const ctxAsignacion = await contextoDeAsignacion(strapi, hoy);
+    const ids: string[] = [];
+    for (const cosa of cosas) {
+      const folio = FOLIO.exec(cosa)?.[0]?.toUpperCase() ?? null;
+      const caso = folio ? await strapi.db.query("api::case.case").findOne({ where: { caseNumber: folio }, select: ["documentId"] }) : null;
+      const clave = crypto.createHash("sha1").update(cosa.toLowerCase()).digest("hex").slice(0, 10);
+      const r = await crearTareaServidor(
+        strapi,
+        {
+          titulo: cosa,
+          casoDocumentId: caso?.documentId ?? null,
+          tipo: tipoParaPlan(m, Boolean(caso)),
+          origen: "whatsapp",
+          vencimiento: hoy,
+          opKey: `plan:${m.documentId}:${hoy}:${clave}`,
+          responsableFijoId: m.id,
+        },
+        ctxAsignacion,
+      ).catch((error: any) => (strapi.log.error(`[grupo] plan de ${m.documentId}: ${error.message}`), null));
+      if (r?.documentId) ids.push(r.documentId);
+    }
+    const s = await cargarSnapshot(strapi, hoy);
+    const nombres = await nombresDeCasos(s);
+    const previa = await leerLista(m, hoy);
+    const lista = actualizarLista(previa.lista, m, s, hoy);
+    const ya = new Set(lista.items.map((i) => i.tarea));
+    // Lo que dijo entra aunque la lista ya esté llena: es su compromiso del día.
+    for (const id of ids) if (!ya.has(id)) lista.items.push({ n: lista.items.length + 1, tarea: id, preguntadoEn: null, respondidoEn: null, respuesta: null });
+    const sello = ahora.toISOString();
+    for (const i of lista.items) if (ids.includes(i.tarea)) { i.preguntadoEn ??= sello; i.respondidoEn = sello; }
+    await guardarLista(m, hoy, previa.documentId, lista, s, nombres);
+    const porId = new Map(s.tareas.map((t) => [t.documentId, t]));
+    const anotadas = lista.items.filter((i) => ids.includes(i.tarea) && previa.lista?.items.every((p) => p.tarea !== i.tarea) !== false).map((i) => ({ n: i.n, titulo: tituloParaGrupo(porId.get(i.tarea)!, nombres) }));
+    ctx.body = { data: { texto: textoPlanAnotado(pila, anotadas, abiertosDe(lista, s).length), creadas: ids.length } };
   },
 
   async resumenEnviado(ctx) {
