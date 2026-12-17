@@ -27,8 +27,10 @@
  */
 
 import { entregar, yaEntregada } from "./entregar";
+import { hoyLocal } from "../../case/utils/fechas";
 import { cargarEquipo, coordinacionMedica, horaLocal, type Miembro } from "./equipo";
 import { abierta } from "./jornada";
+import { desdeElCorte, tareasDesde } from "./pm-grupo";
 import type { Item, Reporte } from "./rutinas";
 import { cargarSnapshot, type Snapshot } from "./snapshot";
 import { type Contexto, contextoDeAsignacion, crearTareaServidor, hayTareaAbierta, type NuevaTarea } from "./tareas";
@@ -110,8 +112,10 @@ const redondo = (h: number) => (h >= 48 ? `${Math.floor(h / 24)} días` : `${Mat
 const TIPOS_CONTACTO = new Set(["seguimiento", "agenda", "cita_especialidad", "cotizacion", "estudio"]);
 
 /** Funciones puras: qué ve el vigía con esta foto. */
-export function hallazgosVigia(s: Snapshot, extras: ExtrasVigia, hoy: string, ahora: Date, coordinadorId: number | null = null): Hallazgo[] {
+export function hallazgosVigia(s: Snapshot, extras: ExtrasVigia, hoy: string, ahora: Date, coordinadorId: number | null = null, desde: string | null = tareasDesde()): Hallazgo[] {
   const res: Hallazgo[] = [];
+  // Corte (TAREAS_DESDE): lo creado antes no se reporta; se empieza limpio sin borrar historial.
+  const casoNuevo = (iso: string) => !desde || hoyLocal(new Date(iso)) >= desde;
 
   // ── Atención ─────────────────────────────────────────────────────────────
   // Caso nuevo al que nadie del equipo le ha registrado nada (ni nota, ni
@@ -119,7 +123,7 @@ export function hallazgosVigia(s: Snapshot, extras: ExtrasVigia, hoy: string, ah
   const conAutor = new Set(s.actividades.filter((a) => a.casoDocumentId && a.autorId != null).map((a) => a.casoDocumentId));
   const contactando = new Set(s.tareas.filter((t) => t.casoDocumentId && abierta(t) && TIPOS_CONTACTO.has(t.tipo)).map((t) => t.casoDocumentId!));
   for (const c of s.casos) {
-    if (c.estado !== "new" || conAutor.has(c.documentId) || contactando.has(c.documentId)) continue;
+    if (c.estado !== "new" || conAutor.has(c.documentId) || contactando.has(c.documentId) || !casoNuevo(c.createdAt)) continue;
     const h = horasDesde(c.createdAt, ahora);
     if (h < HORAS_PRIMER_CONTACTO) continue;
     const prefijo = `vig:primer:${c.documentId}`;
@@ -172,7 +176,7 @@ export function hallazgosVigia(s: Snapshot, extras: ExtrasVigia, hoy: string, ah
   // ── Proceso ──────────────────────────────────────────────────────────────
   const etiqueta = (t: Snapshot["tareas"][number]) => (t.confidencial ? "una tarea confidencial" : `«${t.titulo.slice(0, 90)}»`);
   for (const t of s.tareas) {
-    if (t.estado !== "bloqueada" || !t.bloqueadaDesde) continue;
+    if (t.estado !== "bloqueada" || !t.bloqueadaDesde || !desdeElCorte(t, desde)) continue;
     const h = horasDesde(t.bloqueadaDesde, ahora);
     if (h < HORAS_BLOQUEADA) continue;
     const prefijo = `vig:bloq:${t.documentId}`;
@@ -187,7 +191,7 @@ export function hallazgosVigia(s: Snapshot, extras: ExtrasVigia, hoy: string, ah
     });
   }
   for (const t of s.tareas) {
-    if (!abierta(t) || t.responsableId != null) continue;
+    if (!abierta(t) || t.responsableId != null || !desdeElCorte(t, desde)) continue;
     const h = horasDesde(t.createdAt, ahora);
     if (h < HORAS_SIN_RESPONSABLE) continue;
     const prefijo = `vig:asignar:${t.documentId}`;

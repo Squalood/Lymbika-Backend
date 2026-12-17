@@ -59,7 +59,7 @@ describe.skipIf(!semilla().hasOwnProperty("fase2") || CLAVE.length < 32)("prueba
     const r = await sg().pm("manana");
     expect(r?.yaEnviado).toBe(false);
     expect(r?.texto).toMatch(/^Buenos días, equipo\. Esto toca hoy:/);
-    expect(r?.texto).toMatch(/\*Vera\*\n1\) /);
+    expect(r?.texto).toMatch(/\*Vera\*\n(_[^\n]+_\n)?1\) /); // con título de bloque si tiene más de uno
     expect(r?.texto).toMatch(/«1 hecho», «2 no contesta», «3 bloqueado porque…»/);
     expect(r?.texto).not.toMatch(/(?<!\d)\d{10}(?!\d)/);
     expect(r?.texto).not.toMatch(/Darío/); // dirección general recibe lo suyo aparte

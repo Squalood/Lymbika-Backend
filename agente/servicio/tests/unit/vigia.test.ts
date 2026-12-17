@@ -211,3 +211,13 @@ describe("reporte y mensaje", () => {
     expect(texto).toBe("Hola Ana, te escribe Carla de Lymbika. Recibimos tu solicitud sobre Valoración y queremos ayudarte. ¿Prefieres que te llamemos o seguimos por aquí? ¿Qué horario te acomoda?");
   });
 });
+
+describe("corte (TAREAS_DESDE)", () => {
+  it("casos y tareas creados antes del corte no se reportan", () => {
+    const viejo = caso({ createdAt: "2026-11-01T15:00:00.000Z" });
+    const bloqueadaVieja = tarea({ estado: "bloqueada", bloqueadaDesde: haceHoras(100), createdAt: "2026-11-01T15:00:00.000Z" });
+    const s = foto({ casos: [viejo], tareas: [bloqueadaVieja] });
+    expect(hallazgosVigia(s, sinExtras, HOY, AHORA, null, "2026-11-30")).toEqual([]);
+    expect(hallazgosVigia(s, sinExtras, HOY, AHORA, null, null)).toHaveLength(2);
+  });
+});

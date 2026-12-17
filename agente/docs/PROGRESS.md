@@ -20,6 +20,7 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 - **No probado:** Meta real (grupo, plantillas, webhook); el aviso de 3 h contra Strapi (solo unitarias: no se puede simular la hora en esa ruta); el mensaje individual al Dr. Parra (no construido: requiere plantilla aprobada).
 - **Para activarlo:** número de WhatsApp Business en Cloud API (no la línea de pacientes), grupo creado por el número del negocio (máx. 8: Valeshka, Marco, Omar, Adilene, Dra. Calleros y el asistente; Adrián después), WhatsApp de cada quien en su perfil, Adilene con área `control`, `GRUPO_PM=1`.
 - **Archivos fuera de la zona del asistente:** `types/generated/contentTypes.d.ts`, `.env.example` (aditivos).
+- **Ajuste (mismo día, pedido del Dr. Parra: «ya no queremos las viejas; solo de esta semana en adelante… prospectos, casos, cosas que construir»):** `TAREAS_DESDE` (AAAA-MM-DD, en Strapi) deja fuera de las listas y del vigía lo creado antes; no borra nada (archivar las viejas queda como propuesta). Cada lista va en orden: pacientes, prospectos, construir empresa y lo demás, con título por bloque. Pruebas: unitarias nuevas del corte y del orden.
 
 **Revisión de Adrián:** sin revisión de Adrián.
 

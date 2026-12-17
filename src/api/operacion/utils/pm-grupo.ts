@@ -14,6 +14,12 @@
  * La lista de cada persona se guarda por día (entrega `grupo`, solo panel)
  * para que los números no cambien durante el día: lo nuevo se agrega al final.
  *
+ * Orden de la lista (la «secuencia» del día): pacientes, prospectos, construir
+ * empresa y lo demás; dentro de cada bloque, lo más atrasado primero.
+ *
+ * Corte (TAREAS_DESDE=AAAA-MM-DD): las tareas creadas antes no entran a las
+ * listas ni al vigía. Sirve para empezar limpio sin borrar historial.
+ *
  * Privacidad (lo lee todo el grupo): de cada paciente, folio y nombre de pila;
  * lo confidencial y lo clínico sin detalle («pendiente confidencial», «pendiente
  * clínico, ver panel»); nada de teléfonos. Las decisiones no se cierran desde
@@ -24,7 +30,7 @@ import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import type { Miembro } from "./equipo";
 import { nombreDePila } from "./grupo";
 import { abierta } from "./jornada";
-import type { Snapshot, TareaOp } from "./snapshot";
+import type { CasoOp, Snapshot, TareaOp } from "./snapshot";
 
 export const MOMENTOS = ["manana", "mediodia", "tarde", "cierre"] as const;
 export type Momento = (typeof MOMENTOS)[number];
@@ -53,11 +59,42 @@ export const tituloParaGrupo = (t: TareaOp, nombres: Map<string, string>) => {
   return `${quien}${titulo}`.slice(0, 140);
 };
 
-/** Pendientes del día de una persona: abiertos que vencen hoy o antes (o sin fecha), los más atrasados primero. */
-export function pendientesDe(m: Miembro, s: Snapshot, hoy: string): TareaOp[] {
+/** Corte de tareas viejas (TAREAS_DESDE, AAAA-MM-DD). Null = sin corte. */
+export function tareasDesde(valor = process.env.TAREAS_DESDE): string | null {
+  const v = (valor ?? "").trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+}
+
+/** ¿La tarea entra (creada desde el corte)? */
+export const desdeElCorte = (t: TareaOp, desde: string | null) => !desde || hoyLocal(new Date(t.createdAt)) >= desde;
+
+export const SECCIONES = ["pacientes", "prospectos", "construir", "otros"] as const;
+export type Seccion = (typeof SECCIONES)[number];
+export const TITULO_SECCION: Record<Seccion, string> = { pacientes: "Pacientes", prospectos: "Prospectos", construir: "Construir empresa", otros: "Otros pendientes" };
+
+const ETAPAS_PROSPECTO = new Set(["new", "in_coordination", "in_assessment", "in_decision"]);
+/** Prospecto: caso abierto antes de agendarse, con interés en costo, agenda o indicación (misma regla que el reporte de prospectos). */
+const esProspecto = (c: CasoOp | undefined) =>
+  Boolean(c && c.abierto && ETAPAS_PROSPECTO.has(c.estado) && (["yes", "unsure"].includes(c.surgeryIndicated ?? "") || ["cost", "schedule"].includes(c.intent ?? "")));
+const TIPOS_CONSTRUIR = new Set(["comercial", "administracion_apoyo", "datos", "regulatorio", "comunidades", "contratos"]);
+
+export function seccionDe(t: TareaOp, casos: Map<string, CasoOp>): Seccion {
+  if (t.casoDocumentId) return esProspecto(casos.get(t.casoDocumentId)) ? "prospectos" : "pacientes";
+  if (t.origen === "planeador" || t.origen === "compromiso" || t.objetivo || t.proyecto || TIPOS_CONSTRUIR.has(t.tipo)) return "construir";
+  return "otros";
+}
+
+/**
+ * Pendientes del día de una persona: abiertos que vencen hoy o antes (o sin
+ * fecha), creados desde el corte. En orden: pacientes, prospectos, construir
+ * empresa y lo demás; dentro de cada bloque, lo más atrasado primero.
+ */
+export function pendientesDe(m: Miembro, s: Snapshot, hoy: string, desde: string | null = tareasDesde()): TareaOp[] {
+  const casos = new Map(s.casos.map((c) => [c.documentId, c]));
+  const orden = (t: TareaOp) => SECCIONES.indexOf(seccionDe(t, casos));
   return s.tareas
-    .filter((t) => t.responsableId === m.id && abierta(t) && (!t.vencimiento || t.vencimiento <= hoy))
-    .sort((a, b) => (a.vencimiento ?? hoy).localeCompare(b.vencimiento ?? hoy) || a.createdAt.localeCompare(b.createdAt));
+    .filter((t) => t.responsableId === m.id && abierta(t) && (!t.vencimiento || t.vencimiento <= hoy) && desdeElCorte(t, desde))
+    .sort((a, b) => orden(a) - orden(b) || (a.vencimiento ?? hoy).localeCompare(b.vencimiento ?? hoy) || a.createdAt.localeCompare(b.createdAt));
 }
 
 /** La lista del día: conserva los números de la mañana y agrega al final lo nuevo (hasta 8). */
@@ -88,7 +125,13 @@ export function textoPm(momento: Exclude<Momento, "cierre">, listas: Array<{ m: 
     if (!abiertos.length) continue;
     const pila = nombreDePila(m.nombre) ?? m.nombre;
     const encabezado = momento === "manana" ? `*${pila}*` : `*${pila}*, ¿cómo van?`;
-    const lineas = abiertos.map(({ item, t }) => `${item.n}) ${tituloParaGrupo(t, nombres)}${t.estado === "bloqueada" ? " (bloqueada)" : ""}`);
+    // Por bloque (pacientes, prospectos, construir…), con título solo si hay más de uno.
+    const casos = new Map(s.casos.map((c) => [c.documentId, c]));
+    const porSeccion = SECCIONES.map((sec) => [sec, abiertos.filter(({ t }) => seccionDe(t, casos) === sec)] as const).filter(([, l]) => l.length);
+    const lineas = porSeccion.flatMap(([sec, l]) => [
+      ...(porSeccion.length > 1 ? [`_${TITULO_SECCION[sec]}_`] : []),
+      ...l.map(({ item, t }) => `${item.n}) ${tituloParaGrupo(t, nombres)}${t.estado === "bloqueada" ? " (bloqueada)" : ""}`),
+    ]);
     bloques.push([encabezado, ...lineas].join("\n"));
   }
   if (!bloques.length) return null;

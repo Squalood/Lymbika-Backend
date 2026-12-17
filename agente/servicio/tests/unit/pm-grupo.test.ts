@@ -8,6 +8,8 @@ import { leerConfigGrupo } from "../../src/grupo/config.ts";
 import {
   actualizarLista,
   marcador,
+  pendientesDe,
+  tareasDesde,
   racha,
   resolverRespuesta,
   sinReporte,
@@ -17,7 +19,7 @@ import {
   type Lista,
 } from "../../../../src/api/operacion/utils/pm-grupo.ts";
 import type { Miembro } from "../../../../src/api/operacion/utils/equipo.ts";
-import type { Snapshot, TareaOp } from "../../../../src/api/operacion/utils/snapshot.ts";
+import type { CasoOp, Snapshot, TareaOp } from "../../../../src/api/operacion/utils/snapshot.ts";
 
 const HOY = "2026-12-16"; // miércoles
 const AHORA = new Date("2026-12-16T19:30:00.000Z"); // 12:30 en Juárez
@@ -182,5 +184,32 @@ describe("marcador (Strapi)", () => {
     expect(texto).toContain("• Valeshka: 3 cerradas");
     expect(texto).toContain("• Marco: 0 cerradas, 1 pasa a mañana");
     expect(texto).toContain("Gracias, Valeshka: hoy fuiste quien más cerró.");
+  });
+});
+
+describe("corte y orden (Strapi)", () => {
+  it("TAREAS_DESDE: solo fechas válidas", () => {
+    expect(tareasDesde("2026-12-14")).toBe("2026-12-14");
+    expect(tareasDesde("")).toBeNull();
+    expect(tareasDesde("14/12/2026")).toBeNull();
+  });
+  it("las tareas creadas antes del corte no entran", () => {
+    const vieja = tarea({ createdAt: "2026-11-20T15:00:00.000Z", vencimiento: "2026-11-21" });
+    const nueva = tarea({ createdAt: "2026-12-15T15:00:00.000Z" });
+    expect(pendientesDe(vale, foto([vieja, nueva]), HOY, "2026-12-14").map((t) => t.documentId)).toEqual([nueva.documentId]);
+    expect(pendientesDe(vale, foto([vieja, nueva]), HOY, null)).toHaveLength(2);
+  });
+  it("orden: pacientes, prospectos, construir empresa y lo demás, con títulos", () => {
+    const caso = (documentId: string, extra: Partial<CasoOp>) => ({ documentId, abierto: true, estado: "in_coordination", surgeryIndicated: null, intent: null, ...extra }) as CasoOp;
+    const otros = tarea({ titulo: "Ordenar archivo", tipo: "administracion" });
+    const construir = tarea({ titulo: "Visitar al Dr. Aliado", origen: "planeador", tipo: "comercial" });
+    const prospecto = tarea({ titulo: "Enviar cotización", casoDocumentId: "cp", folio: "LYM-P" });
+    const paciente = tarea({ titulo: "Confirmar cita", casoDocumentId: "cq", folio: "LYM-Q" });
+    const s: Snapshot = { ...foto([otros, construir, prospecto, paciente]), casos: [caso("cp", { intent: "cost" }), caso("cq", { estado: "scheduled" })] };
+    const orden = pendientesDe(vale, s, HOY, null).map((t) => t.titulo);
+    expect(orden).toEqual(["Confirmar cita", "Enviar cotización", "Visitar al Dr. Aliado", "Ordenar archivo"]);
+    const lista = actualizarLista(null, vale, s, HOY);
+    const texto = textoPm("manana", [{ m: vale, lista }], s, new Map())!;
+    expect(texto).toContain("*Valeshka*\n_Pacientes_\n1) LYM-Q: Confirmar cita\n_Prospectos_\n2) LYM-P: Enviar cotización\n_Construir empresa_\n3) Visitar al Dr. Aliado\n_Otros pendientes_\n4) Ordenar archivo");
   });
 });

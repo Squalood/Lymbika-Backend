@@ -172,6 +172,7 @@ Listo para activar cuando haya número; **apagado sin variables** (`.env.example
 - Respuestas con reglas, sin modelo: «1 hecho», «1, 2 y 3 listo», «2 no contesta» (pasa al siguiente día y queda en la bitácora), «3 bloqueado porque…» (pide el motivo), «1 en curso». Solo mueve las tareas de quien escribe; las decisiones (clínicas, de dirección, revisión de estudio) se cierran en el panel. Acuse corto en el grupo.
 - Quien no reporta en 3 h lo que se le preguntó: tarea privada `control` para supervisión (en su panel). Nunca se dice en el grupo.
 - Privacidad: de cada paciente, folio y nombre de pila; lo confidencial y lo clínico sin detalle; dirección general no entra (`GRUPO_PM_EXCLUIR` saca a alguien más).
+- Orden de cada lista: pacientes, prospectos (caso antes de agendarse con interés en costo, agenda o indicación), construir empresa (planeador, compromisos, proyectos, comercial…) y lo demás. `TAREAS_DESDE` (en Strapi) deja fuera lo creado antes del corte, también en el vigía; no borra nada.
 
 **Sesión.** Strapi emite un JWT de **15 min** de esa persona (`POST /api/operacion/grupo/sesion`, con `X-Grupo-Clave` = `GRUPO_WHATSAPP_CLAVE`, la misma en los dos lados). Así Strapi sigue decidiendo qué ve y qué puede hacer cada quien. Sin esa clave, las rutas del grupo responden 404.
 
