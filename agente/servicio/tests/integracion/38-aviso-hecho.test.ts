@@ -51,4 +51,17 @@ describe.skipIf(!semilla().hasOwnProperty("fase2") || CLAVE.length < 32)("prueba
     expect(r.json.data.equipo.some((x: any) => /Vera/.test(x.persona))).toBe(true);
     expect((await api(f.equipo.seguimiento.jwt, "GET", "/operacion/equipo/estado")).status).toBe(403);
   });
+
+  it("panorama: una sola lectura con ventas, pacientes, equipo y no cumplido; operativo no", async () => {
+    const r = await api(f.equipo.direccion.jwt, "GET", "/operacion/panorama");
+    expect(r.status).toBe(200);
+    const d = r.json.data;
+    expect(d.ventas.total.semana).toHaveProperty("monto");
+    expect(Array.isArray(d.personalCaja)).toBe(true);
+    expect(d.pacientes).toHaveProperty("casosAbiertos");
+    expect(d.equipo.some((x: any) => /Vera/.test(x.persona))).toBe(true);
+    expect(d.noCumplido).toHaveProperty("lista");
+    expect(JSON.stringify(d.pacientes)).not.toMatch(/fullName|phone/);
+    expect((await api(f.equipo.seguimiento.jwt, "GET", "/operacion/panorama")).status).toBe(403);
+  });
 });

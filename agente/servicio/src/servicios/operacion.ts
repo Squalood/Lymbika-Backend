@@ -67,6 +67,12 @@ const decisionCorta = (i: any) => ({
   clinica: Boolean(i.clinica),
 });
 
+/** Panorama de un vistazo (GET /operacion/panorama; Strapi decide quién lo ve): ventas, caja, pacientes, equipo y lo no cumplido. */
+export async function panorama(ctx: Contexto) {
+  const r = await ctx.strapi.get("/operacion/panorama");
+  return r?.data ?? null;
+}
+
 /** Estado de cada persona (GET /operacion/equipo/estado; Strapi decide quién lo ve). */
 export async function estadoEquipo(ctx: Contexto) {
   const r = await ctx.strapi.get("/operacion/equipo/estado");
