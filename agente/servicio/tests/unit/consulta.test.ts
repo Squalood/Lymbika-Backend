@@ -60,3 +60,40 @@ describe("consulta del doctor", () => {
     expect(r.receta).toHaveLength(1);
   });
 });
+
+// ── Agente de la consulta ──────────────────────────────────────────────────
+import { contextoConsulta, limpiarPlan } from "../../../../src/api/consulta/utils/agente-consulta.ts";
+
+describe("agente de la consulta", () => {
+  it("limpia el plan: vacíos fuera, documentos válidos, seguimiento solo con días", () => {
+    const p = limpiarPlan({
+      respuesta: "Listo",
+      paciente: { nombre: "Paciente Ficticio", edad: "", sexo: "X" },
+      campos: { motivo: "Tos", diagnostico: "" },
+      signos: { temp: "38", fc: "" },
+      recetaAgregar: [{ nombre: "Paracetamol", cantidad: 0 }, { nombre: "" }],
+      recetaQuitar: ["Ibuprofeno", ""],
+      documentos: [{ tipo: "incapacidad", dias: 3, desde: "mañana" }, { tipo: "receta" }, { tipo: "constancia", horaEntrada: "9:30", horaSalida: "nueve" }],
+      seguimiento: { dias: 0, motivo: "x" },
+      referencia: { especialidad: "", motivo: "x" },
+      avisos: ["a", "b", "c", "d"],
+      preguntas: [],
+    });
+    expect(p.paciente).toEqual({ nombre: "Paciente Ficticio" });
+    expect(p.campos).toEqual({ motivo: "Tos" });
+    expect(p.recetaAgregar).toHaveLength(1);
+    expect(p.recetaAgregar[0].cantidad).toBe(1);
+    expect(p.recetaQuitar).toEqual(["Ibuprofeno"]);
+    expect(p.documentos).toEqual([{ tipo: "incapacidad", dias: 3 }, { tipo: "constancia", horaEntrada: "9:30" }]);
+    expect(p.seguimiento).toBeNull();
+    expect(p.referencia).toBeNull();
+    expect(p.avisos).toHaveLength(3);
+  });
+
+  it("el contexto lleva lo clínico y la receta, nunca el teléfono", () => {
+    const t = contextoConsulta({ pacienteNombre: "Paciente Ficticio", pacienteTelefono: "6560000123", alergias: "Penicilina", receta: [{ nombre: "Paracetamol", frecuencia: "cada 8 horas" }] }, "2026-12-17");
+    expect(t).toContain("alergias: Penicilina");
+    expect(t).toContain("Paracetamol, cada 8 horas");
+    expect(t).not.toContain("6560000123");
+  });
+});

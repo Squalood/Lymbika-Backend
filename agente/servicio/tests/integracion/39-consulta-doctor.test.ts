@@ -57,6 +57,21 @@ describe("prueba 39: consulta del doctor", () => {
     expect((await api(s.usuarios.esp1.jwt, "POST", `/consultas/${id}/pedido`, { data: { farmacia: "noexiste000000000000000" } })).status).toBe(400);
   });
 
+  it("agente simulado: ordena lo revuelto en un plan sin guardar nada; otro doctor no entra", async () => {
+    const antes = (await api(s.usuarios.esp1.jwt, "GET", `/consultas/${id}`)).json.data.documentos?.length ?? 0;
+    const r = await api(s.usuarios.esp1.jwt, "POST", `/consultas/${id}/agente`, { data: { mensaje: "masculino 45 años garganta 3 días 38 de fiebre, paracetamol c/8 3 días, incapacidad 3 días, revisión en una semana", simular: "ok" } });
+    expect(r.status).toBe(200);
+    expect(r.json.data.respuesta).toBeTruthy();
+    expect(r.json.data.recetaAgregar[0].nombre).toBe("Paracetamol");
+    expect(r.json.data.documentos[0]).toMatchObject({ tipo: "incapacidad", dias: 3 });
+    expect(r.json.data.seguimiento).toMatchObject({ dias: 7 });
+    expect(r.json.data.productos).toHaveLength(1);
+    const c = await api(s.usuarios.esp1.jwt, "GET", `/consultas/${id}`);
+    expect(c.json.data.documentos?.length ?? 0).toBe(antes);
+    expect((await api(s.usuarios.esp2.jwt, "POST", `/consultas/${id}/agente`, { data: { mensaje: "hola doctor", simular: "ok" } })).status).toBe(404);
+    expect((await api(s.usuarios.esp1.jwt, "POST", `/consultas/${id}/agente`, { data: { mensaje: "garganta", simular: "falla" } })).status).toBeGreaterThanOrEqual(400);
+  });
+
   it("el POS sin permiso de ventas no entra a los pedidos", async () => {
     expect((await api(s.usuarios.esp1.jwt, "GET", "/consultas/pos/pedidos?farmacia=abcdefghijklmnopqrstuvwx")).status).toBe(403);
   });
