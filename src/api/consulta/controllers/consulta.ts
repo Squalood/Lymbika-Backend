@@ -29,6 +29,7 @@ import {
   type Seguimiento,
 } from "../utils/consulta";
 import { estructurarDictado } from "../utils/dictado";
+import { contextoConsulta, pensarConsulta } from "../utils/agente-consulta";
 
 // `as any` hasta que `strapi develop` regenere types/generated con la colección nueva.
 const UID = "api::consulta.consulta" as any;
@@ -78,6 +79,38 @@ async function siguienteFolio(anio: number): Promise<string> {
 async function documentoPorId(uid: string, documentId: unknown) {
   if (typeof documentId !== "string" || !ID.test(documentId)) return null;
   return strapi.db.query(uid).findOne({ where: { documentId }, select: ["id", "documentId"] });
+}
+
+/**
+ * Productos de la farmacia por nombre, sal o indicación, con existencia en la
+ * farmacia elegida (o central) y precio. Lo que hay va primero.
+ */
+async function buscarProductos(q: string, farmacia: string | null) {
+  const filas = await strapi.db.query("api::product.product").findMany({
+    where: {
+      publishedAt: { $notNull: true },
+      $or: [{ productName: { $containsi: q } }, { sal: { $containsi: q } }, { indicaciones: { nombre: { $containsi: q } } }],
+    },
+    select: ["documentId", "productName", "sal", "price", "priceMember", "conReceta", "stock_central", "posologia", "contenidoCantidad", "contenidoUnidad", "formaFarmaceutica"],
+    populate: farmacia ? { pharmacy_stocks: { select: ["stock"], where: { pharmacy: { documentId: farmacia } } } } : {},
+    limit: 40,
+  });
+  const vistos = new Set<string>();
+  return filas
+    .filter((p: any) => !vistos.has(p.documentId) && vistos.add(p.documentId))
+    .map((p: any) => ({
+      documentId: p.documentId,
+      nombre: p.productName,
+      sal: p.sal ?? null,
+      presentacion: [p.formaFarmaceutica, p.contenidoCantidad ? `${p.contenidoCantidad} ${p.contenidoUnidad ?? ""}`.trim() : null].filter(Boolean).join(" · ") || null,
+      precio: p.price ?? null,
+      precioMiembro: p.priceMember ?? null,
+      conReceta: Boolean(p.conReceta),
+      posologia: p.posologia ?? null,
+      existencia: farmacia ? (p.pharmacy_stocks ?? []).reduce((s: number, x: any) => s + (Number(x.stock) || 0), 0) : Number(p.stock_central) || 0,
+    }))
+    .sort((x: any, y: any) => Number(y.existencia > 0) - Number(x.existencia > 0) || x.nombre.localeCompare(y.nombre))
+    .slice(0, 15);
 }
 
 export default factories.createCoreController("api::consulta.consulta" as any, () => ({
@@ -296,6 +329,40 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
   },
 
   /**
+   * Agente de la consulta: el doctor escribe o dicta todo revuelto y aquí se
+   * ordena en un plan para la consulta abierta. No guarda nada: la pantalla
+   * lo aplica (con deshacer) y el doctor confirma seguimiento y referencia.
+   * Cada medicamento dictado se busca en la farmacia para traer producto,
+   * existencia y precio.
+   */
+  async agente(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const c = await consultaVisible(a, ctx.params.id);
+    if (!c) return ctx.notFound("Consulta no encontrada.");
+    const body = ctx.request.body?.data ?? {};
+    const mensaje = texto(body.mensaje, 8000);
+    if (!mensaje || mensaje.length < 3) return ctx.badRequest("Escribe o dicta qué necesitas.");
+    const farmacia = typeof body.farmacia === "string" && ID.test(body.farmacia) ? body.farmacia : null;
+    try {
+      const { plan } = await pensarConsulta(mensaje, contextoConsulta(c, hoyLocal()), body.simular);
+      const productos = await Promise.all(
+        plan.recetaAgregar.map(async (l) => {
+          const q = l.nombre.split(/\s+/).slice(0, 2).join(" ");
+          const encontrados = q.length >= 3 ? await buscarProductos(q, farmacia) : [];
+          const p = encontrados[0] ?? null;
+          return p ? { documentId: p.documentId, nombre: p.nombre, presentacion: p.presentacion, precio: p.precio, existencia: p.existencia } : null;
+        }),
+      );
+      plan.recetaAgregar = plan.recetaAgregar.map((l, i) => (productos[i] ? { ...l, producto: productos[i]!.documentId } : l));
+      ctx.body = { data: { ...plan, productos } };
+    } catch (error: any) {
+      if (error instanceof ModeloNoDisponible) return ctx.serviceUnavailable?.("El agente no está disponible ahora; captura a mano.") ?? ctx.badRequest("El agente no está disponible ahora; captura a mano.");
+      throw error;
+    }
+  },
+
+  /**
    * Productos de la farmacia para la receta: por nombre, sal o indicación, con
    * existencia en la farmacia elegida y precio. Lo que hay va primero.
    */
@@ -308,31 +375,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
       return;
     }
     const farmacia = typeof ctx.query?.farmacia === "string" && ID.test(ctx.query.farmacia) ? ctx.query.farmacia : null;
-    const filas = await strapi.db.query("api::product.product").findMany({
-      where: {
-        publishedAt: { $notNull: true },
-        $or: [{ productName: { $containsi: q } }, { sal: { $containsi: q } }, { indicaciones: { nombre: { $containsi: q } } }],
-      },
-      select: ["documentId", "productName", "sal", "price", "priceMember", "conReceta", "stock_central", "posologia", "contenidoCantidad", "contenidoUnidad", "formaFarmaceutica"],
-      populate: farmacia ? { pharmacy_stocks: { select: ["stock"], where: { pharmacy: { documentId: farmacia } } } } : {},
-      limit: 40,
-    });
-    const vistos = new Set<string>();
-    const lista = filas
-      .filter((p: any) => !vistos.has(p.documentId) && vistos.add(p.documentId))
-      .map((p: any) => ({
-        documentId: p.documentId,
-        nombre: p.productName,
-        sal: p.sal ?? null,
-        presentacion: [p.formaFarmaceutica, p.contenidoCantidad ? `${p.contenidoCantidad} ${p.contenidoUnidad ?? ""}`.trim() : null].filter(Boolean).join(" · ") || null,
-        precio: p.price ?? null,
-        precioMiembro: p.priceMember ?? null,
-        conReceta: Boolean(p.conReceta),
-        posologia: p.posologia ?? null,
-        existencia: farmacia ? (p.pharmacy_stocks ?? []).reduce((s: number, x: any) => s + (Number(x.stock) || 0), 0) : Number(p.stock_central) || 0,
-      }))
-      .sort((x: any, y: any) => Number(y.existencia > 0) - Number(x.existencia > 0) || x.nombre.localeCompare(y.nombre))
-      .slice(0, 15);
+    const lista = await buscarProductos(q, farmacia);
     ctx.body = { data: lista };
   },
 
