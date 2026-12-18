@@ -24,6 +24,9 @@
     },
     "proyectos": {
       "type": "json"
+    },
+    "puntos": {
+      "type": "json"
     }
   }
 }

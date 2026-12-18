@@ -91,7 +91,9 @@ export function leerConfig(): Config {
     maxCostoUsd: numero("AGENTE_MAX_COSTO_USD", 1),
     esfuerzo: (ESFUERZOS as readonly string[]).includes(process.env.AGENTE_ESFUERZO?.trim() ?? "")
       ? (process.env.AGENTE_ESFUERZO!.trim() as Esfuerzo)
-      : "high",
+      : // «medium» (dic-2026): con "high" las respuestas de dirección tardaban mucho; el panorama
+        // ya llega armado en una sola lectura, así que razonar en medio alcanza. AGENTE_ESFUERZO lo sube.
+        "medium",
     dirDatos: process.env.AGENTE_DIR_DATOS?.trim() || ".datos",
     claveServidor,
     origenesPermitidos: (process.env.AGENTE_ORIGENES ?? "http://localhost:3000").split(",").map((s) => s.trim()).filter(Boolean),

@@ -138,7 +138,15 @@ export function armarPanorama(e: EntradaPanorama) {
   };
 
   // ── Equipo y lo no cumplido ──────────────────────────────────────────
-  const equipo: FilaEquipo[] = estadoEquipo(s, e.equipo, hoy, e.listas);
+  // Qué cerró cada quien en la semana (de un caso: folio y tipo, sin paciente).
+  const hecho = (id: number) =>
+    s.tareas
+      .filter((t) => t.responsableId === id && t.estado === "hecha" && t.completadaEn && del(t.completadaEn) >= desde7)
+      .sort((a, b) => (b.completadaEn! > a.completadaEn! ? 1 : -1))
+      .slice(0, 8)
+      .map((t) => (t.confidencial ? "Tarea confidencial" : t.casoDocumentId ? `${t.folio ?? "Caso"}: ${t.tipo}` : t.titulo.slice(0, 100)));
+  const porDoc = new Map(e.equipo.map((m) => [m.documentId, m.id]));
+  const equipo: Array<FilaEquipo & { hechoSemana: string[] }> = estadoEquipo(s, e.equipo, hoy, e.listas).map((f) => ({ ...f, hechoSemana: hecho(porDoc.get(f.documentId) ?? -1) }));
   const nombre = new Map(e.equipo.map((m) => [m.id, m.nombre]));
   const vencidas = s.tareas.filter((t) => abierta(t.estado) && diasAtraso(t, hoy) > 0).sort((a, b) => diasAtraso(b, hoy) - diasAtraso(a, hoy));
   const noCumplido = vencidas.slice(0, MAX_NO_CUMPLIDO).map((t) => {

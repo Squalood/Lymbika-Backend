@@ -80,6 +80,8 @@ export type EstudioOp = {
   tipo: string;
   estado: string;
   fechaPrometida: string | null;
+  /** Cuándo se pidió (puntos físicos: estudios de la semana). */
+  createdAt?: string | null;
   requerido: boolean;
   casoDocumentId: string | null;
   folio: string | null;
@@ -131,7 +133,7 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       populate: { responsable: { select: ["id"] }, responsableSugerido: { select: ["id"] }, autor: { select: ["id"] }, caso: { select: ["documentId", "caseNumber"] } },
     }),
     strapi.db.query("api::estudio.estudio").findMany({
-      select: ["documentId", "tipo", "estado", "fechaPrometida", "requeridoParaCirugia"],
+      select: ["documentId", "tipo", "estado", "fechaPrometida", "requeridoParaCirugia", "createdAt"],
       populate: { caso: { select: ["documentId", "caseNumber"] }, responsable: { select: ["id"] } },
     }),
     strapi.db.query("api::actividad.actividad").findMany({
@@ -232,6 +234,7 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       tipo: e.tipo,
       estado: e.estado,
       fechaPrometida: e.fechaPrometida ?? null,
+      createdAt: iso(e.createdAt),
       requerido: e.requeridoParaCirugia !== false,
       casoDocumentId: e.caso?.documentId ?? null,
       folio: e.caso?.caseNumber ?? null,
