@@ -142,7 +142,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     const a = await acceso(ctx);
     if (!a) return;
     // En paralelo: son cuatro lecturas independientes y la pantalla espera a todas.
-    const [[ultima], doctor, farmacias, consultas] = await Promise.all([
+    const [[ultima], doctor, farmacias, consultas, [conFarmacia]] = await Promise.all([
       strapi.documents(UID).findMany({
         filters: { autor: { id: a.userId }, membrete: { $notNull: true } } as any,
         fields: ["membrete"],
@@ -159,11 +159,22 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
             limit: 20,
           })
         : Promise.resolve([]),
+      // Farmacia por omisión del doctor: la de su última receta enviada (dic-2026, Dr. Parra: que el
+      // doctor no tenga que elegirla). Sin schema nuevo: se aprende de lo que ya hizo.
+      strapi.db.query("api::consulta.consulta").findMany({
+        where: { autor: { id: a.userId }, farmacia: { id: { $notNull: true } } },
+        select: ["id"],
+        populate: { farmacia: { select: ["documentId", "estado"] } },
+        orderBy: { id: "desc" },
+        limit: 1,
+      }),
     ]);
+    const activa = (id?: string) => (id && farmacias.some((f: any) => f.documentId === id) ? id : null);
     ctx.body = {
       data: {
         membrete: ultima?.membrete ?? { nombre: doctor?.doctorName ?? a.nombre, especialidad: doctor?.credentials ?? null, direccion: doctor?.location ?? null },
         farmacias,
+        farmaciaPorOmision: activa(conFarmacia?.farmacia?.documentId) ?? (farmacias.length === 1 ? farmacias[0].documentId : null),
         cobros: consultas.map((s: any) => ({ documentId: s.documentId, nombre: s.medical_service?.name ?? "Consulta", precio: s.price })),
       },
     };
