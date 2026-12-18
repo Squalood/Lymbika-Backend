@@ -15,6 +15,7 @@ export default {
     { method: 'GET', path: '/operacion/avisos', handler: 'operacion.avisos', config: leer },
     { method: 'GET', path: '/operacion/equipo/carga', handler: 'operacion.carga', config: leer },
     { method: 'GET', path: '/operacion/equipo/estado', handler: 'operacion.estadoEquipo', config: leer },
+    { method: 'GET', path: '/operacion/panorama', handler: 'operacion.panorama', config: leer },
     { method: 'GET', path: '/operacion/equipo', handler: 'operacion.equipo', config: leer },
     { method: 'POST', path: '/operacion/alertas', handler: 'operacion.alerta', config: escribir },
     { method: 'POST', path: '/operacion/escalar', handler: 'operacion.escalar', config: escribir },

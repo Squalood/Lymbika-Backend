@@ -16,6 +16,7 @@
  */
 
 import { estadoEquipo } from "../utils/estado-equipo";
+import { cargarPanorama } from "../utils/panorama";
 import { FORMATO_OPKEY, casoVisible, doctorDelUsuario, esFechaValida, filtroCasoDeDoctor } from "../../case/utils/alcance";
 import { nombrePaciente } from "../utils/pacientes";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
@@ -409,6 +410,22 @@ export default {
     const filas = await strapi.db.query("api::entrega.entrega").findMany({ where: { tipo: "grupo", fecha: hoy }, select: ["contenido"], populate: { destinatario: { select: ["id"] } } });
     const listas = new Map<number, any>(filas.filter((f: any) => f.destinatario?.id).map((f: any) => [f.destinatario.id, f.contenido?.lista ?? null]));
     ctx.body = { data: { fecha: hoy, equipo: estadoEquipo(s, equipo, hoy, listas), fuente: "Tareas, registros y respuestas del grupo de WhatsApp." } };
+  },
+
+  /** Panorama de un vistazo (panorama.ts): ventas, personal de caja, pacientes, equipo y lo no cumplido. Solo dirección o supervisión. */
+  async panorama(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    const m = await miembroPorId(strapi, user.id);
+    if (!m || !(["direccion", "direccion_medica", "control"].includes(m.nivel))) return ctx.forbidden("Solo dirección o supervisión.");
+    const hoy = hoyLocal();
+    const [equipo, snapshot, filas] = await Promise.all([
+      cargarEquipo(strapi),
+      cargarSnapshot(strapi, hoy),
+      strapi.db.query("api::entrega.entrega").findMany({ where: { tipo: "grupo", fecha: hoy }, select: ["contenido"], populate: { destinatario: { select: ["id"] } } }),
+    ]);
+    const listas = new Map<number, any>(filas.filter((f: any) => f.destinatario?.id).map((f: any) => [f.destinatario.id, f.contenido?.lista ?? null]));
+    ctx.body = { data: await cargarPanorama(strapi, hoy, { snapshot, equipo, listas }) };
   },
 
   async alerta(ctx) {

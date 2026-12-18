@@ -41,6 +41,7 @@ import {
   esquemaProponerEstudio,
   listarEstudios,
   estadoEquipo,
+  panorama,
   misPendientes,
   proponerEstudio,
 } from "../servicios/operacion.ts";
@@ -85,6 +86,7 @@ export const HERRAMIENTAS = [
   "reporte_origen",
   "mis_pendientes",
   "estado_equipo",
+  "panorama",
   "contar_cirugias",
   "listar_estudios",
   "proponer_estudio",
@@ -343,6 +345,13 @@ export function crearHerramientas(ctx: Contexto) {
       "Una fila por persona del equipo (dirección, dirección médica o supervisión): si mandó su plan hoy por el grupo (plan = cosas en su lista; null = no mandó), abiertas, vencidas y la más atrasada, cerradas hoy y en 7 días, y su última actividad (tarea, registro o respuesta en el grupo). Úsala cuando dirección pida pendientes, cómo va el equipo o quién no ha avanzado.",
       {},
       () => ejecutar(() => estadoEquipo(ctx), "found", { lista: ctx.graficas, herramienta: "estado_equipo" }),
+      { annotations: { readOnlyHint: true } },
+    ),
+    tool(
+      "panorama",
+      "Todo de un vistazo para dirección o supervisión, en una sola llamada: ventas de cada farmacia (hoy, ayer, 7 días, ticket promedio, días sin venta, cajas sin corte), personal de caja (por el nombre que captura el POS: ventas hoy y 7 días, si abrió caja, cortes), pacientes en números (consultas por doctor, casos nuevos y abiertos por etapa, sin siguiente acción, cirugías de la semana, registros), una fila por persona del equipo, cuentas del personal sin perfil de jornada (no salen en equipo) y lo no cumplido: vencidas con qué son (paraQue), de quién, días de atraso y fecha de compromiso. Úsala primero con «¿qué hago?», «¿cómo vamos?», «¿qué pasó hoy?», «panorama» o pendientes de dirección.",
+      {},
+      () => ejecutar(() => panorama(ctx), "found", { lista: ctx.graficas, herramienta: "panorama" }),
       { annotations: { readOnlyHint: true } },
     ),
     tool(

@@ -1,0 +1,201 @@
+/**
+ * Panorama para dirección (dic-2026, pedido del Dr. Parra: «quiero ver cuántas
+ * ventas tuvo el punto, pacientes, qué hizo el personal, lo que no se ha
+ * cumplido y qué es, que sea más ágil»). Una sola lectura, sin IA, que junta lo
+ * que antes pedía varias herramientas seguidas (estado_equipo, mis_pendientes,
+ * resumen): así el asistente contesta en un paso y él agrega el consejo.
+ *
+ * - Ventas por farmacia: hoy, ayer y 7 días (número y monto), días hábiles sin
+ *   venta y cajas sin corte. Solo lectura del POS: no toca dinero ni stock.
+ * - Personal de caja: por `operador` de ventas y cajas. Mucha gente de farmacia
+ *   no tiene perfil de jornada (no entra a «equipo») y solo así aparece.
+ * - Pacientes: consultas del consultorio, casos nuevos y abiertos, casos sin
+ *   siguiente acción y registros del día (llamadas, cotizaciones…). Solo
+ *   números: ni nombres ni datos clínicos.
+ * - Equipo: la fila de estado-equipo por persona, más quién tiene cuenta del
+ *   equipo pero no perfil de jornada (para que nadie desaparezca en silencio).
+ * - No cumplido: vencidas con qué son (motivo o criterio), de quién, cuántos
+ *   días y si tienen fecha de compromiso; las confidenciales sin texto.
+ */
+
+import { CAMPOS_USUARIO, nombreDeUsuario } from "../../case/utils/alcance";
+import { diaLocal, sumarDias } from "../../case/utils/fechas";
+import type { Miembro } from "./equipo";
+import { estadoEquipo, type FilaEquipo } from "./estado-equipo";
+import type { Lista } from "./pm-grupo";
+import type { Snapshot } from "./snapshot";
+import { ESTADOS_ABIERTOS } from "./tipos";
+import { diasAtraso } from "./vencidos";
+
+export type VentaP = { fecha: string; total: number; operador: string | null; farmacia: string };
+export type CajaP = { fecha: string; estado: string; operador: string | null; cerro: string | null; farmacia: string };
+export type ConsultaP = { fecha: string; doctor: string | null };
+export type DetalleTarea = { motivo: string | null; criterio: string | null };
+export type EntradaPanorama = {
+  hoy: string;
+  farmacias: string[];
+  ventas: VentaP[];
+  cajas: CajaP[];
+  consultas: ConsultaP[];
+  snapshot: Snapshot;
+  equipo: Miembro[];
+  sinPerfil: string[];
+  listas: Map<number, Lista | null>;
+  detalles: Map<string, DetalleTarea>;
+};
+
+type Suma = { ventas: number; monto: number };
+const MAX_NO_CUMPLIDO = 15;
+const abierta = (estado: string) => (ESTADOS_ABIERTOS as readonly string[]).includes(estado);
+const sumar = (xs: Array<{ total: number }>): Suma => ({ ventas: xs.length, monto: Math.round(xs.reduce((a, v) => a + v.total, 0)) });
+const habil = (d: string) => new Date(`${d}T12:00:00Z`).getUTCDay() !== 0;
+const nombreCaja = (s: string | null) => (s ?? "").trim().replace(/\s+/g, " ") || "Sin nombre en el POS";
+
+export function armarPanorama(e: EntradaPanorama) {
+  const { hoy, snapshot: s } = e;
+  const ayer = sumarDias(hoy, -1);
+  const desde7 = sumarDias(hoy, -6);
+  const del = (fecha: string) => diaLocal(fecha);
+
+  // ── Ventas por farmacia ───────────────────────────────────────────────
+  const farmacias = e.farmacias.map((nombre) => {
+    const suyas = e.ventas.filter((v) => v.farmacia === nombre);
+    const semana = suyas.filter((v) => del(v.fecha) >= desde7);
+    const conVenta = new Set(suyas.map((v) => del(v.fecha)));
+    const sinVenta: string[] = [];
+    for (let d = desde7; d < hoy; d = sumarDias(d, 1)) if (habil(d) && !conVenta.has(d)) sinVenta.push(d);
+    const cajas = e.cajas.filter((c) => c.farmacia === nombre);
+    const s7 = sumar(semana);
+    return {
+      farmacia: nombre,
+      hoy: sumar(suyas.filter((v) => del(v.fecha) === hoy)),
+      ayer: sumar(suyas.filter((v) => del(v.fecha) === ayer)),
+      semana: s7,
+      ticketPromedio: s7.ventas ? Math.round(s7.monto / s7.ventas) : 0,
+      diasSinVenta: sinVenta,
+      cajaAbiertaHoy: cajas.some((c) => del(c.fecha) === hoy),
+      cajasSinCorte: cajas.filter((c) => c.estado === "Abierta" && del(c.fecha) < hoy).length,
+    };
+  });
+  const total = {
+    hoy: sumar(e.ventas.filter((v) => del(v.fecha) === hoy)),
+    ayer: sumar(e.ventas.filter((v) => del(v.fecha) === ayer)),
+    semana: sumar(e.ventas.filter((v) => del(v.fecha) >= desde7)),
+  };
+
+  // ── Personal de caja (por el nombre que captura el POS) ──────────────
+  const caja = new Map<string, { persona: string; farmacias: Set<string>; hoy: Suma; semana: Suma; ultimaVenta: string | null; abrioHoy: boolean; cortes7: number }>();
+  const fila = (n: string) => {
+    const k = nombreCaja(n).toLowerCase();
+    if (!caja.has(k)) caja.set(k, { persona: nombreCaja(n), farmacias: new Set(), hoy: { ventas: 0, monto: 0 }, semana: { ventas: 0, monto: 0 }, ultimaVenta: null, abrioHoy: false, cortes7: 0 });
+    return caja.get(k)!;
+  };
+  for (const v of e.ventas) {
+    if (del(v.fecha) < desde7) continue;
+    const f = fila(v.operador ?? "");
+    f.farmacias.add(v.farmacia);
+    f.semana.ventas++;
+    f.semana.monto += v.total;
+    if (del(v.fecha) === hoy) {
+      f.hoy.ventas++;
+      f.hoy.monto += v.total;
+    }
+    if (!f.ultimaVenta || f.ultimaVenta < v.fecha) f.ultimaVenta = v.fecha;
+  }
+  for (const c of e.cajas) {
+    if (del(c.fecha) < desde7) continue;
+    if (c.operador) {
+      const f = fila(c.operador);
+      f.farmacias.add(c.farmacia);
+      if (del(c.fecha) === hoy) f.abrioHoy = true;
+    }
+    if (c.cerro && c.estado === "Cerrada") fila(c.cerro).cortes7++;
+  }
+  const personalCaja = [...caja.values()]
+    .map((f) => ({ ...f, farmacias: [...f.farmacias], hoy: { ...f.hoy, monto: Math.round(f.hoy.monto) }, semana: { ...f.semana, monto: Math.round(f.semana.monto) } }))
+    .sort((a, b) => b.semana.monto - a.semana.monto);
+
+  // ── Pacientes (solo números) ──────────────────────────────────────────
+  const casos = s.casos;
+  const abiertos = casos.filter((c) => c.abierto);
+  const porEtapa: Record<string, number> = {};
+  for (const c of abiertos) porEtapa[c.estado] = (porEtapa[c.estado] ?? 0) + 1;
+  const registros7: Record<string, number> = {};
+  for (const a of s.actividades) if (a.tipoRegistro && del(a.fecha) >= desde7) registros7[a.tipoRegistro] = (registros7[a.tipoRegistro] ?? 0) + 1;
+  const porDoctor: Record<string, number> = {};
+  for (const c of e.consultas) if (del(c.fecha) >= desde7) porDoctor[c.doctor ?? "Sin doctor"] = (porDoctor[c.doctor ?? "Sin doctor"] ?? 0) + 1;
+  const pacientes = {
+    consultasHoy: e.consultas.filter((c) => del(c.fecha) === hoy).length,
+    consultas7: e.consultas.filter((c) => del(c.fecha) >= desde7).length,
+    consultasPorDoctor7: porDoctor,
+    casosNuevosHoy: casos.filter((c) => del(c.createdAt) === hoy).length,
+    casosNuevos7: casos.filter((c) => del(c.createdAt) >= desde7).length,
+    casosAbiertos: abiertos.length,
+    casosPorEtapa: porEtapa,
+    casosSinSiguienteAccion: abiertos.filter((c) => !c.nextAction).length,
+    cirugiasProximas7: abiertos.filter((c) => c.surgeryDate && c.surgeryDate >= hoy && c.surgeryDate <= sumarDias(hoy, 7)).length,
+    registros7,
+  };
+
+  // ── Equipo y lo no cumplido ──────────────────────────────────────────
+  const equipo: FilaEquipo[] = estadoEquipo(s, e.equipo, hoy, e.listas);
+  const nombre = new Map(e.equipo.map((m) => [m.id, m.nombre]));
+  const vencidas = s.tareas.filter((t) => abierta(t.estado) && diasAtraso(t, hoy) > 0).sort((a, b) => diasAtraso(b, hoy) - diasAtraso(a, hoy));
+  const noCumplido = vencidas.slice(0, MAX_NO_CUMPLIDO).map((t) => {
+    const d = e.detalles.get(t.documentId);
+    return {
+      documentId: t.documentId,
+      que: t.confidencial ? "Tarea confidencial" : t.titulo,
+      paraQue: t.confidencial ? null : (d?.motivo || d?.criterio || null)?.slice(0, 300) ?? null,
+      responsable: t.responsableId ? nombre.get(t.responsableId) ?? "Fuera del equipo" : null,
+      proyecto: t.proyecto ?? null,
+      diasAtraso: diasAtraso(t, hoy),
+      fechaCompromiso: t.fechaCompromiso ?? null,
+      bloqueada: t.estado === "bloqueada",
+    };
+  });
+
+  return {
+    fecha: hoy,
+    ventas: { total, farmacias },
+    personalCaja,
+    pacientes,
+    equipo,
+    sinPerfilDeEquipo: e.sinPerfil,
+    noCumplido: { vencidas: vencidas.length, sinResponsable: s.tareas.filter((t) => abierta(t.estado) && !t.responsableId).length, lista: noCumplido },
+    fuente: "POS (ventas y cajas), consultas, casos, tareas, registros y el grupo de WhatsApp. Lo que no se registra no aparece.",
+  };
+}
+
+/** Lee lo que armarPanorama necesita, en paralelo (una sola ida a la base por colección). */
+export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot: Snapshot; equipo: Miembro[]; listas: Map<number, Lista | null> }) {
+  const desde = `${sumarDias(hoy, -8)}T00:00:00.000Z`;
+  const vencidas = base.snapshot.tareas.filter((t) => abierta(t.estado) && diasAtraso(t, hoy) > 0).map((t) => t.documentId);
+  const enEquipo = new Set(base.equipo.map((m) => m.id));
+  const [farmacias, ventas, cajas, consultas, detalles, cuentas] = await Promise.all([
+    strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { estado: "activo" }, select: ["nombre"], limit: 200 }),
+    strapi.db.query("api::venta-pos.venta-pos").findMany({ where: { fecha: { $gte: desde } }, select: ["fecha", "total", "operador", "estado"], populate: { pharmacies: { select: ["nombre"] } }, limit: 50000 }),
+    strapi.db.query("api::caja-pos.caja-pos").findMany({ where: { fecha: { $gte: `${sumarDias(hoy, -30)}T00:00:00.000Z` } }, select: ["fecha", "estado", "operador", "closedBy"], populate: { pharmacy: { select: ["nombre"] } }, limit: 2000 }),
+    strapi.db.query("api::consulta.consulta").findMany({ where: { fecha: { $gte: desde } }, select: ["fecha"], populate: { doctor: { select: ["doctorName"] } }, limit: 5000 }).catch(() => []),
+    vencidas.length ? strapi.db.query("api::tarea.tarea").findMany({ where: { documentId: { $in: vencidas.slice(0, 200) } }, select: ["documentId", "motivo", "criterio"] }) : [],
+    // Cuentas del personal (rol que no es de cliente) que no salen en «equipo»:
+    // sin horas de jornada o con rol solo de POS (cajeros).
+    strapi.db.query("plugin::users-permissions.user").findMany({ where: { blocked: { $ne: true }, role: { type: { $notIn: ["authenticated", "public"] } } }, select: [...CAMPOS_USUARIO, "nivelEquipo"], populate: { role: { select: ["name"] } }, limit: 500 }).catch(() => []),
+  ]);
+  const iso = (v: any) => new Date(v).toISOString();
+  return armarPanorama({
+    hoy,
+    farmacias: farmacias.map((f: any) => f.nombre ?? "Farmacia"),
+    // Las canceladas no cuentan como venta.
+    ventas: ventas
+      .filter((v: any) => v.estado !== "cancelada")
+      .map((v: any) => ({ fecha: iso(v.fecha), total: Number(v.total ?? 0), operador: v.operador ?? null, farmacia: v.pharmacies?.[0]?.nombre ?? "Sin farmacia" })),
+    cajas: cajas.map((c: any) => ({ fecha: iso(c.fecha), estado: c.estado, operador: c.operador ?? null, cerro: c.closedBy ?? null, farmacia: c.pharmacy?.nombre ?? "Sin farmacia" })),
+    consultas: consultas.map((c: any) => ({ fecha: iso(c.fecha), doctor: c.doctor?.doctorName ?? null })),
+    snapshot: base.snapshot,
+    equipo: base.equipo,
+    sinPerfil: cuentas.filter((u: any) => !enEquipo.has(u.id) && u.nivelEquipo !== "direccion").map((u: any) => `${nombreDeUsuario(u)}${u.role?.name ? ` (${u.role.name})` : ""}`),
+    listas: base.listas,
+    detalles: new Map(detalles.map((d: any) => [d.documentId, { motivo: d.motivo ?? null, criterio: d.criterio ?? null }])),
+  });
+}
