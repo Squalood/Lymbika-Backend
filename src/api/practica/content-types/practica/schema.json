@@ -1,0 +1,24 @@
+{
+  "kind": "collectionType",
+  "collectionName": "practicas",
+  "info": {
+    "singularName": "practica",
+    "pluralName": "practicas",
+    "displayName": "Práctica",
+    "description": "Cada vez que un doctor abre su práctica desde el consultorio (dic-2026): en camino (con hora estimada de llegada), activa (consultorio o videollamada) y cerrada. Registro de horas para el equipo; la página pública solo ve el estado y la hora estimada."
+  },
+  "options": { "draftAndPublish": false },
+  "pluginOptions": {},
+  "attributes": {
+    "doctor": { "type": "relation", "relation": "manyToOne", "target": "api::doctor.doctor" },
+    "autor": { "type": "relation", "relation": "manyToOne", "target": "plugin::users-permissions.user" },
+    "estado": { "type": "enumeration", "enum": ["en_camino", "activa", "cerrada"], "default": "activa", "required": true },
+    "modalidad": { "type": "enumeration", "enum": ["consultorio", "videollamada"], "default": "consultorio", "required": true },
+    "abiertaEn": { "type": "datetime", "required": true },
+    "llegadaEstimada": { "type": "datetime" },
+    "llegoEn": { "type": "datetime" },
+    "cerradaEn": { "type": "datetime" },
+    "cierreAutomatico": { "type": "boolean", "default": false },
+    "eventos": { "type": "json" }
+  }
+}
