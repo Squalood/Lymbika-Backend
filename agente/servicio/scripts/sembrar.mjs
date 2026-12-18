@@ -67,6 +67,11 @@ async function crearUsuario(username, rol, nombre, doctorId = null) {
   return { id: u.id, documentId: u.documentId, username, jwt };
 }
 
+// Como en producción, el rol Public lee las fichas de doctor (lymbika.com las muestra sin
+// sesión); `/practicas/publico` entra con ese permiso (prueba 40).
+const rolPublico = await strapi.db.query("plugin::users-permissions.role").findOne({ where: { type: "public" } });
+if (rolPublico) await strapi.db.query("plugin::users-permissions.permission").create({ data: { action: "api::doctor.doctor.find", role: rolPublico.id } });
+
 const coordinacion = await crearRol("Coordinación (prueba)", "coordinacion-prueba");
 const especialista = await crearRol("Especialista (prueba)", "especialista-prueba");
 
