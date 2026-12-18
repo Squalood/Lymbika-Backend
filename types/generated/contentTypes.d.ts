@@ -1950,6 +1950,7 @@ export interface ApiOperacionAjusteOperacion extends Struct.SingleTypeSchema {
     > &
       Schema.Attribute.Private;
     proyectos: Schema.Attribute.JSON;
+    puntos: Schema.Attribute.JSON;
     publishedAt: Schema.Attribute.DateTime;
     rutinas: Schema.Attribute.JSON;
     ultimasCorridas: Schema.Attribute.JSON;

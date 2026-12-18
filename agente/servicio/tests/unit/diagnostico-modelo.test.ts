@@ -88,13 +88,13 @@ describe("configuración con variables vacías (panel de Render)", () => {
     expect(c.modelo).toBe("claude-opus-5-5");
     expect(c.maxTurnos).toBe(20);
     expect(c.maxCostoUsd).toBe(1);
-    expect(c.esfuerzo).toBe("high");
+    expect(c.esfuerzo).toBe("medium");
     expect(c.claveServidor).toBeNull(); // sin clave entre servidores el servicio sigue funcionando (local)
   });
 
-  it("esfuerzo inválido → high; válido se respeta", () => {
+  it("esfuerzo inválido → medium; válido se respeta", () => {
     Object.assign(process.env, { STRAPI_URL: "http://x", AGENTE_SECRETO_PROPUESTAS: "s".repeat(40), AGENTE_ESFUERZO: "maximo" });
-    expect(leerConfig().esfuerzo).toBe("high");
+    expect(leerConfig().esfuerzo).toBe("medium");
     process.env.AGENTE_ESFUERZO = "max";
     expect(leerConfig().esfuerzo).toBe("max");
   });

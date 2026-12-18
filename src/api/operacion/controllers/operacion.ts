@@ -17,7 +17,8 @@
 
 import { estadoEquipo } from "../utils/estado-equipo";
 import { cargarPanorama } from "../utils/panorama";
-import { FORMATO_OPKEY, casoVisible, doctorDelUsuario, esFechaValida, filtroCasoDeDoctor } from "../../case/utils/alcance";
+import { cargarDatosPuntos, claveDe, leerPuntos, puntosDe, resolverNombres, resumenPunto, type Punto } from "../utils/puntos";
+import { CAMPOS_USUARIO, FORMATO_OPKEY, casoVisible, nombreDeUsuario, doctorDelUsuario, esFechaValida, filtroCasoDeDoctor } from "../../case/utils/alcance";
 import { nombrePaciente } from "../utils/pacientes";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { alertarUrgencia, escalar, type TipoEscalamiento } from "../utils/alertas";
@@ -412,20 +413,115 @@ export default {
     ctx.body = { data: { fecha: hoy, equipo: estadoEquipo(s, equipo, hoy, listas), fuente: "Tareas, registros y respuestas del grupo de WhatsApp." } };
   },
 
-  /** Panorama de un vistazo (panorama.ts): ventas, personal de caja, pacientes, equipo y lo no cumplido. Solo dirección o supervisión. */
+  /**
+   * Panorama de un vistazo (panorama.ts) con los puntos físicos (puntos.ts).
+   * Dirección y dirección médica: todo. Supervisión: sin montos ni puntos (el
+   * dinero de cada punto lo ve su doctora responsable con /operacion/puntos).
+   */
   async panorama(ctx) {
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();
     const m = await miembroPorId(strapi, user.id);
     if (!m || !(["direccion", "direccion_medica", "control"].includes(m.nivel))) return ctx.forbidden("Solo dirección o supervisión.");
     const hoy = hoyLocal();
-    const [equipo, snapshot, filas] = await Promise.all([
+    const [equipo, snapshot, filas, ajustes] = await Promise.all([
       cargarEquipo(strapi),
       cargarSnapshot(strapi, hoy),
       strapi.db.query("api::entrega.entrega").findMany({ where: { tipo: "grupo", fecha: hoy }, select: ["contenido"], populate: { destinatario: { select: ["id"] } } }),
+      leerAjustes(strapi),
     ]);
     const listas = new Map<number, any>(filas.filter((f: any) => f.destinatario?.id).map((f: any) => [f.destinatario.id, f.contenido?.lista ?? null]));
-    ctx.body = { data: await cargarPanorama(strapi, hoy, { snapshot, equipo, listas }) };
+    const supervision = m.nivel === "control";
+    const puntos = leerPuntos(ajustes.puntos);
+    const [p, datos] = await Promise.all([
+      cargarPanorama(strapi, hoy, { snapshot, equipo, listas }),
+      !supervision && puntos.length ? cargarDatosPuntos(strapi, hoy, snapshot) : null,
+    ]);
+    if (supervision) {
+      // Supervisión ve qué se hizo y lo de farmacia (días sin venta, cajas), no el dinero.
+      const sinMonto = (x: { ventas: number }) => ({ ventas: x.ventas });
+      ctx.body = {
+        data: {
+          ...p,
+          ventas: { total: { hoy: sinMonto(p.ventas.total.hoy), ayer: sinMonto(p.ventas.total.ayer), semana: sinMonto(p.ventas.total.semana) }, farmacias: p.ventas.farmacias.map((f) => ({ farmacia: f.farmacia, hoy: sinMonto(f.hoy), semana: sinMonto(f.semana), diasSinVenta: f.diasSinVenta, cajaAbiertaHoy: f.cajaAbiertaHoy, cajasSinCorte: f.cajasSinCorte })) },
+          personalCaja: p.personalCaja.map((x) => ({ persona: x.persona, farmacias: x.farmacias, hoy: sinMonto(x.hoy), semana: sinMonto(x.semana), ultimaVenta: x.ultimaVenta, abrioHoy: x.abrioHoy, cortes7: x.cortes7 })),
+          puntos: null,
+        },
+      };
+      return;
+    }
+    ctx.body = { data: { ...p, puntos: datos ? puntos.map((x) => resumenPunto(x, datos, hoy)) : [] } };
+  },
+
+  /** GET /operacion/puntos — dirección y dirección médica: todos; la responsable de un punto: el suyo, con su dinero. */
+  async puntos(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    const m = await miembroPorId(strapi, user.id);
+    const todos = leerPuntos((await leerAjustes(strapi)).puntos);
+    const visibles = m && (m.nivel === "direccion" || m.nivel === "direccion_medica") ? todos : puntosDe(todos, user.id);
+    if (!visibles.length) return ctx.forbidden(todos.length ? "No tienes un punto asignado." : "Aún no hay puntos configurados.");
+    const hoy = hoyLocal();
+    const s = await cargarSnapshot(strapi, hoy);
+    const datos = await cargarDatosPuntos(strapi, hoy, s);
+    ctx.body = { data: { fecha: hoy, puntos: visibles.map((p) => resumenPunto(p, datos, hoy)), configuracion: visibles, fuente: "POS (ventas y cajas), consultas, casos y estudios. Semana = últimos 7 días contra los 7 anteriores." } };
+  },
+
+  /**
+   * PUT /operacion/puntos — solo dirección. { data: { nombre, farmacias?, doctores?, responsables?, origen? } }
+   * con NOMBRES (el asistente los pasa tal cual los dice dirección); { data: { borrar: clave } } lo quita.
+   * Un nombre que no coincide con exactamente un registro no se adivina: no se guarda y se dice cuál.
+   */
+  async configurarPunto(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    const m = await miembroPorId(strapi, user.id);
+    if (m?.nivel !== "direccion") return ctx.forbidden("Solo dirección configura los puntos.");
+    const d = ctx.request.body?.data ?? {};
+    const ajustes = await leerAjustes(strapi);
+    const lista = leerPuntos(ajustes.puntos);
+    if (typeof d.borrar === "string") {
+      const resto = lista.filter((p) => p.clave !== d.borrar);
+      if (resto.length === lista.length) return ctx.notFound("Ese punto no existe.");
+      await guardarAjustes(strapi, { puntos: resto });
+      ctx.body = { data: { borrado: d.borrar, puntos: resto } };
+      return;
+    }
+    const nombre = typeof d.nombre === "string" ? d.nombre.trim().slice(0, 80) : "";
+    const clave = claveDe(nombre);
+    if (!nombre || clave.length < 2) return ctx.badRequest("Falta el nombre del punto.");
+    const arr = (x: unknown) => (Array.isArray(x) ? x.filter((v) => typeof v === "string" && v.trim()).map((v: string) => v.trim()).slice(0, 30) : null);
+    const previo = lista.find((p) => p.clave === clave);
+    const [farmacias, doctores, usuarios] = await Promise.all([
+      strapi.db.query("api::pharmacy.pharmacy").findMany({ select: ["documentId", "nombre"], limit: 500 }),
+      strapi.db.query("api::doctor.doctor").findMany({ select: ["documentId", "doctorName"], limit: 2000 }),
+      strapi.db.query("plugin::users-permissions.user").findMany({ where: { blocked: { $ne: true }, role: { type: { $notIn: ["authenticated", "public"] } } }, select: CAMPOS_USUARIO, limit: 1000 }),
+    ]);
+    const f = arr(d.farmacias) ? resolverNombres(arr(d.farmacias)!, farmacias, (x: any) => x.nombre ?? "") : null;
+    const dr = arr(d.doctores) ? resolverNombres(arr(d.doctores)!, doctores, (x: any) => x.doctorName ?? "") : null;
+    const r = arr(d.responsables) ? resolverNombres(arr(d.responsables)!, usuarios, (x: any) => nombreDeUsuario(x)) : null;
+    const noEncontrados = [...(f?.noEncontrados ?? []).map((x) => `farmacia ${x}`), ...(dr?.noEncontrados ?? []).map((x) => `doctor ${x}`), ...(r?.noEncontrados ?? []).map((x) => `responsable ${x}`)];
+    if (noEncontrados.length) return ctx.badRequest(`No se guardó: no identifiqué ${noEncontrados.join("; ")}. Dime el nombre como está en el sistema.`);
+    const punto: Punto = {
+      clave,
+      nombre,
+      farmacias: f ? f.ok.map((x: any) => x.documentId) : previo?.farmacias ?? [],
+      doctores: dr ? dr.ok.map((x: any) => x.documentId) : previo?.doctores ?? [],
+      responsables: r ? r.ok.map((x: any) => x.id) : previo?.responsables ?? [],
+      origen: arr(d.origen) ? arr(d.origen)!.map((x) => x.toLowerCase()).slice(0, 10) : previo?.origen ?? [],
+    };
+    const nueva = [...lista.filter((p) => p.clave !== clave), punto];
+    await guardarAjustes(strapi, { puntos: nueva });
+    ctx.body = {
+      data: {
+        punto: nombre,
+        farmacias: f ? f.ok.map((x: any) => x.nombre) : null,
+        doctores: dr ? dr.ok.map((x: any) => x.doctorName) : null,
+        responsables: r ? r.ok.map((x: any) => nombreDeUsuario(x)) : null,
+        origen: punto.origen,
+        nuevo: !previo,
+      },
+    };
   },
 
   async alerta(ctx) {
