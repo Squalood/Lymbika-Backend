@@ -50,6 +50,12 @@ describe("prueba 39: consulta del doctor", () => {
     expect(r.json.tarea).toBeTruthy();
   });
 
+  it("datos del consultorio traen la farmacia por omisión (sin farmacias en la semilla: null)", async () => {
+    const r = await api(s.usuarios.esp1.jwt, "GET", "/consultas/doctor/membrete");
+    expect(r.status).toBe(200);
+    expect(r.json.data).toHaveProperty("farmaciaPorOmision", null);
+  });
+
   it("dictado simulado acomoda los campos; pedido pide farmacia activa", async () => {
     const d = await api(s.usuarios.esp1.jwt, "POST", "/consultas/doctor/dictado", { data: { texto: "Paciente con dolor de garganta de tres días, temperatura 37.8", simular: "ok" } });
     expect(d.status).toBe(200);

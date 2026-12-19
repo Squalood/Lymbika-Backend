@@ -1112,6 +1112,90 @@ export interface ApiCompraPosCompraPos extends Struct.CollectionTypeSchema {
   };
 }
 
+export interface ApiConsultaConsulta extends Struct.CollectionTypeSchema {
+  collectionName: 'consultas';
+  info: {
+    description: 'Consulta m\u00E9dica capturada por el doctor (dic-2026): nota cl\u00EDnica, receta, documentos (certificados, constancias, referencias), pedido a la farmacia del POS y seguimientos. La ve su doctor y direcci\u00F3n m\u00E9dica.';
+    displayName: 'Consulta';
+    pluralName: 'consultas';
+    singularName: 'consulta';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    alergias: Schema.Attribute.Text;
+    antecedentes: Schema.Attribute.Text;
+    autor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    caso: Schema.Attribute.Relation<'manyToOne', 'api::case.case'>;
+    cobroConsulta: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::service-rate.service-rate'
+    >;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    diagnostico: Schema.Attribute.Text;
+    doctor: Schema.Attribute.Relation<'manyToOne', 'api::doctor.doctor'>;
+    documentos: Schema.Attribute.JSON;
+    estado: Schema.Attribute.Enumeration<['borrador', 'cerrada']> &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'borrador'>;
+    exploracion: Schema.Attribute.Text;
+    farmacia: Schema.Attribute.Relation<'manyToOne', 'api::pharmacy.pharmacy'>;
+    fecha: Schema.Attribute.DateTime;
+    folio: Schema.Attribute.String &
+      Schema.Attribute.Unique &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 20;
+      }>;
+    indicaciones: Schema.Attribute.Text;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::consulta.consulta'
+    > &
+      Schema.Attribute.Private;
+    membrete: Schema.Attribute.JSON;
+    motivo: Schema.Attribute.Text;
+    pacienteEdad: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 40;
+      }>;
+    pacienteNombre: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 160;
+      }>;
+    pacienteSexo: Schema.Attribute.Enumeration<['F', 'M', 'otro']>;
+    pacienteTelefono: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 30;
+      }>;
+    pedidoEn: Schema.Attribute.DateTime;
+    pedidoEstado: Schema.Attribute.Enumeration<
+      ['sin_pedido', 'pendiente', 'surtido', 'cancelado']
+    > &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'sin_pedido'>;
+    plan: Schema.Attribute.Text;
+    publishedAt: Schema.Attribute.DateTime;
+    receta: Schema.Attribute.JSON;
+    seguimientos: Schema.Attribute.JSON;
+    signos: Schema.Attribute.JSON;
+    surtidoEn: Schema.Attribute.DateTime;
+    surtidoPor: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 120;
+      }>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface ApiContextoEmpresaContextoEmpresa
   extends Struct.CollectionTypeSchema {
   collectionName: 'contextos_empresa';
@@ -2120,6 +2204,52 @@ export interface ApiPharmacyPharmacy extends Struct.CollectionTypeSchema {
     razonSocial: Schema.Attribute.String;
     rfc: Schema.Attribute.String;
     tarifas: Schema.Attribute.Component<'pharmacy.tarifa', true>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiPracticaPractica extends Struct.CollectionTypeSchema {
+  collectionName: 'practicas';
+  info: {
+    description: 'Cada vez que un doctor abre su pr\u00E1ctica desde el consultorio (dic-2026): en camino (con hora estimada de llegada), activa (consultorio o videollamada) y cerrada. Registro de horas para el equipo; la p\u00E1gina p\u00FAblica solo ve el estado y la hora estimada.';
+    displayName: 'Pr\u00E1ctica';
+    pluralName: 'practicas';
+    singularName: 'practica';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    abiertaEn: Schema.Attribute.DateTime & Schema.Attribute.Required;
+    autor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
+    cerradaEn: Schema.Attribute.DateTime;
+    cierreAutomatico: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    doctor: Schema.Attribute.Relation<'manyToOne', 'api::doctor.doctor'>;
+    estado: Schema.Attribute.Enumeration<['en_camino', 'activa', 'cerrada']> &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'activa'>;
+    eventos: Schema.Attribute.JSON;
+    llegadaEstimada: Schema.Attribute.DateTime;
+    llegoEn: Schema.Attribute.DateTime;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::practica.practica'
+    > &
+      Schema.Attribute.Private;
+    modalidad: Schema.Attribute.Enumeration<['consultorio', 'videollamada']> &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'consultorio'>;
+    publishedAt: Schema.Attribute.DateTime;
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -3710,6 +3840,7 @@ declare module '@strapi/strapi' {
       'api::category.category': ApiCategoryCategory;
       'api::clinic.clinic': ApiClinicClinic;
       'api::compra-pos.compra-pos': ApiCompraPosCompraPos;
+      'api::consulta.consulta': ApiConsultaConsulta;
       'api::contexto-empresa.contexto-empresa': ApiContextoEmpresaContextoEmpresa;
       'api::devolucion-pos.devolucion-pos': ApiDevolucionPosDevolucionPos;
       'api::doctor.doctor': ApiDoctorDoctor;
@@ -3731,6 +3862,7 @@ declare module '@strapi/strapi' {
       'api::page.page': ApiPagePage;
       'api::pharmacy-stock.pharmacy-stock': ApiPharmacyStockPharmacyStock;
       'api::pharmacy.pharmacy': ApiPharmacyPharmacy;
+      'api::practica.practica': ApiPracticaPractica;
       'api::principio-activo.principio-activo': ApiPrincipioActivoPrincipioActivo;
       'api::procedimiento.procedimiento': ApiProcedimientoProcedimiento;
       'api::product.product': ApiProductProduct;
