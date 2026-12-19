@@ -153,6 +153,15 @@ export function textoPm(momento: Exclude<Momento, "cierre">, listas: Array<{ m: 
   return [saludo, "", bloques.join("\n\n"), "", COMO_CONTESTAR].join("\n");
 }
 
+/**
+ * Mensaje directo de la mañana para una persona (sin grupo): su lista numerada
+ * y cómo contestar. Lo manda dirección o supervisión desde su WhatsApp.
+ */
+export function textoMensajeDirecto(pila: string, lineas: string[]): string {
+  if (!lineas.length) return `Buenos días ${pila}. Hoy no tienes pendientes en el sistema. ¿Qué 3 cosas sacas hoy? Contéstame así: «hoy: …».`;
+  return [`Buenos días ${pila}. Tus pendientes de hoy:`, ...lineas, "", "Contéstame con el número: «1 hecho», «2 no contesta», «3 bloqueado porque…» o «1 en curso»."].join("\n");
+}
+
 /** Personas con pendientes preguntados hace 3 h o más que no han reportado nada desde entonces. */
 export function sinReporte(listas: Array<{ m: Miembro; lista: Lista }>, s: Snapshot, ahora: Date, horas = HORAS_SIN_REPORTE) {
   const limite = ahora.getTime() - horas * 3_600_000;

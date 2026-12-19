@@ -110,4 +110,19 @@ describe.skipIf(!semilla().hasOwnProperty("fase2") || CLAVE.length < 32)("prueba
     expect(r?.texto).toMatch(/• Vera: /);
     expect(r?.texto).not.toMatch(/(?<!\d)\d{10}(?!\d)/);
   });
+  // Aquí y no en otro archivo: comparte la lista del día de Vera y los archivos corren en paralelo.
+  it("mensajes directos: lista por persona con wa.me y su respuesta por número; operativo no", async () => {
+    const r = await api(f.equipo.direccion.jwt, "GET", "/operacion/pm/mensajes");
+    expect(r.status).toBe(200);
+    const vera = (r.json.data.mensajes as any[]).find((m) => /Vera/.test(m.persona));
+    expect(vera.enlace).toMatch(/^https:\/\/wa\.me\/52\d{10}\?text=/);
+    expect(vera.texto).toMatch(/^Buenos días Vera\. Tus pendientes de hoy:\n1\) /);
+    expect(vera.texto).not.toMatch(/\b656\d{7}\b/);
+    // La lógica de «N hecho» es la misma del grupo (prueba 31); aquí, que llega a SU lista sin tocar nada ajeno.
+    const rep = await api(f.equipo.direccion.jwt, "POST", "/operacion/pm/reporte", { data: { persona: "Vera", numeros: [19], accion: "hecho" } });
+    expect(rep.status).toBe(200);
+    expect(rep.json.data.texto).toMatch(/19/);
+    expect((await api(f.equipo.direccion.jwt, "POST", "/operacion/pm/reporte", { data: { persona: "Nadie Inexistente", numeros: [1], accion: "hecho" } })).status).toBe(400);
+    expect((await api(f.equipo.seguimiento.jwt, "GET", "/operacion/pm/mensajes")).status).toBe(403);
+  });
 });
