@@ -265,3 +265,32 @@ export async function proponerEstudio(ctx: Contexto, entrada: z.input<typeof esq
   });
   return { propuestaId: p.propuestaId, folio: p.folio, cambios: p.cambios, estado: "pendiente_de_aprobacion", instruccion: "Se registra solo si el usuario lo aprueba en la interfaz." };
 }
+
+// ── Mensajes directos del día (sin grupo de Meta) ─────────────────────────────
+
+/**
+ * La lista numerada de hoy de cada persona, como tarjeta con botón de WhatsApp:
+ * quien la pide (dirección o supervisión) la manda desde su WhatsApp con un
+ * toque. Nada sale solo y Meta no cobra. Al modelo solo le regresa el resumen.
+ */
+export async function mensajesEquipo(ctx: Contexto) {
+  const r = await ctx.strapi.get("/operacion/pm/mensajes");
+  const mensajes: Array<{ persona: string; documentId: string; pendientes: number; texto: string; enlace: string | null }> = r?.data?.mensajes ?? [];
+  const fecha = r?.data?.fecha ?? "";
+  for (const m of mensajes) {
+    (ctx.tarjetas ??= []).push({ tipo: "aviso_tarea", id: `D-${m.documentId}-${fecha}`, para: m.persona, enlace: m.enlace, texto: m.texto, folio: null, casoDocumentId: null });
+  }
+  return {
+    fecha,
+    personas: mensajes.map((m) => ({ persona: m.persona, pendientes: m.pendientes, sinWhatsapp: !m.enlace })),
+    nota: "Cada mensaje ya salió como tarjeta con su botón de WhatsApp: no repitas los textos.",
+  };
+}
+
+export type ReporteEquipo = { persona: string; numeros: number[]; accion: "hecho" | "no_contesta" | "bloqueado" | "en_curso"; nota?: string };
+
+/** Lo que una persona contestó («1 y 3 hecho») sobre su lista de hoy. */
+export async function reporteEquipo(ctx: Contexto, e: ReporteEquipo) {
+  const r = await ctx.strapi.post("/operacion/pm/reporte", { data: e });
+  return r?.data ?? null;
+}

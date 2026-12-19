@@ -44,6 +44,8 @@ import {
   panorama,
   puntosFisicos,
   configurarPunto,
+  mensajesEquipo,
+  reporteEquipo,
   misPendientes,
   proponerEstudio,
 } from "../servicios/operacion.ts";
@@ -91,6 +93,8 @@ export const HERRAMIENTAS = [
   "panorama",
   "puntos_fisicos",
   "configurar_punto",
+  "mensajes_equipo",
+  "reporte_equipo",
   "contar_cirugias",
   "listar_estudios",
   "proponer_estudio",
@@ -377,6 +381,23 @@ export function crearHerramientas(ctx: Contexto) {
         borrar: z.boolean().optional(),
       },
       (args) => ejecutar(() => configurarPunto(ctx, args), "executed"),
+    ),
+    tool(
+      "mensajes_equipo",
+      "Dirección o supervisión: los pendientes de hoy de cada persona del equipo, numerados, como tarjeta con botón de WhatsApp para mandarlo desde su propio WhatsApp (gratis, nada sale solo). Úsala con «mensajes del equipo», «manda los pendientes», o en la mañana con «¿qué hago?». Los números son los mismos todo el día.",
+      {},
+      () => ejecutar(() => mensajesEquipo(ctx), "found"),
+    ),
+    tool(
+      "reporte_equipo",
+      "Dirección o supervisión pegan lo que una persona contestó por WhatsApp a su lista de hoy («Marco: 1 y 3 hecho», «2 no contesta», «4 bloqueado porque…»). persona = nombre como lo dicen; numeros = los de su lista; accion = hecho | no_contesta | bloqueado | en_curso; nota = el porqué si lo hay. Una llamada por persona y acción.",
+      {
+        persona: z.string().trim().min(2).max(80),
+        numeros: z.array(z.number().int().min(1).max(20)).min(1).max(20),
+        accion: z.enum(["hecho", "no_contesta", "bloqueado", "en_curso"]),
+        nota: z.string().trim().max(300).optional(),
+      },
+      (args) => ejecutar(() => reporteEquipo(ctx, args), "executed"),
     ),
     tool(
       "contar_cirugias",
