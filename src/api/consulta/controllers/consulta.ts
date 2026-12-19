@@ -27,6 +27,7 @@ import {
   validarSeguimiento,
   type Documento,
   type Seguimiento,
+  frecuentesDeRecetas,
 } from "../utils/consulta";
 import { estructurarDictado } from "../utils/dictado";
 import { contextoConsulta, pensarConsulta } from "../utils/agente-consulta";
@@ -171,7 +172,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     const a = await acceso(ctx);
     if (!a) return;
     // En paralelo: son cuatro lecturas independientes y la pantalla espera a todas.
-    const [[ultima], doctor, farmacias, consultas, [conFarmacia]] = await Promise.all([
+    const [[ultima], doctor, farmacias, consultas, [conFarmacia], recientes] = await Promise.all([
       strapi.documents(UID).findMany({
         filters: { autor: { id: a.userId }, membrete: { $notNull: true } } as any,
         fields: ["membrete"],
@@ -198,12 +199,15 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
         orderBy: { id: "desc" },
         limit: 1,
       }),
+      // Sus recetas recientes: de ahí salen sus medicamentos frecuentes (receta en un toque).
+      strapi.db.query(UID).findMany({ where: { autor: { id: a.userId }, receta: { $notNull: true } }, select: ["receta"], orderBy: { id: "desc" }, limit: 150 }),
     ]);
     const activa = (id?: string) => (id && farmacias.some((f: any) => f.documentId === id) ? id : null);
     ctx.body = {
       data: {
         membrete: ultima?.membrete ?? { nombre: doctor?.doctorName ?? a.nombre, especialidad: doctor?.credentials ?? null, direccion: doctor?.location ?? null },
         farmacias: farmacias.map((f: any) => ({ documentId: f.documentId, nombre: f.nombre, color: f.marca?.colorPrincipal ?? null })),
+        frecuentes: frecuentesDeRecetas(recientes.map((c: any) => c.receta)),
         farmaciaPorOmision: activa(conFarmacia?.farmacia?.documentId) ?? (farmacias.length === 1 ? farmacias[0].documentId : null),
         cobros: consultas.map((s: any) => ({ documentId: s.documentId, nombre: s.medical_service?.name ?? "Consulta", precio: s.price })),
       },

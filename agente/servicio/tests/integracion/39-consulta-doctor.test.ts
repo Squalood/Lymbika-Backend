@@ -66,6 +66,7 @@ describe("prueba 39: consulta del doctor", () => {
     const r = await api(s.usuarios.esp1.jwt, "GET", "/consultas/doctor/membrete");
     expect(r.status).toBe(200);
     expect(r.json.data).toHaveProperty("farmaciaPorOmision", null);
+    expect(Array.isArray(r.json.data.frecuentes)).toBe(true);
   });
 
   it("dictado simulado acomoda los campos; pedido pide farmacia activa", async () => {
