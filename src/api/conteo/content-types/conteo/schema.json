@@ -1,0 +1,18 @@
+{
+  "kind": "collectionType",
+  "collectionName": "conteos",
+  "info": {
+    "singularName": "conteo",
+    "pluralName": "conteos",
+    "displayName": "Conteo de página",
+    "description": "Visitas y toques por botón de las páginas públicas de farmacia (dic-2026), sumados por página, día (hora de Juárez) y evento. Sin IP, sin cookies y sin datos del visitante: solo el total."
+  },
+  "options": { "draftAndPublish": false },
+  "pluginOptions": {},
+  "attributes": {
+    "pagina": { "type": "string", "required": true },
+    "dia": { "type": "date", "required": true },
+    "evento": { "type": "string", "required": true },
+    "total": { "type": "integer", "default": 0, "required": true }
+  }
+}

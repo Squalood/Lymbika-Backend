@@ -1196,6 +1196,40 @@ export interface ApiConsultaConsulta extends Struct.CollectionTypeSchema {
   };
 }
 
+export interface ApiConteoConteo extends Struct.CollectionTypeSchema {
+  collectionName: 'conteos';
+  info: {
+    description: 'Visitas y toques por bot\u00F3n de las p\u00E1ginas p\u00FAblicas de farmacia (dic-2026), sumados por p\u00E1gina, d\u00EDa (hora de Ju\u00E1rez) y evento. Sin IP, sin cookies y sin datos del visitante: solo el total.';
+    displayName: 'Conteo de p\u00E1gina';
+    pluralName: 'conteos';
+    singularName: 'conteo';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    dia: Schema.Attribute.Date & Schema.Attribute.Required;
+    evento: Schema.Attribute.String & Schema.Attribute.Required;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::conteo.conteo'
+    > &
+      Schema.Attribute.Private;
+    pagina: Schema.Attribute.String & Schema.Attribute.Required;
+    publishedAt: Schema.Attribute.DateTime;
+    total: Schema.Attribute.Integer &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<0>;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
 export interface ApiContextoEmpresaContextoEmpresa
   extends Struct.CollectionTypeSchema {
   collectionName: 'contextos_empresa';
@@ -2034,8 +2068,8 @@ export interface ApiOperacionAjusteOperacion extends Struct.SingleTypeSchema {
     > &
       Schema.Attribute.Private;
     proyectos: Schema.Attribute.JSON;
-    puntos: Schema.Attribute.JSON;
     publishedAt: Schema.Attribute.DateTime;
+    puntos: Schema.Attribute.JSON;
     rutinas: Schema.Attribute.JSON;
     ultimasCorridas: Schema.Attribute.JSON;
     updatedAt: Schema.Attribute.DateTime;
@@ -3841,6 +3875,7 @@ declare module '@strapi/strapi' {
       'api::clinic.clinic': ApiClinicClinic;
       'api::compra-pos.compra-pos': ApiCompraPosCompraPos;
       'api::consulta.consulta': ApiConsultaConsulta;
+      'api::conteo.conteo': ApiConteoConteo;
       'api::contexto-empresa.contexto-empresa': ApiContextoEmpresaContextoEmpresa;
       'api::devolucion-pos.devolucion-pos': ApiDevolucionPosDevolucionPos;
       'api::doctor.doctor': ApiDoctorDoctor;
