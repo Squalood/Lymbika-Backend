@@ -4,7 +4,19 @@
  * referencia, dictado simulado y que el POS no entra sin permiso de ventas.
  */
 import { beforeAll, describe, expect, it } from "vitest";
-import { api, exigirStrapi, semilla } from "../ayuda.ts";
+import { api, exigirStrapi, semilla, STRAPI_URL } from "../ayuda.ts";
+
+/** POST multipart al agente: `data` en texto JSON y los archivos. */
+async function agenteConArchivos(jwt: string, id: string, data: unknown, archivos: Array<{ nombre: string; tipo: string; bytes: Uint8Array }>) {
+  const fd = new FormData();
+  fd.append("data", JSON.stringify(data));
+  for (const a of archivos) fd.append("archivos", new Blob([a.bytes], { type: a.tipo }), a.nombre);
+  const r = await fetch(`${STRAPI_URL}/api/consultas/${id}/agente`, { method: "POST", headers: { Authorization: `Bearer ${jwt}` }, body: fd });
+  const t = await r.text();
+  return { status: r.status, json: t ? JSON.parse(t) : null };
+}
+// PNG de 1×1 (sintético).
+const PNG = Uint8Array.from(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64"));
 
 let s: ReturnType<typeof semilla>;
 let id = "";
@@ -76,6 +88,16 @@ describe("prueba 39: consulta del doctor", () => {
     expect(c.json.data.documentos?.length ?? 0).toBe(antes);
     expect((await api(s.usuarios.esp2.jwt, "POST", `/consultas/${id}/agente`, { data: { mensaje: "hola doctor", simular: "ok" } })).status).toBe(404);
     expect((await api(s.usuarios.esp1.jwt, "POST", `/consultas/${id}/agente`, { data: { mensaje: "garganta", simular: "falla" } })).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("agente con archivos: acepta foto o PDF sin mensaje, rechaza otros tipos y más de 3", async () => {
+    const ok = await agenteConArchivos(s.usuarios.esp1.jwt, id, { simular: "ok" }, [{ nombre: "lab.png", tipo: "image/png", bytes: PNG }]);
+    expect(ok.status).toBe(200);
+    expect(Array.isArray(ok.json.data.lecturas)).toBe(true);
+    const txt = await agenteConArchivos(s.usuarios.esp1.jwt, id, { mensaje: "léelo", simular: "ok" }, [{ nombre: "x.txt", tipo: "text/plain", bytes: new TextEncoder().encode("hola") }]);
+    expect(txt.status).toBe(400);
+    const muchos = await agenteConArchivos(s.usuarios.esp1.jwt, id, { mensaje: "léelos", simular: "ok" }, Array.from({ length: 4 }, (_, i) => ({ nombre: `f${i}.png`, tipo: "image/png", bytes: PNG })));
+    expect(muchos.status).toBe(400);
   });
 
   it("el POS sin permiso de ventas no entra a los pedidos", async () => {

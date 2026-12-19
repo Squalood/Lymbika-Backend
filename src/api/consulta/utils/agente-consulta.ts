@@ -15,7 +15,7 @@
  *   propuesta y el doctor los confirma en la pantalla.
  */
 
-import { pedirJsonOSimular, type Simulacion } from "../../operacion/utils/modelo";
+import { pedirJsonOSimular, type Adjunto, type Simulacion } from "../../operacion/utils/modelo";
 import { limpiarReceta, limpiarSignos, texto, TIPOS_DOCUMENTO, type LineaReceta } from "./consulta";
 
 export const SISTEMA_AGENTE = `Eres el asistente de consultorio de un médico en México, dentro de su expediente. El médico te escribe o dicta de corrido y desordenado: datos del paciente, síntomas, signos, exploración, diagnóstico, medicamentos y lo que necesita (certificados, incapacidad, constancia, estudios, seguimiento, referir). Tú lo ordenas en la consulta abierta.
@@ -30,7 +30,8 @@ Reglas:
 - Avisos (máximo 3): solo choques entre lo escrito, como un medicamento dictado de la misma familia que una alergia anotada (penicilina y amoxicilina), o una dosis por peso sin peso. Sin recomendar tratamiento. Si no hay, lista vacía.
 - Preguntas (máximo 2): lo que falta para cerrar la nota o el documento que pidió (por ejemplo diagnóstico para la incapacidad). Cortas.
 - "respuesta": una o dos frases en español, de tú, cálidas y directas, con lo que hiciste. Sin repetir todo el contenido.
-- Sexo del paciente: "F", "M" o "".`;
+- Sexo del paciente: "F", "M" o "".
+- Archivos adjuntos (fotos o PDF de estudios, recetas o notas de otro médico, identificación): TRANSCRIBE, no interpretes. En "lecturas", uno por archivo: "tipo" (laboratorio, imagen, receta previa, nota médica, identificación u otro) y "contenido" con lo que dice tal cual (estudio, fecha, valores con sus unidades y el rango de referencia impreso; medicamentos con su dosis), máximo 15 renglones. No digas si algo está normal o alterado, no lo relaciones con un diagnóstico ni sugieras nada; solo copia la marca del propio laboratorio si viene impresa (H, L, *). Si el médico pidió pasarlo a la nota, agrégalo a "antecedentes" como «Estudios del <fecha>: …» con los mismos datos. De una identificación toma solo nombre, edad y sexo. Si no se lee, dilo en "contenido".`;
 
 const CADENA = { type: "string" };
 const LINEA = {
@@ -60,6 +61,7 @@ export const ESQUEMA_AGENTE = objeto({
   referencia: objeto({ especialidad: CADENA, motivo: CADENA }),
   avisos: { type: "array", items: CADENA },
   preguntas: { type: "array", items: CADENA },
+  lecturas: { type: "array", items: objeto({ tipo: CADENA, contenido: CADENA }) },
 });
 
 export type DocumentoPedido = {
@@ -85,6 +87,8 @@ export type PlanAgente = {
   referencia: { especialidad: string; motivo: string } | null;
   avisos: string[];
   preguntas: string[];
+  /** Transcripción de cada archivo adjunto (sin interpretar). */
+  lecturas: Array<{ tipo: string; contenido: string }>;
 };
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
@@ -135,6 +139,10 @@ export function limpiarPlan(d: any): PlanAgente {
     referencia: especialidad ? { especialidad, motivo: texto(d?.referencia?.motivo, 600) ?? "" } : null,
     avisos: lista(d?.avisos, 3, 240),
     preguntas: lista(d?.preguntas, 2, 160),
+    lecturas: (Array.isArray(d?.lecturas) ? d.lecturas : [])
+      .map((x: any) => ({ tipo: texto(x?.tipo, 60) ?? "Documento", contenido: texto(x?.contenido, 3000) ?? "" }))
+      .filter((x: { contenido: string }) => x.contenido)
+      .slice(0, 5),
   };
 }
 
@@ -167,10 +175,12 @@ const SIMULADO = () => ({
   referencia: { especialidad: "", motivo: "" },
   avisos: [],
   preguntas: [],
+  lecturas: [],
 });
 
-export async function pensarConsulta(mensaje: string, contexto: string, simular?: Simulacion | null) {
-  const usuario = `CONSULTA ABIERTA\n${contexto}\n\nLO QUE DICE EL MÉDICO\n${mensaje}`;
-  const { datos, uso } = await pedirJsonOSimular(simular, SIMULADO, SISTEMA_AGENTE, usuario, ESQUEMA_AGENTE);
+export async function pensarConsulta(mensaje: string, contexto: string, simular?: Simulacion | null, adjuntos: Adjunto[] = []) {
+  const archivos = adjuntos.length ? `\n\nADJUNTÓ ${adjuntos.length} ARCHIVO${adjuntos.length === 1 ? "" : "S"} (arriba): transcríbelos en "lecturas".` : "";
+  const usuario = `CONSULTA ABIERTA\n${contexto}\n\nLO QUE DICE EL MÉDICO\n${mensaje}${archivos}`;
+  const { datos, uso } = await pedirJsonOSimular(simular, SIMULADO, SISTEMA_AGENTE, usuario, ESQUEMA_AGENTE, adjuntos);
   return { plan: limpiarPlan(datos), uso };
 }
