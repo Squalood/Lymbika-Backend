@@ -287,12 +287,13 @@ export class AgenteGrupo {
         return;
       }
     }
-    if (texto && this.mencionado(texto, m)) return this.responder(wa, quien, texto);
+    // Sin GRUPO_IA el modelo no contesta en el grupo: contesta el equipo.
+    if (this.d.config.ia && texto && this.mencionado(texto, m)) return this.responder(wa, quien, texto);
 
     const hoy = diaJuarez(this.ahora());
     let datos = detectarEnTexto(texto, hoy);
     const media = m.type === "image" ? m.image : m.type === "document" ? m.document : null;
-    if (media?.id && this.d.lector && this.puedeUsarModelo(wa)) {
+    if (media?.id && this.d.config.ia && this.d.lector && this.puedeUsarModelo(wa)) {
       // En memoria: se lee y se suelta. Nunca se guarda la foto ni el PDF.
       const archivo = await this.d.graph.descargarMedia(media.id);
       const leido = archivo ? await this.d.lector(archivo, hoy) : null;

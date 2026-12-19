@@ -20,6 +20,10 @@
  *   GRUPO_RESUMEN_HORA        "09:00" (hora de Juárez); GRUPO_RESUMEN=0 lo apaga
  *   GRUPO_DIAS_HABILES        "1-5" (lunes a viernes; 1-6 incluye sábado)
  *   GRUPO_MODELO              modelo para leer fotos y PDF (por defecto AGENTE_MODELO)
+ *   GRUPO_IA                  "1" deja que el modelo conteste cuando lo mencionan y lea fotos/PDF.
+ *                             Apagado por defecto (pedido de dirección, dic-2026: en el grupo
+ *                             contesta el equipo; el modelo se equivocaba). Sin él, el grupo
+ *                             solo usa reglas: lista numerada, «1 hecho», «hoy: …», «confirmo N».
  *   GRUPO_PM                  "1" enciende el PM del grupo (pm.ts): pendientes numerados,
  *                             revisiones, respuestas «1 hecho» y marcador. Reemplaza al resumen.
  *   GRUPO_PM_HORAS            "09:00,12:30,16:30,18:00" (mañana, mediodía, tarde, cierre)
@@ -41,6 +45,8 @@ export type ConfigGrupo = {
   nombreAgente: string;
   resumen: { activo: boolean; hora: number; minuto: number; dias: number[] };
   modelo: string;
+  /** GRUPO_IA=1: respuestas del modelo y lectura de fotos/PDF. Apagado = solo reglas. */
+  ia: boolean;
   /** PM del grupo (pm.ts). Null = apagado. */
   pm: { activo: boolean; horas: Record<"manana" | "mediodia" | "tarde" | "cierre", number>; dias: number[] } | null;
 };
@@ -90,6 +96,7 @@ export function leerConfigGrupo(env: NodeJS.ProcessEnv = process.env): ConfigGru
       dias: leerDias(texto(env, "GRUPO_DIAS_HABILES")),
     },
     modelo: texto(env, "GRUPO_MODELO") ?? texto(env, "AGENTE_MODELO") ?? "claude-opus-5-5",
+    ia: texto(env, "GRUPO_IA") === "1",
     pm: texto(env, "GRUPO_PM") === "1" ? { activo: true, horas: leerHorasPm(texto(env, "GRUPO_PM_HORAS")), dias: leerDias(texto(env, "GRUPO_DIAS_HABILES")) } : null,
   };
 }

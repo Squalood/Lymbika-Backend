@@ -25,6 +25,7 @@ const ENV = {
   WHATSAPP_VERIFY_TOKEN: "verificar-falso",
   GRUPO_WHATSAPP_CLAVE: "clave-falsa-del-grupo-0123456789abcdef",
   WHATSAPP_GRUPO_ID: "GRUPO1",
+  GRUPO_IA: "1",
 };
 const config = leerConfigGrupo(ENV)!;
 
@@ -40,6 +41,9 @@ describe("configuración: sin variables no hace nada", () => {
     expect(config.resumen).toEqual({ activo: true, hora: 9, minuto: 0, dias: [1, 2, 3, 4, 5] });
     expect(() => leerConfigGrupo({ ...ENV, GRUPO_WHATSAPP_CLAVE: "corta" })).toThrow(/32/);
     expect(leerConfigGrupo({ ...ENV, GRUPO_RESUMEN: "0" })!.resumen.activo).toBe(false);
+    // Sin GRUPO_IA el modelo no contesta ni lee fotos: en el grupo contesta el equipo.
+    expect(leerConfigGrupo({ ...ENV, GRUPO_IA: undefined })!.ia).toBe(false);
+    expect(config.ia).toBe(true);
     expect(leerDias("1-6")).toEqual([1, 2, 3, 4, 5, 6]);
     expect(leerDias("1,3")).toEqual([1, 3]);
     expect(leerDias("x")).toEqual([1, 2, 3, 4, 5]);
@@ -178,13 +182,13 @@ describe("cliente Graph (fetch falso)", () => {
 const webhook = (msgs: any[], contactos: any[] = []) => ({ object: "whatsapp_business_account", entry: [{ changes: [{ field: "messages", value: { messaging_product: "whatsapp", contacts: contactos, messages: msgs } }] }] });
 const texto = (id: string, from: string | undefined, body: string, extra: any = {}) => ({ id, group_id: "GRUPO1", ...(from ? { from } : {}), type: "text", text: { body }, ...extra });
 
-function agenteFalso(opciones: { conversar?: any; lector?: any } = {}) {
+function agenteFalso(opciones: { conversar?: any; lector?: any; ia?: boolean } = {}) {
   const publicados: string[] = [];
   const identificar = vi.fn(async (wa: string) => (wa === "5216560000101" ? { documentId: "v", nombre: "Vera Sintética", nivel: "operativo" } : null));
   const conversar = opciones.conversar ?? vi.fn(async () => "Tienes 2 pendientes.");
   const descargarMedia = vi.fn(async () => ({ bytes: Buffer.from("x"), mime: "image/jpeg" }));
   const agente = new AgenteGrupo({
-    config,
+    config: { ...config, ia: opciones.ia ?? true },
     servicio: { strapiUrl: "http://127.0.0.1:9", secretoPropuestas: "s".repeat(40) },
     graph: { enviarTextoAlGrupo: vi.fn(async (_g: string, t: string) => (publicados.push(t), `wamid.${publicados.length}`)), descargarMedia },
     strapi: { identificar, sesion: vi.fn(async () => null) },
@@ -217,6 +221,15 @@ describe("agente en el grupo (dobles)", () => {
     // Respuesta a un mensaje del bot (context.id), sin mencionarlo.
     await agente.procesar(webhook([texto("e", "5216560000101", "¿y mañana?", { context: { id: "wamid.1" } })]));
     expect(conversar).toHaveBeenCalledTimes(2);
+  });
+  it("sin GRUPO_IA no contesta el modelo ni lee fotos: contesta el equipo", async () => {
+    const lector = vi.fn(async () => null);
+    const { agente, publicados, conversar } = agenteFalso({ ia: false, lector });
+    await agente.procesar(webhook([texto("s1", "5216560000101", "@asistente ¿qué pendientes tengo?")]));
+    await agente.procesar(webhook([texto("s2", "5216560000101", "¿y mañana?", { context: { id: "wamid.1" } })]));
+    expect(conversar).not.toHaveBeenCalled();
+    expect(lector).not.toHaveBeenCalled();
+    expect(publicados).toEqual([]);
   });
   it("teléfono por contacts[].wa_id cuando Meta omite `from`", async () => {
     const { agente, conversar } = agenteFalso();
