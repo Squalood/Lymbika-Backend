@@ -26,7 +26,7 @@ import { AREA_POR_TIPO, type TipoTrabajo } from "../utils/tipos";
 import crypto from "node:crypto";
 import { hoyLocal } from "../../case/utils/fechas";
 import { leerAjustes, marcarCorridas } from "../utils/ajustes";
-import { cargarEquipo, miembroPorId, type Miembro } from "../utils/equipo";
+import { cargarEquipo, idsDeDoctores, miembroPorId, type Miembro } from "../utils/equipo";
 import { resolverNombres } from "../utils/puntos";
 import { enlaceWhatsapp } from "../utils/trabajo";
 import { claveGrupo, claveValida, diezDigitos, nombreDePila, textoResumenGrupo } from "../utils/grupo";
@@ -47,7 +47,9 @@ const TAREA = "api::tarea.tarea";
  */
 async function miembrosPm(): Promise<Miembro[]> {
   const excluir = new Set((process.env.GRUPO_PM_EXCLUIR ?? "").split(",").map((x) => x.trim()).filter(Boolean));
-  return (await cargarEquipo(strapi)).filter((m) => diezDigitos(m.whatsapp) && m.nivel !== "direccion" && !excluir.has(m.documentId));
+  // Los doctores no son empleados: no reciben lista del equipo.
+  const [equipo, doctores] = await Promise.all([cargarEquipo(strapi), idsDeDoctores(strapi)]);
+  return equipo.filter((m) => diezDigitos(m.whatsapp) && m.nivel !== "direccion" && !excluir.has(m.documentId) && !doctores.has(m.id));
 }
 
 const opKeyLista = (m: Miembro, hoy: string) => `grupo:${m.documentId}:${hoy}`;
