@@ -416,7 +416,7 @@ export default {
   /**
    * Panorama de un vistazo (panorama.ts) con los puntos físicos (puntos.ts).
    * Dirección y dirección médica: todo. Supervisión: sin montos ni puntos (el
-   * dinero de cada punto lo ve su doctora responsable con /operacion/puntos).
+   * dinero de cada punto lo ven sus encargados con /operacion/puntos).
    */
   async panorama(ctx) {
     const user = ctx.state.user;
@@ -453,7 +453,7 @@ export default {
     ctx.body = { data: { ...p, puntos: datos ? puntos.map((x) => resumenPunto(x, datos, hoy)) : [] } };
   },
 
-  /** GET /operacion/puntos — dirección y dirección médica: todos; la responsable de un punto: el suyo, con su dinero. */
+  /** GET /operacion/puntos — dirección y dirección médica: todos; cada encargado: el suyo, con su dinero. */
   async puntos(ctx) {
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();

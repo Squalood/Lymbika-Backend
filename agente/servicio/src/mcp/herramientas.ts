@@ -360,7 +360,7 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "puntos_fisicos",
-      "Cada punto físico (consultorio o farmacia con sus doctores) de la semana contra la anterior: dinero de su farmacia (solo lo ve dirección y la doctora responsable del punto), consultas y de qué fueron, por doctor, consumo de farmacia (consultas con receta y cuántas se surtieron en la farmacia), casos y prospectos (nuevos, abiertos, en valoración o decisión, sin siguiente acción), cirugías programadas y hechas, estudios y lo administrativo (días sin venta, cajas sin corte, consultas sin cobro). Úsala con «¿cómo va mi punto?», «¿cómo va Wiebe?» o similar.",
+      "Cada punto físico (consultorio o farmacia con sus doctores) de la semana contra la anterior: dinero de su farmacia (lo ven dirección, dirección médica y los encargados del punto), consultas y de qué fueron, por doctor, consumo de farmacia (consultas con receta y cuántas se surtieron en la farmacia), casos y prospectos (nuevos, abiertos, en valoración o decisión, sin siguiente acción), cirugías programadas y hechas, estudios y lo administrativo (días sin venta, cajas sin corte, consultas sin cobro). Úsala con «¿cómo va mi punto?», «¿cómo va Wiebe?» o similar.",
       {},
       () => ejecutar(() => puntosFisicos(ctx), "found", { lista: ctx.graficas, herramienta: "puntos_fisicos" }),
       { annotations: { readOnlyHint: true } },

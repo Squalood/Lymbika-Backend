@@ -1,7 +1,7 @@
 /**
  * Puntos físicos (dic-2026, pedido del Dr. Parra): cada punto (p. ej. los
  * doctores en Wiebe, que surten a su farmacia, o un consultorio en Star
- * Médica) tiene una doctora responsable que ve su dinero, sus pacientes, sus
+ * Médica) tiene encargados (doctora, enfermera, coordinación, farmacia) que ven su dinero, sus pacientes, sus
  * consultas y de qué fueron, sus casos y prospectos, sus estudios y lo
  * administrativo. La meta de cada punto: más consumo de farmacia, más
  * cirugías y más consultas; por eso todo viene contra la semana anterior.
