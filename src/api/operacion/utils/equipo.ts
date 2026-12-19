@@ -280,3 +280,13 @@ export function momentoDe(
       return Math.max(ini, fin - 15);
   }
 }
+
+/**
+ * Usuarios ligados a un perfil de doctor. Los doctores no son empleados
+ * (dic-2026, Dr. Parra): no salen como personal del equipo, en las listas del
+ * día ni en «cuentas sin perfil», aunque tengan rol del equipo.
+ */
+export async function idsDeDoctores(strapi: any): Promise<Set<number>> {
+  const filas = await strapi.db.query("plugin::users-permissions.user").findMany({ where: { doctor: { id: { $notNull: true } } }, select: ["id"], limit: 2000 }).catch(() => []);
+  return new Set(filas.map((u: any) => u.id));
+}

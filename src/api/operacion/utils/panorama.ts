@@ -188,9 +188,10 @@ export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot:
     vencidas.length ? strapi.db.query("api::tarea.tarea").findMany({ where: { documentId: { $in: vencidas.slice(0, 200) } }, select: ["documentId", "motivo", "criterio"] }) : [],
     // Cuentas del personal (rol que no es de cliente) que no salen en «equipo»:
     // sin horas de jornada o con rol solo de POS (cajeros).
-    strapi.db.query("plugin::users-permissions.user").findMany({ where: { blocked: { $ne: true }, role: { type: { $notIn: ["authenticated", "public"] } } }, select: [...CAMPOS_USUARIO, "nivelEquipo"], populate: { role: { select: ["name"] } }, limit: 500 }).catch(() => []),
+    strapi.db.query("plugin::users-permissions.user").findMany({ where: { blocked: { $ne: true }, role: { type: { $notIn: ["authenticated", "public"] } } }, select: [...CAMPOS_USUARIO, "nivelEquipo"], populate: { role: { select: ["name"] }, doctor: { select: ["id"] } }, limit: 500 }).catch(() => []),
   ]);
   const iso = (v: any) => new Date(v).toISOString();
+  const doctores = new Set<number>(cuentas.filter((u: any) => u.doctor).map((u: any) => u.id));
   return armarPanorama({
     hoy,
     farmacias: farmacias.map((f: any) => f.nombre ?? "Farmacia"),
@@ -201,8 +202,9 @@ export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot:
     cajas: cajas.map((c: any) => ({ fecha: iso(c.fecha), estado: c.estado, operador: c.operador ?? null, cerro: c.closedBy ?? null, farmacia: c.pharmacy?.nombre ?? "Sin farmacia" })),
     consultas: consultas.map((c: any) => ({ fecha: iso(c.fecha), doctor: c.doctor?.doctorName ?? null })),
     snapshot: base.snapshot,
-    equipo: base.equipo,
-    sinPerfil: cuentas.filter((u: any) => !enEquipo.has(u.id) && u.nivelEquipo !== "direccion").map((u: any) => `${nombreDeUsuario(u)}${u.role?.name ? ` (${u.role.name})` : ""}`),
+    equipo: base.equipo.filter((m) => !doctores.has(m.id)),
+    // Los doctores no son empleados: ni en el equipo ni como «cuentas sin perfil».
+    sinPerfil: cuentas.filter((u: any) => !enEquipo.has(u.id) && u.nivelEquipo !== "direccion" && !u.doctor).map((u: any) => `${nombreDeUsuario(u)}${u.role?.name ? ` (${u.role.name})` : ""}`),
     listas: base.listas,
     detalles: new Map(detalles.map((d: any) => [d.documentId, { motivo: d.motivo ?? null, criterio: d.criterio ?? null }])),
   });
