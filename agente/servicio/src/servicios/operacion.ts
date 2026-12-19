@@ -73,6 +73,26 @@ export async function panorama(ctx: Contexto) {
   return r?.data ?? null;
 }
 
+/** Puntos físicos (GET /operacion/puntos): dirección todos; la responsable de un punto, el suyo. */
+export async function puntosFisicos(ctx: Contexto) {
+  const r = await ctx.strapi.get("/operacion/puntos");
+  return r?.data ?? null;
+}
+
+export type ConfigurarPunto = { nombre: string; farmacias?: string[]; doctores?: string[]; responsables?: string[]; origen?: string[]; borrar?: boolean };
+
+/** Alta o cambio de un punto por nombres (PUT /operacion/puntos; solo dirección, lo valida Strapi). */
+export async function configurarPunto(ctx: Contexto, e: ConfigurarPunto) {
+  if (e.borrar) {
+    const clave = e.nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const r = await ctx.strapi.put("/operacion/puntos", { data: { borrar: clave } });
+    return r?.data ?? null;
+  }
+  const { borrar: _b, ...datos } = e;
+  const r = await ctx.strapi.put("/operacion/puntos", { data: datos });
+  return r?.data ?? null;
+}
+
 /** Estado de cada persona (GET /operacion/equipo/estado; Strapi decide quién lo ve). */
 export async function estadoEquipo(ctx: Contexto) {
   const r = await ctx.strapi.get("/operacion/equipo/estado");

@@ -1,6 +1,6 @@
 /** Tablero del Dr. Parra: conteos por frente y «sin dato» → preguntas a supervisión. */
 import { describe, expect, it } from "vitest";
-import { calcularTablero, semanaDelTablero, textoTablero } from "../../../../src/api/operacion/utils/tablero.ts";
+import { paraSupervision, calcularTablero, semanaDelTablero, textoTablero } from "../../../../src/api/operacion/utils/tablero.ts";
 import type { Snapshot } from "../../../../src/api/operacion/utils/snapshot.ts";
 
 const HOY = "2026-12-21"; // lunes
@@ -43,6 +43,9 @@ describe("tablero del Dr. Parra", () => {
     expect(at.lineas.filter((l) => l.sinDato).length).toBe(3);
     expect(at.faltan.join(" ")).toMatch(/llamadas/);
     expect(textoTablero(t)).toMatch(/preguntas enviadas a supervisión/);
+    // Supervisión solo recibe farmacia y regulatorio: lo de atención queda para dirección.
+    expect(paraSupervision(t).some((x) => /llamadas/.test(x))).toBe(false);
+    expect(textoTablero(t)).toMatch(/Para dirección: .*llamadas/);
   });
 
   it("prospectos: nuevos, sin seguimiento 7+ días y acción vencida", () => {
@@ -72,6 +75,7 @@ describe("tablero del Dr. Parra", () => {
     expect(texto).toMatch(/Equipo: 2 de 3 con tareas/);
     expect(texto).toMatch(/Sin tareas: Omar/);
     expect(c.faltan.join(" ")).toMatch(/Puntos físicos/);
+    expect(c.supervision).toEqual([]);
   });
 
   it("POS: productos sin precio", () => {

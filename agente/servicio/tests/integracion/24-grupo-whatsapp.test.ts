@@ -62,7 +62,7 @@ describe.skipIf(!semilla().hasOwnProperty("fase2") || CLAVE.length < 32)("prueba
 
   function agente() {
     const publicados: string[] = [];
-    const config = leerConfigGrupo({ WHATSAPP_TOKEN: "t", WHATSAPP_PHONE_NUMBER_ID: "1", WHATSAPP_APP_SECRET: "s", WHATSAPP_VERIFY_TOKEN: "v", GRUPO_WHATSAPP_CLAVE: CLAVE, WHATSAPP_GRUPO_ID: "G" })!;
+    const config = leerConfigGrupo({ WHATSAPP_TOKEN: "t", WHATSAPP_PHONE_NUMBER_ID: "1", WHATSAPP_APP_SECRET: "s", WHATSAPP_VERIFY_TOKEN: "v", GRUPO_WHATSAPP_CLAVE: CLAVE, WHATSAPP_GRUPO_ID: "G", GRUPO_IA: "1" })!;
     const a = new AgenteGrupo({
       config,
       servicio: { strapiUrl: STRAPI_URL, secretoPropuestas: SECRETO },

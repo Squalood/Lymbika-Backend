@@ -39,7 +39,15 @@ export type ExtrasTablero = {
 };
 
 export type Linea = { texto: string; sinDato?: boolean };
-export type Frente = { clave: "atencion" | "control" | "pos" | "web"; titulo: string; lineas: Linea[]; faltan: string[] };
+/**
+ * `supervision`: de lo que falta, lo que se le pregunta a supervisión. Desde
+ * dic-2026 solo farmacia (POS) y regulatorio, que es lo que hace (pedido del
+ * Dr. Parra); lo demás queda en el tablero de dirección, sin tarea.
+ */
+export type Frente = { clave: "atencion" | "control" | "pos" | "web"; titulo: string; lineas: Linea[]; faltan: string[]; supervision?: string[] };
+
+/** Lo que se le pregunta a supervisión. */
+export const paraSupervision = (t: Tablero) => t.frentes.flatMap((f) => f.supervision ?? []);
 export type Tablero = { semana: { desde: string; hasta: string }; frentes: Frente[] };
 
 const DIAS_SIN_SEGUIMIENTO = 7;
@@ -117,10 +125,11 @@ export function calcularTablero(s: Snapshot, equipo: Miembro[], extras: ExtrasTa
   {
     const lineas: Linea[] = [];
     const faltan: string[] = [];
+    const regulacion: string[] = [];
     const proyectos = (s.proyectos ?? []).filter((p) => p.estado !== "cerrado");
     if (!proyectos.length) {
       lineas.push({ texto: "Regulación: sin proyectos abiertos", sinDato: true });
-      faltan.push("No hay proyectos de regulación abiertos: confirmar en qué va cada trámite y capturar lo que falta como requisitos.");
+      regulacion.push("No hay proyectos de regulación abiertos: confirmar en qué va cada trámite y capturar lo que falta como requisitos.");
     }
     for (const p of proyectos) {
       const req = s.tareas.filter((t) => t.proyecto === p.clave && t.estado !== "cancelada");
@@ -128,7 +137,7 @@ export function calcularTablero(s: Snapshot, equipo: Miembro[], extras: ExtrasTa
       const vencidos = pend.filter((t) => t.vencimiento && t.vencimiento < hoy);
       if (!req.length) {
         lineas.push({ texto: `${p.nombre}: sin requisitos capturados`, sinDato: true });
-        faltan.push(`${p.nombre}: capturar qué falta (cada requisito con fecha).`);
+        regulacion.push(`${p.nombre}: capturar qué falta (cada requisito con fecha).`);
         continue;
       }
       lineas.push({
@@ -145,7 +154,7 @@ export function calcularTablero(s: Snapshot, equipo: Miembro[], extras: ExtrasTa
     if (sinTareas.length) faltan.push(`Sin tareas abiertas: ${sinTareas.map((m) => m.nombre.split(" ")[0]).join(", ")}. Preguntar en qué están y que lo registren.`);
     lineas.push({ texto: "Puntos físicos: sin dato (no hay revisión por punto en el sistema)", sinDato: true });
     faltan.push("Puntos físicos: revisar cada punto y capturar lo que falta (insumos, personal, permisos, señalización) como tareas con fecha.");
-    frentes.push({ clave: "control", titulo: "Control: regulación, equipo y puntos", lineas, faltan });
+    frentes.push({ clave: "control", titulo: "Control: regulación, equipo y puntos", lineas, faltan: [...regulacion, ...faltan], supervision: regulacion });
   }
 
   // ── POS y red ──
@@ -163,7 +172,7 @@ export function calcularTablero(s: Snapshot, equipo: Miembro[], extras: ExtrasTa
     faltan.push("Proveedores: confirmar cuáles faltan (laboratorio, imagen, insumos, cirujanos de la red) y darlos de alta.");
     lineas.push({ texto: "Estudios de imagen y combos de laboratorio en el POS: sin dato (aún no se capturan)", sinDato: true });
     faltan.push("Estudios de imagen y combos de laboratorio: reunir la lista con precios para cargarla al POS.");
-    frentes.push({ clave: "pos", titulo: "POS y red", lineas, faltan });
+    frentes.push({ clave: "pos", titulo: "POS y red", lineas, faltan, supervision: faltan });
   }
 
   // ── Plataforma y web (lymbika.com) ──
@@ -191,8 +200,10 @@ export function textoTablero(t: Tablero): string {
     for (const l of f.lineas) out.push(`• ${l.texto}`);
     out.push("");
   }
-  const faltan = t.frentes.flatMap((f) => f.faltan);
-  if (faltan.length) out.push(`Lo que falta: ${faltan.length} preguntas enviadas a supervisión.`);
+  const sup = paraSupervision(t);
+  const resto = t.frentes.flatMap((f) => f.faltan.filter((x) => !(f.supervision ?? []).includes(x)));
+  if (sup.length) out.push(`Lo que falta: ${sup.length} preguntas enviadas a supervisión (farmacia y regulatorio).`);
+  if (resto.length) out.push(`Para dirección: ${resto.join(" ")}`);
   return out.join("\n").trim();
 }
 
@@ -256,11 +267,15 @@ export async function cargarExtrasTablero(strapi: any, hoy: string): Promise<Ext
 
 export function reporteTablero(t: Tablero): Reporte {
   const items = t.frentes.flatMap((f, i) => f.lineas.map((l, j) => ({ texto: `${f.titulo} · ${l.texto}`, impacto: 100 - i * 10 - j })));
-  const faltan = t.frentes.flatMap((f) => f.faltan);
+  const sup = paraSupervision(t);
+  const resto = t.frentes.flatMap((f) => f.faltan.filter((x) => !(f.supervision ?? []).includes(x)));
   return {
     titulo: `Tablero · semana ${t.semana.desde} a ${t.semana.hasta}`,
     items,
-    notas: faltan.length ? [`Lo que falta (${faltan.length}) se le preguntó a supervisión.`] : [],
+    notas: [
+      ...(sup.length ? [`Farmacia y regulatorio: ${sup.length} pendientes se le preguntaron a supervisión.`] : []),
+      ...resto.map((x) => `Falta: ${x}`),
+    ],
     datos: { tablero: t },
   };
 }
@@ -287,7 +302,7 @@ export async function ejecutarTablero(strapi: any, opciones: { ahora?: Date; rep
   let preguntas = 0;
   if (sup) {
     const ctx = await contextoDeAsignacion(strapi, hoy);
-    for (const f of t.frentes) for (const falta of f.faltan) {
+    for (const f of t.frentes) for (const falta of f.supervision ?? []) {
       const r = await crearTareaServidor(
         strapi,
         {

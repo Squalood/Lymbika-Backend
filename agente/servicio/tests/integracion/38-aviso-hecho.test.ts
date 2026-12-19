@@ -64,4 +64,21 @@ describe.skipIf(!semilla().hasOwnProperty("fase2") || CLAVE.length < 32)("prueba
     expect(JSON.stringify(d.pacientes)).not.toMatch(/fullName|phone/);
     expect((await api(f.equipo.seguimiento.jwt, "GET", "/operacion/panorama")).status).toBe(403);
   });
+
+  it("puntos físicos: dirección los configura por nombre; nadie más; un nombre que no existe no se guarda", async () => {
+    const dir = f.equipo.direccion.jwt;
+    expect((await api(f.equipo.seguimiento.jwt, "PUT", "/operacion/puntos", { data: { nombre: "Punto prueba" } })).status).toBe(403);
+    const mal = await api(dir, "PUT", "/operacion/puntos", { data: { nombre: "Punto prueba", farmacias: ["Farmacia que no existe XYZ"] } });
+    expect(mal.status).toBe(400);
+    const ok = await api(dir, "PUT", "/operacion/puntos", { data: { nombre: "Punto prueba", origen: ["prueba"] } });
+    expect(ok.status).toBe(200);
+    const r = await api(dir, "GET", "/operacion/puntos");
+    expect(r.status).toBe(200);
+    const p = r.json.data.puntos.find((x: any) => x.clave === "punto-prueba");
+    expect(p).toHaveProperty("consumoFarmacia");
+    expect(p.dinero).toBeNull(); // sin farmacia, sin dinero
+    expect((await api(f.equipo.seguimiento.jwt, "GET", "/operacion/puntos")).status).toBe(403);
+    expect((await api(dir, "GET", "/operacion/panorama")).json.data.puntos.some((x: any) => x.clave === "punto-prueba")).toBe(true);
+    expect((await api(dir, "PUT", "/operacion/puntos", { data: { borrar: "punto-prueba" } })).status).toBe(200);
+  });
 });
