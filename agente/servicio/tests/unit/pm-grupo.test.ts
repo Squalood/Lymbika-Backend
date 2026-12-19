@@ -17,6 +17,7 @@ import {
   textoCierre,
   textoPm,
   type Lista,
+  textoMensajeDirecto,
 } from "../../../../src/api/operacion/utils/pm-grupo.ts";
 import type { Miembro } from "../../../../src/api/operacion/utils/equipo.ts";
 import type { CasoOp, Snapshot, TareaOp } from "../../../../src/api/operacion/utils/snapshot.ts";
@@ -223,5 +224,26 @@ describe("corte y orden (Strapi)", () => {
     const lista = actualizarLista(null, vale, s, HOY);
     const texto = textoPm("manana", [{ m: vale, lista }], s, new Map())!;
     expect(texto).toContain("*Valeshka*\n_Pacientes_\n1) LYM-Q: Confirmar cita\n_Prospectos_\n2) LYM-P: Enviar cotización\n_Construir empresa_\n3) Visitar al Dr. Aliado\n_Otros pendientes_\n4) Ordenar archivo");
+  });
+});
+
+describe("mensaje directo del día (sin grupo)", () => {
+  const base = { rutina: false, atraso: 0, venceHoy: false, desde: "2026-12-19", motivo: null, bloqueada: false };
+  it("concreto: atraso, vence hoy, desde cuándo y para qué; la rutina junta al final", () => {
+    const t = textoMensajeDirecto("Marco", [
+      { ...base, n: 1, titulo: "Enviar PNOs a regulatorio", atraso: 3, motivo: "Requisito del aviso de funcionamiento" },
+      { ...base, n: 2, titulo: "LYM-2026-000102 Ana: Confirmar cita", venceHoy: true },
+      { ...base, n: 3, titulo: "Cotizar a proveedor de gasas", desde: "2026-12-15" },
+      { ...base, n: 4, titulo: "Importar los chats de WhatsApp del día", rutina: true },
+    ], "2026-12-19");
+    expect(t).toMatch(/^Buenos días Marco\. Hoy tienes 3 pendientes \(1 atrasado\):/);
+    expect(t).toMatch(/1\) Enviar PNOs a regulatorio · 3 días de atraso\n   Para: Requisito del aviso/);
+    expect(t).toMatch(/2\) LYM-2026-000102 Ana: Confirmar cita · vence hoy/);
+    expect(t).toMatch(/3\) Cotizar a proveedor de gasas · abierto desde el 15\/12/);
+    expect(t).toMatch(/Tu rutina de hoy: 4\) Importar los chats/);
+    expect(t).not.toMatch(/\n4\) /);
+  });
+  it("sin pendientes pide su plan", () => {
+    expect(textoMensajeDirecto("Liz", [], "2026-12-19")).toMatch(/no tienes pendientes.*«hoy: …»/);
   });
 });

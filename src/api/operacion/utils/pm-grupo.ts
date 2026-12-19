@@ -153,13 +153,40 @@ export function textoPm(momento: Exclude<Momento, "cierre">, listas: Array<{ m: 
   return [saludo, "", bloques.join("\n\n"), "", COMO_CONTESTAR].join("\n");
 }
 
+/** Un renglón del mensaje directo: lo de la lista con lo que lo hace concreto. */
+export type RenglonDirecto = { n: number; titulo: string; rutina: boolean; atraso: number; venceHoy: boolean; desde: string | null; motivo: string | null; bloqueada: boolean };
+
+const fechaCorta = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+const corto = (t: string, max: number) => (t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t);
+
 /**
- * Mensaje directo de la mañana para una persona (sin grupo): su lista numerada
- * y cómo contestar. Lo manda dirección o supervisión desde su WhatsApp.
+ * Mensaje directo de la mañana para una persona (sin grupo). Concreto (dic-2026,
+ * Dr. Parra: «muy inespecífico, igual que la vez pasada»): primero lo puntual,
+ * cada cosa con su atraso o si vence hoy, desde cuándo sigue abierta y para qué;
+ * la rutina diaria (capturas) va junta al final en una línea. Lo manda dirección
+ * o supervisión desde su WhatsApp.
  */
-export function textoMensajeDirecto(pila: string, lineas: string[]): string {
-  if (!lineas.length) return `Buenos días ${pila}. Hoy no tienes pendientes en el sistema. ¿Qué 3 cosas sacas hoy? Contéstame así: «hoy: …».`;
-  return [`Buenos días ${pila}. Tus pendientes de hoy:`, ...lineas, "", "Contéstame con el número: «1 hecho», «2 no contesta», «3 bloqueado porque…» o «1 en curso»."].join("\n");
+export function textoMensajeDirecto(pila: string, renglones: RenglonDirecto[], hoy: string): string {
+  if (!renglones.length) return `Buenos días ${pila}. Hoy no tienes pendientes en el sistema. ¿Qué 3 cosas sacas hoy? Contéstame así: «hoy: …».`;
+  const puntuales = renglones.filter((r) => !r.rutina);
+  const rutina = renglones.filter((r) => r.rutina);
+  const atrasados = puntuales.filter((r) => r.atraso > 0).length;
+  const resumen = puntuales.length
+    ? `Hoy tienes ${puntuales.length} pendiente${puntuales.length === 1 ? "" : "s"}${atrasados ? ` (${atrasados} atrasado${atrasados === 1 ? "" : "s"})` : ""}:`
+    : "Hoy solo tienes tu rutina:";
+  const lineas = puntuales.map((r) => {
+    const marcas = [
+      r.bloqueada ? "bloqueado" : null,
+      r.atraso > 0 ? `${r.atraso} día${r.atraso === 1 ? "" : "s"} de atraso` : r.venceHoy ? "vence hoy" : null,
+      r.desde && r.desde < hoy && r.atraso === 0 ? `abierto desde el ${fechaCorta(r.desde)}` : null,
+    ].filter(Boolean);
+    const linea = `${r.n}) ${r.titulo}${marcas.length ? ` · ${marcas.join(" · ")}` : ""}`;
+    return r.motivo ? `${linea}\n   Para: ${corto(r.motivo, 110)}` : linea;
+  });
+  const partes = [`Buenos días ${pila}. ${resumen}`, ...lineas];
+  if (rutina.length) partes.push("", `Tu rutina de hoy: ${rutina.map((r) => `${r.n}) ${corto(r.titulo, 60)}`).join(" · ")}`);
+  partes.push("", "Contéstame con el número: «1 hecho», «2 no contesta», «3 bloqueado porque…» o «1 en curso».");
+  return partes.join("\n");
 }
 
 /** Personas con pendientes preguntados hace 3 h o más que no han reportado nada desde entonces. */
