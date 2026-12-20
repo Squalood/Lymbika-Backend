@@ -1,6 +1,6 @@
 /** Consulta del doctor: limpieza, pedido para la farmacia, seguimiento, dictado. */
 import { describe, expect, it } from "vitest";
-import {
+import { frecuentesDeRecetas,
   datosDeConsulta,
   enlaceWhatsapp,
   folioConsulta,
@@ -95,5 +95,18 @@ describe("agente de la consulta", () => {
     expect(t).toContain("alergias: Penicilina");
     expect(t).toContain("Paracetamol, cada 8 horas");
     expect(t).not.toContain("6560000123");
+  });
+});
+
+describe("medicamentos frecuentes del doctor", () => {
+  it("agrupa por nombre sin acentos, cuenta y deja la pauta más reciente", () => {
+    const r = frecuentesDeRecetas([
+      [{ nombre: "Paracetamol", dosis: "1 tableta", frecuencia: "cada 8 horas", duracion: "3 días", cantidad: 1 }],
+      [{ nombre: "paracetamol ", dosis: "2 tabletas", frecuencia: "cada 6 horas", cantidad: 2 }, { nombre: "Omeprazol", cantidad: 1 }],
+      [{ nombre: "Omeprázol" }, { nombre: "Ibuprofeno" }, { nombre: "" }],
+      "basura",
+    ]);
+    expect(r.map((x) => [x.nombre, x.veces])).toEqual([["Paracetamol", 2], ["Omeprazol", 2], ["Ibuprofeno", 1]]);
+    expect(r[0]).toMatchObject({ dosis: "1 tableta", frecuencia: "cada 8 horas" });
   });
 });

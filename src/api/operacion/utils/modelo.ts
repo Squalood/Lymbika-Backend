@@ -56,7 +56,22 @@ export function costoEstimadoUsd(u: UsoModelo): number | null {
  * (se cachea); `usuario` lleva lo de cada quien. Lanza si no hay clave, si
  * tarda, si el modelo rechaza o si no devuelve JSON.
  */
-export async function pedirJson(sistema: string, usuario: string, esquema: Record<string, unknown>): Promise<{ datos: unknown; uso: UsoModelo }> {
+/** Archivo que acompaña la petición (foto o PDF), en memoria: nunca se guarda. */
+export type Adjunto = { mime: "image/jpeg" | "image/png" | "image/webp" | "application/pdf"; base64: string };
+
+function contenidoUsuario(usuario: string, adjuntos: Adjunto[]) {
+  if (!adjuntos.length) return usuario;
+  return [
+    ...adjuntos.map((a) =>
+      a.mime === "application/pdf"
+        ? ({ type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: a.base64 } })
+        : ({ type: "image" as const, source: { type: "base64" as const, media_type: a.mime, data: a.base64 } }),
+    ),
+    { type: "text" as const, text: usuario },
+  ];
+}
+
+export async function pedirJson(sistema: string, usuario: string, esquema: Record<string, unknown>, adjuntos: Adjunto[] = []): Promise<{ datos: unknown; uso: UsoModelo }> {
   const client = clienteAnthropic();
   const modelo = modeloPlaneador();
   const inicio = Date.now();
@@ -67,7 +82,7 @@ export async function pedirJson(sistema: string, usuario: string, esquema: Recor
     fallbacks: "default",
     system: [{ type: "text", text: sistema, cache_control: { type: "ephemeral" } }],
     output_config: { effort: esfuerzo(), format: { type: "json_schema", schema: esquema } },
-    messages: [{ role: "user", content: usuario }],
+    messages: [{ role: "user", content: contenidoUsuario(usuario, adjuntos) }],
   });
   const uso: UsoModelo = {
     modelo,
@@ -105,6 +120,7 @@ export async function pedirJsonOSimular(
   sistema: string,
   usuario: string,
   esquema: Record<string, unknown>,
+  adjuntos: Adjunto[] = [],
 ): Promise<{ datos: unknown; uso: UsoModelo | null }> {
   const s = process.env.NODE_ENV === "production" ? null : (simular ?? null);
   if (s === "falla") throw new ModeloNoDisponible("Falla simulada del modelo.");
@@ -113,5 +129,5 @@ export async function pedirJsonOSimular(
     throw new ModeloNoDisponible("El modelo tardó demasiado (simulado).");
   }
   if (s === "ok") return { datos: simulado(), uso: null };
-  return pedirJson(sistema, usuario, esquema);
+  return pedirJson(sistema, usuario, esquema, adjuntos);
 }

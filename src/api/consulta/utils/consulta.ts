@@ -192,3 +192,22 @@ export function textoReferencia(c: any, especialidad: string, motivo: string, ah
     .filter((x) => x !== null)
     .join("\n");
 }
+
+/**
+ * Los medicamentos que más receta un doctor (dic-2026, «hacer una receta
+ * rápido»): de sus recetas más recientes primero, agrupados por nombre (sin
+ * acentos ni mayúsculas), con la pauta de la última vez que lo recetó. Nada
+ * nuevo: sale de lo que él mismo escribió.
+ */
+export function frecuentesDeRecetas(recetas: unknown[], max = 12): Array<LineaReceta & { veces: number }> {
+  const porNombre = new Map<string, LineaReceta & { veces: number }>();
+  for (const r of recetas) {
+    for (const l of limpiarReceta(r)) {
+      const clave = l.nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+      const ya = porNombre.get(clave);
+      if (ya) ya.veces++;
+      else porNombre.set(clave, { ...l, cantidad: l.cantidad || 1, veces: 1 });
+    }
+  }
+  return [...porNombre.values()].sort((a, b) => b.veces - a.veces).slice(0, max);
+}

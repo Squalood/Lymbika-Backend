@@ -27,9 +27,12 @@ import {
   validarSeguimiento,
   type Documento,
   type Seguimiento,
+  frecuentesDeRecetas,
 } from "../utils/consulta";
 import { estructurarDictado } from "../utils/dictado";
 import { contextoConsulta, pensarConsulta } from "../utils/agente-consulta";
+import type { Adjunto } from "../../operacion/utils/modelo";
+import { promises as fs } from "node:fs";
 
 // `as any` hasta que `strapi develop` regenere types/generated con la colección nueva.
 const UID = "api::consulta.consulta" as any;
@@ -113,6 +116,33 @@ async function buscarProductos(q: string, farmacia: string | null) {
     .slice(0, 15);
 }
 
+// ── Archivos para el agente de la consulta ────────────────────────────────────
+const MIMES_ADJUNTO = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
+const MAX_ADJUNTOS = 3;
+const MAX_BYTES_ADJUNTO = 5 * 1024 * 1024;
+
+/**
+ * Lee los archivos del multipart en memoria y borra el temporal en el acto:
+ * la foto o el PDF solo viajan al modelo, nunca se guardan.
+ */
+async function leerAdjuntos(valor: any): Promise<{ adjuntos: Adjunto[] } | { error: string }> {
+  const archivos = (Array.isArray(valor) ? valor : valor ? [valor] : []) as any[];
+  try {
+    if (archivos.length > MAX_ADJUNTOS) return { error: `Máximo ${MAX_ADJUNTOS} archivos a la vez.` };
+    const adjuntos: Adjunto[] = [];
+    for (const f of archivos) {
+      const mime = String(f?.mimetype ?? f?.type ?? "");
+      if (!(MIMES_ADJUNTO as readonly string[]).includes(mime)) return { error: "Solo fotos (JPG, PNG, WebP) o PDF." };
+      if (Number(f?.size ?? 0) > MAX_BYTES_ADJUNTO) return { error: "Cada archivo debe pesar menos de 5 MB." };
+      const datos = await fs.readFile(f.filepath ?? f.path);
+      adjuntos.push({ mime: mime as Adjunto["mime"], base64: datos.toString("base64") });
+    }
+    return { adjuntos };
+  } finally {
+    await Promise.all(archivos.map((f) => fs.unlink(f?.filepath ?? f?.path).catch(() => {})));
+  }
+}
+
 export default factories.createCoreController("api::consulta.consulta" as any, () => ({
   async listar(ctx) {
     const a = await acceso(ctx);
@@ -142,7 +172,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     const a = await acceso(ctx);
     if (!a) return;
     // En paralelo: son cuatro lecturas independientes y la pantalla espera a todas.
-    const [[ultima], doctor, farmacias, consultas, [conFarmacia]] = await Promise.all([
+    const [[ultima], doctor, farmacias, consultas, [conFarmacia], recientes] = await Promise.all([
       strapi.documents(UID).findMany({
         filters: { autor: { id: a.userId }, membrete: { $notNull: true } } as any,
         fields: ["membrete"],
@@ -150,7 +180,8 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
         limit: 1,
       }),
       a.doctor ? strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: a.doctor.documentId }, select: ["doctorName", "credentials", "location"] }) : Promise.resolve(null),
-      strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { estado: "activo" }, select: ["documentId", "nombre"], orderBy: { nombre: "asc" } }),
+      // Con el color de su marca (el mismo del POS): la pantalla del doctor toma el de su farmacia.
+      strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { estado: "activo" }, select: ["documentId", "nombre"], populate: { marca: { select: ["colorPrincipal"] } }, orderBy: { nombre: "asc" } }),
       a.doctor
         ? strapi.db.query("api::service-rate.service-rate").findMany({
             where: { doctor: { documentId: a.doctor.documentId } },
@@ -168,12 +199,15 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
         orderBy: { id: "desc" },
         limit: 1,
       }),
+      // Sus recetas recientes: de ahí salen sus medicamentos frecuentes (receta en un toque).
+      strapi.db.query(UID).findMany({ where: { autor: { id: a.userId }, receta: { $notNull: true } }, select: ["receta"], orderBy: { id: "desc" }, limit: 150 }),
     ]);
     const activa = (id?: string) => (id && farmacias.some((f: any) => f.documentId === id) ? id : null);
     ctx.body = {
       data: {
         membrete: ultima?.membrete ?? { nombre: doctor?.doctorName ?? a.nombre, especialidad: doctor?.credentials ?? null, direccion: doctor?.location ?? null },
-        farmacias,
+        farmacias: farmacias.map((f: any) => ({ documentId: f.documentId, nombre: f.nombre, color: f.marca?.colorPrincipal ?? null })),
+        frecuentes: frecuentesDeRecetas(recientes.map((c: any) => c.receta)),
         farmaciaPorOmision: activa(conFarmacia?.farmacia?.documentId) ?? (farmacias.length === 1 ? farmacias[0].documentId : null),
         cobros: consultas.map((s: any) => ({ documentId: s.documentId, nombre: s.medical_service?.name ?? "Consulta", precio: s.price })),
       },
@@ -351,12 +385,22 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     if (!a) return;
     const c = await consultaVisible(a, ctx.params.id);
     if (!c) return ctx.notFound("Consulta no encontrada.");
-    const body = ctx.request.body?.data ?? {};
-    const mensaje = texto(body.mensaje, 8000);
+    // JSON, o multipart con `data` (JSON en texto) y hasta 3 `archivos` (fotos o PDF).
+    let body: any = ctx.request.body?.data ?? {};
+    if (typeof body === "string") {
+      try {
+        body = JSON.parse(body);
+      } catch {
+        body = {};
+      }
+    }
+    const adj = await leerAdjuntos(ctx.request.files?.archivos);
+    if ("error" in adj) return ctx.badRequest(adj.error);
+    const mensaje = texto(body.mensaje, 8000) ?? (adj.adjuntos.length ? "Lee lo que adjunto." : null);
     if (!mensaje || mensaje.length < 3) return ctx.badRequest("Escribe o dicta qué necesitas.");
     const farmacia = typeof body.farmacia === "string" && ID.test(body.farmacia) ? body.farmacia : null;
     try {
-      const { plan } = await pensarConsulta(mensaje, contextoConsulta(c, hoyLocal()), body.simular);
+      const { plan } = await pensarConsulta(mensaje, contextoConsulta(c, hoyLocal()), body.simular, adj.adjuntos);
       const productos = await Promise.all(
         plan.recetaAgregar.map(async (l) => {
           const q = l.nombre.split(/\s+/).slice(0, 2).join(" ");
