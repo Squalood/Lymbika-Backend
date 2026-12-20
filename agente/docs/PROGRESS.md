@@ -994,3 +994,10 @@ Hecha desde otra sesión de Claude Code (contenedor en la nube), sobre lo que qu
 8. Diferencias con el alcance listadas arriba (1–8).
 
 **Siguiente fase propuesta (no iniciada):** pantalla de chat y tarjetas de propuesta en `Lymbika-Frontend` (rama `agente/fase-0`); API key exclusiva con tope para correr las conversaciones guionadas; staging con Postgres (rama Neon que no sea `main`) para repetir las pruebas antes de cualquier despliegue.
+
+## 2026-12-20 — Precios por sucursal y archivos en la consulta (rama `agente/asistente-precios-adjuntos`)
+Pedido del Dr. Parra: «no supo los precios de las sucursales, no guardó un archivo que intenté adjuntar de la receta».
+- `GET /operacion/precios?buscar=&farmacia=` (`operacion/utils/precios.ts`): precio de un producto en cada farmacia activa como lo cobra el POS (mostrador, miembro/proveedor y cada tarifa extra con su regla, IVA incluido) con existencia; consultas de cada farmacia con «consulta». Herramienta `precios_sucursal`, reglas 51 (precios) y 52 (no decir «no sé» sin buscar en dos fuentes).
+- `consulta.archivos` (media múltiple, cambio aditivo): lo que el doctor adjunta al agente se guarda en la consulta además de transcribirse.
+- Pruebas: unit `precios.test.ts`, integración 42 y 39 ampliada. Suite completa: 81 archivos, 587 pruebas, todas pasan.
+- Sin revisión de Adrián.

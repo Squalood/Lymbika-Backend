@@ -30,6 +30,7 @@
     "indicaciones": { "type": "text" },
     "receta": { "type": "json" },
     "documentos": { "type": "json" },
+    "archivos": { "type": "media", "multiple": true, "allowedTypes": ["images", "files"] },
     "membrete": { "type": "json" },
     "farmacia": { "type": "relation", "relation": "manyToOne", "target": "api::pharmacy.pharmacy" },
     "cobroConsulta": { "type": "relation", "relation": "manyToOne", "target": "api::service-rate.service-rate" },

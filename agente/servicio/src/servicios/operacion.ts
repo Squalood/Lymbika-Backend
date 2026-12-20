@@ -79,6 +79,20 @@ export async function puntosFisicos(ctx: Contexto) {
   return r?.data ?? null;
 }
 
+export const esquemaPrecios = z
+  .object({
+    buscar: z.string().trim().min(2).max(60).describe("Producto (nombre, sustancia o código de barras) o «consulta»"),
+    farmacia: z.string().trim().min(2).max(60).optional().describe("Nombre de la sucursal para acotar; sin él, todas"),
+  })
+  .strict();
+
+/** Precio en cada sucursal como lo cobra el POS (GET /operacion/precios), con existencia. Solo lectura. */
+export async function preciosSucursal(ctx: Contexto, entrada: z.input<typeof esquemaPrecios>) {
+  const e = esquemaPrecios.parse(entrada);
+  const r = await ctx.strapi.get("/operacion/precios", { buscar: e.buscar, ...(e.farmacia ? { farmacia: e.farmacia } : {}) });
+  return r?.data ?? null;
+}
+
 export type ConfigurarPunto = { nombre: string; farmacias?: string[]; doctores?: string[]; responsables?: string[]; origen?: string[]; borrar?: boolean };
 
 /** Alta o cambio de un punto por nombres (PUT /operacion/puntos; solo dirección, lo valida Strapi). */

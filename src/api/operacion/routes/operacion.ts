@@ -17,6 +17,7 @@ export default {
     { method: 'GET', path: '/operacion/equipo/estado', handler: 'operacion.estadoEquipo', config: leer },
     { method: 'GET', path: '/operacion/panorama', handler: 'operacion.panorama', config: leer },
     { method: 'GET', path: '/operacion/puntos', handler: 'operacion.puntos', config: leer },
+    { method: 'GET', path: '/operacion/precios', handler: 'operacion.precios', config: leer },
     { method: 'PUT', path: '/operacion/puntos', handler: 'operacion.configurarPunto', config: escribir },
     // Mensajes directos del día (sin grupo de Meta): lista por persona con wa.me y sus respuestas.
     { method: 'GET', path: '/operacion/pm/mensajes', handler: 'grupo.pmMensajes', config: escribir },

@@ -52,6 +52,7 @@ import { esSupervision } from "../utils/equipo";
 import { combinarProyectos, estadoProyecto, proyectosAbiertos, puedeCapturarProyecto, type EstadoProyecto } from "../utils/proyectos";
 import { diasAtraso, pideCompromiso, pideDecision } from "../utils/vencidos";
 import { rutinaParaPanel } from "../utils/mi-rutina";
+import { preciosPorSucursal } from "../utils/precios";
 
 const PESO_PRIORIDAD: Record<string, number> = { urgente: 0, alta: 1, normal: 2 };
 const ESCALAMIENTOS: TipoEscalamiento[] = ["operativo", "clinico", "precio", "direccion", "urgencia", "contacto"];
@@ -454,6 +455,21 @@ export default {
   },
 
   /** GET /operacion/puntos — dirección y dirección médica: todos; cada encargado: el suyo, con su dinero. */
+  /**
+   * GET /operacion/precios?buscar=&farmacia= — precio de un producto (o consulta)
+   * en cada sucursal, como lo cobra el POS, con existencia. Cualquier persona del
+   * equipo: son precios de lista que ya ve en el POS.
+   */
+  async precios(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    if (!(await miembroPorId(strapi, user.id))) return ctx.forbidden("Solo el equipo.");
+    const buscar = typeof ctx.query?.buscar === "string" ? ctx.query.buscar.trim() : "";
+    if (buscar.length < 2) return ctx.badRequest("Dime qué producto o consulta buscar.");
+    const farmacia = typeof ctx.query?.farmacia === "string" && ctx.query.farmacia.trim() ? ctx.query.farmacia.trim().slice(0, 60) : null;
+    ctx.body = { data: await preciosPorSucursal(strapi, buscar, farmacia) };
+  },
+
   async puntos(ctx) {
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();

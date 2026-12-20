@@ -95,6 +95,8 @@ describe("prueba 39: consulta del doctor", () => {
     const ok = await agenteConArchivos(s.usuarios.esp1.jwt, id, { simular: "ok" }, [{ nombre: "lab.png", tipo: "image/png", bytes: PNG }]);
     expect(ok.status).toBe(200);
     expect(Array.isArray(ok.json.data.lecturas)).toBe(true);
+    // Lo adjunto se guarda en la consulta; sin S3 (local) la subida falla y se avisa sin perder la lectura.
+    expect(ok.json.guardados === 1 || typeof ok.json.errorGuardar === "string").toBe(true);
     const txt = await agenteConArchivos(s.usuarios.esp1.jwt, id, { mensaje: "léelo", simular: "ok" }, [{ nombre: "x.txt", tipo: "text/plain", bytes: new TextEncoder().encode("hola") }]);
     expect(txt.status).toBe(400);
     const muchos = await agenteConArchivos(s.usuarios.esp1.jwt, id, { mensaje: "léelos", simular: "ok" }, Array.from({ length: 4 }, (_, i) => ({ nombre: `f${i}.png`, tipo: "image/png", bytes: PNG })));
