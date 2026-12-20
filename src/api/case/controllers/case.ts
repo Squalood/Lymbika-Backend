@@ -6,8 +6,42 @@ import {
   siguienteNumeroDeCaso,
 } from "../utils/identidad-caso";
 import { notificarCasoNuevo } from "../utils/notificar-caso";
+import {
+  MAX_DIAS,
+  chocaCon,
+  esZona,
+  fechaLegible,
+  instanteEn,
+  relojLocal,
+  validarCita,
+} from "../utils/cita-web";
 
 const { createCoreController } = require("@strapi/strapi").factories;
+
+/** Citas vigentes (no declinadas ni perdidas) de un doctor entre dos instantes. */
+async function citasDelDoctor(strapi: any, slug: string, desde: Date, hasta: Date): Promise<Date[]> {
+  const casos = await strapi.documents("api::case.case").findMany({
+    filters: {
+      selected_doctor: { slug: { $eq: slug } },
+      citaConsulta: { $gte: desde.toISOString(), $lt: hasta.toISOString() },
+      estado: { $ne: "closed_lost" },
+      $or: [{ estadoContacto: { $null: true } }, { estadoContacto: { $ne: "declino" } }],
+    },
+    fields: ["citaConsulta"],
+    limit: 500,
+  } as any);
+  return casos.map((c: any) => new Date(c.citaConsulta)).filter((d) => !Number.isNaN(d.getTime()));
+}
+
+const filas = new Map<string, Promise<unknown>>();
+/** Ejecuta `fn` después de lo que ya esté en la fila de `clave`. */
+function enFila<T>(clave: string, fn: () => Promise<T>): Promise<T> {
+  const previa = filas.get(clave) ?? Promise.resolve();
+  const actual = previa.catch(() => undefined).then(fn);
+  filas.set(clave, actual);
+  void actual.finally(() => { if (filas.get(clave) === actual) filas.delete(clave); }).catch(() => undefined);
+  return actual;
+}
 
 // ── Configuración ────────────────────────────────────────────────────────────
 
@@ -552,7 +586,101 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
       return ctx.internalServerError("No pudimos registrar tu caso. Intenta de nuevo.");
     },
 
-    // GET /cases/by-token/:token — vista "Mi caso" del paciente.
+    // GET /cases/cita/ocupados?doctor=&zona=&desde=YYYY-MM-DD&dias=N — horas ya apartadas
+    // de un doctor, como reloj de la farmacia. Pública y sin datos del paciente: solo horas.
+    async citaOcupados(ctx) {
+      const q = ctx.query ?? {};
+      const doctor = typeof q.doctor === "string" ? q.doctor : "";
+      const desde = typeof q.desde === "string" ? q.desde : "";
+      const dias = Math.min(Math.max(Number(q.dias) || 14, 1), MAX_DIAS + 1);
+      if (!/^[a-z0-9-]{3,120}$/.test(doctor) || !/^\d{4}-\d{2}-\d{2}$/.test(desde) || !esZona(q.zona)) {
+        return ctx.badRequest("Consulta inválida.");
+      }
+      const inicio = instanteEn(desde, "00:00", q.zona);
+      const fin = new Date(inicio.getTime() + dias * 864e5);
+      const apartadas = await citasDelDoctor(strapi, doctor, inicio, fin);
+      ctx.set("Cache-Control", "no-store");
+      ctx.body = { ocupados: apartadas.map((d) => relojLocal(d, q.zona as string)) };
+    },
+
+    // POST /cases/cita — aparta la cita que el paciente eligió en la página de la farmacia.
+    async apartarCita(ctx) {
+      if (excedeRateLimit(ctx.request.ip)) {
+        ctx.status = 429;
+        ctx.body = { error: { status: 429, message: "Recibimos varias solicitudes seguidas. Intenta de nuevo en unos minutos." } };
+        return;
+      }
+      const v = validarCita(ctx.request.body);
+      if ("error" in v) return ctx.badRequest(v.error);
+      const { cita, inicio } = v;
+
+      const medico = await strapi.documents("api::doctor.doctor").findFirst({
+        filters: { slug: { $eq: cita.doctor } },
+        fields: ["id", "doctorName"],
+        status: "published",
+      });
+      if (!medico) return ctx.badRequest("Ese doctor no tiene agenda en línea.");
+
+      // Un candado por doctor: dos pacientes con la misma hora a la vez no la apartan los dos.
+      // Vive en memoria (una instancia en Render), igual que el límite por IP.
+      return enFila(cita.doctor, async () => {
+        const margen = cita.duracion * 60_000;
+        const cerca = await citasDelDoctor(strapi, cita.doctor, new Date(inicio.getTime() - margen), new Date(inicio.getTime() + margen));
+        if (chocaCon(inicio, cita.duracion, cerca)) {
+          ctx.status = 409;
+          ctx.body = { error: { status: 409, message: "Esa hora se acaba de ocupar. Elige otra." } };
+          return;
+        }
+        const cuando = fechaLegible(cita.fecha, cita.hora);
+        const narrative = [
+          `Cita de consulta con ${medico.doctorName}: ${cuando}.`,
+          cita.paraQuien ? `${cita.paraQuien}.` : "",
+          `Apartada desde la página${cita.pagina ? ` ${cita.pagina}` : " de la farmacia"}. Confirmar por WhatsApp.`,
+        ].filter(Boolean).join(" ");
+        const accessToken = generarToken();
+        const data = {
+          accessToken,
+          patientLink: enlacePaciente(accessToken),
+          estado: "new",
+          narrative,
+          intent: "schedule",
+          emergencyFlag: false,
+          fullName: cita.nombre,
+          phone: cita.telefono,
+          consent: true,
+          consentAt: new Date().toISOString(),
+          source: "farmacia_cita",
+          landingPath: cita.pagina ?? undefined,
+          channel: "web",
+          originType: "pending",
+          selected_doctor: medico.id,
+          citaConsulta: inicio.toISOString(),
+          estadoContacto: "agendado",
+        };
+        for (let intento = 0; intento < 3; intento++) {
+          const caseNumber = await siguienteNumeroDeCaso(strapi);
+          try {
+            const creado = await strapi.documents("api::case.case").create({ data: { ...data, caseNumber } as any });
+            ctx.status = 201;
+            ctx.body = { caseNumber, cuando, doctor: medico.doctorName };
+            void notificarCasoNuevo(strapi, {
+              documentId: creado.documentId,
+              caseNumber,
+              fullName: cita.nombre,
+              procedimiento: `Cita ${cuando} con ${medico.doctorName}`,
+              emergencyFlag: false,
+            });
+            return;
+          } catch (error) {
+            strapi.log.warn(`[case.apartarCita] intento ${intento + 1} falló con ${caseNumber}`, error);
+          }
+        }
+        strapi.log.error("[case.apartarCita] no se pudo crear el caso");
+        return ctx.internalServerError("No pudimos apartar tu cita. Intenta de nuevo o escríbenos.");
+      });
+    },
+
+
     async porToken(ctx) {
       const caso: any = await buscarPorToken(ctx.params.token);
       if (!caso) return ctx.notFound("Caso no encontrado.");
