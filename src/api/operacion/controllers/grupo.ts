@@ -35,6 +35,7 @@ import { cargarSnapshot, type Snapshot } from "../utils/snapshot";
 import { ACCIONES, AVISO_HECHO, textoMensajeDirecto, FOLIO, MOMENTOS, abiertosDe, partesDelAviso, tareaDelAviso, textoAvisoHecho, partirPlan, textoPlanAnotado, tipoParaPlan, actualizarLista, marcador, pendientesDe, resolverRespuesta, sinReporte, textoAcuse, textoCierre, textoPm, tituloParaGrupo, type Accion, type Lista, type Momento } from "../utils/pm-grupo";
 import { diasHabiles } from "../utils/reloj";
 import { contextoDeAsignacion, crearTareaServidor } from "../utils/tareas";
+import { diasAtraso } from "../utils/vencidos";
 import { horaLocal } from "../utils/equipo";
 
 const ENTREGA = "api::entrega.entrega";
@@ -288,16 +289,33 @@ export default {
     const hoy = hoyLocal(new Date());
     const [miembros, s] = await Promise.all([miembrosPm(), cargarSnapshot(strapi, hoy)]);
     const nombres = await nombresDeCasos(s);
-    const mensajes = [];
+    const listas: Array<{ m: Miembro; abiertos: ReturnType<typeof abiertosDe> }> = [];
     for (const m of miembros) {
       if (m.documentId === yo.documentId) continue;
       const previa = await leerLista(m, hoy);
       const lista = actualizarLista(previa.lista, m, s, hoy);
       if (lista.items.length) await guardarLista(m, hoy, previa.documentId, lista, s, nombres);
-      const abiertos = abiertosDe(lista, s);
-      const texto = textoMensajeDirecto(nombreDePila(m.nombre) ?? m.nombre, abiertos.map(({ item, t }) => `${item.n}) ${tituloParaGrupo(t, nombres)}${t.estado === "bloqueada" ? " (bloqueada)" : ""}`));
-      mensajes.push({ persona: m.nombre, documentId: m.documentId, pendientes: abiertos.length, texto, enlace: enlaceWhatsapp(m.whatsapp, texto) });
+      listas.push({ m, abiertos: abiertosDe(lista, s) });
     }
+    // Para qué es cada pendiente (motivo de la tarea): lo que lo hace concreto.
+    const ids = listas.flatMap((x) => x.abiertos.map(({ t }) => t.documentId));
+    const detalles = ids.length ? await strapi.db.query(TAREA).findMany({ where: { documentId: { $in: ids } }, select: ["documentId", "motivo"], limit: ids.length }) : [];
+    const motivo = new Map<string, string | null>(detalles.map((d: any) => [d.documentId, typeof d.motivo === "string" ? d.motivo.replace(/\s+/g, " ").trim() || null : null]));
+    const mensajes = listas.map(({ m, abiertos }) => {
+      const renglones = abiertos.map(({ item, t }) => ({
+        n: item.n,
+        titulo: tituloParaGrupo(t, nombres),
+        rutina: (t.opKey ?? "").startsWith("captura:"),
+        atraso: diasAtraso(t, hoy),
+        venceHoy: t.vencimiento === hoy,
+        desde: hoyLocal(new Date(t.createdAt)),
+        // El porqué solo en lo que no es de un paciente (proyectos, encargos): el de un caso puede traer datos clínicos.
+        motivo: t.confidencial || t.casoDocumentId ? null : motivo.get(t.documentId) ?? null,
+        bloqueada: t.estado === "bloqueada",
+      }));
+      const texto = textoMensajeDirecto(nombreDePila(m.nombre) ?? m.nombre, renglones, hoy);
+      return { persona: m.nombre, documentId: m.documentId, pendientes: renglones.length, texto, enlace: enlaceWhatsapp(m.whatsapp, texto) };
+    });
     ctx.body = { data: { fecha: hoy, mensajes } };
   },
 
