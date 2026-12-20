@@ -1141,6 +1141,7 @@ export interface ApiConsultaConsulta extends Struct.CollectionTypeSchema {
     diagnostico: Schema.Attribute.Text;
     doctor: Schema.Attribute.Relation<'manyToOne', 'api::doctor.doctor'>;
     documentos: Schema.Attribute.JSON;
+    archivos: Schema.Attribute.Media<'images' | 'files', true>;
     estado: Schema.Attribute.Enumeration<['borrador', 'cerrada']> &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'borrador'>;

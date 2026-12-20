@@ -43,6 +43,7 @@ const POPULATE = {
   caso: { fields: ["documentId", "caseNumber"] },
   farmacia: { fields: ["documentId", "nombre"] },
   cobroConsulta: { fields: ["documentId", "price"], populate: { medical_service: { fields: ["name"] } } },
+  archivos: { fields: ["id", "name", "url", "mime", "size", "createdAt"] },
 };
 
 type Acceso = { userId: number; doctor: { documentId: string; doctorName?: string } | null; todas: boolean; nombre: string };
@@ -121,11 +122,14 @@ const MIMES_ADJUNTO = ["image/jpeg", "image/png", "image/webp", "application/pdf
 const MAX_ADJUNTOS = 3;
 const MAX_BYTES_ADJUNTO = 5 * 1024 * 1024;
 
+const MAX_ARCHIVOS_CONSULTA = 20;
+
 /**
- * Lee los archivos del multipart en memoria y borra el temporal en el acto:
- * la foto o el PDF solo viajan al modelo, nunca se guardan.
+ * Lee los archivos del multipart en memoria para el modelo y, si se pasa
+ * `guardar`, los sube antes de borrar el temporal (dic-2026: el doctor adjunta
+ * la receta o el estudio y espera encontrarlo después en la consulta).
  */
-async function leerAdjuntos(valor: any): Promise<{ adjuntos: Adjunto[] } | { error: string }> {
+async function leerAdjuntos(valor: any, guardar?: (archivos: any[]) => Promise<void>): Promise<{ adjuntos: Adjunto[] } | { error: string }> {
   const archivos = (Array.isArray(valor) ? valor : valor ? [valor] : []) as any[];
   try {
     if (archivos.length > MAX_ADJUNTOS) return { error: `Máximo ${MAX_ADJUNTOS} archivos a la vez.` };
@@ -137,6 +141,7 @@ async function leerAdjuntos(valor: any): Promise<{ adjuntos: Adjunto[] } | { err
       const datos = await fs.readFile(f.filepath ?? f.path);
       adjuntos.push({ mime: mime as Adjunto["mime"], base64: datos.toString("base64") });
     }
+    if (guardar && archivos.length) await guardar(archivos);
     return { adjuntos };
   } finally {
     await Promise.all(archivos.map((f) => fs.unlink(f?.filepath ?? f?.path).catch(() => {})));
@@ -394,7 +399,25 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
         body = {};
       }
     }
-    const adj = await leerAdjuntos(ctx.request.files?.archivos);
+    // Lo adjunto se guarda en la consulta (si falla la subida, el agente igual lo lee y se avisa).
+    let guardados = 0;
+    let errorGuardar: string | null = null;
+    const adj = await leerAdjuntos(ctx.request.files?.archivos, async (archivos) => {
+      const previos = ((c as any).archivos ?? []).map((f: any) => f.id);
+      if (previos.length + archivos.length > MAX_ARCHIVOS_CONSULTA) {
+        errorGuardar = `La consulta ya tiene ${previos.length} archivos (máximo ${MAX_ARCHIVOS_CONSULTA}): no se guardaron.`;
+        return;
+      }
+      try {
+        const subidos = await strapi.plugin("upload").service("upload").upload({ data: {}, files: archivos });
+        const ids = (Array.isArray(subidos) ? subidos : [subidos]).map((f: any) => f.id);
+        await strapi.documents(UID).update({ documentId: c.documentId, data: { archivos: [...previos, ...ids] } as any });
+        guardados = ids.length;
+      } catch (error) {
+        strapi.log.error("[consulta.agente] no se pudieron guardar los archivos", error);
+        errorGuardar = "No se pudieron guardar los archivos en la consulta; el agente sí los leyó.";
+      }
+    });
     if ("error" in adj) return ctx.badRequest(adj.error);
     const mensaje = texto(body.mensaje, 8000) ?? (adj.adjuntos.length ? "Lee lo que adjunto." : null);
     if (!mensaje || mensaje.length < 3) return ctx.badRequest("Escribe o dicta qué necesitas.");
@@ -410,7 +433,8 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
         }),
       );
       plan.recetaAgregar = plan.recetaAgregar.map((l, i) => (productos[i] ? { ...l, producto: productos[i]!.documentId } : l));
-      ctx.body = { data: { ...plan, productos } };
+      const archivos = guardados ? ((await consultaVisible(a, c.documentId)) as any)?.archivos ?? [] : undefined;
+      ctx.body = { data: { ...plan, productos }, archivos, guardados, errorGuardar };
     } catch (error: any) {
       if (error instanceof ModeloNoDisponible) return ctx.serviceUnavailable?.("El agente no está disponible ahora; captura a mano.") ?? ctx.badRequest("El agente no está disponible ahora; captura a mano.");
       throw error;
