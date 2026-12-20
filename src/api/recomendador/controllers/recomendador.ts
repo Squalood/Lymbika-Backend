@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { ChatNoDisponible, conversar, type MensajeChat } from '../utils/chat';
 import { ipDe, registrar } from '../utils/limite';
 import { encendido } from '../utils/reglas';
+import { cabeFoto, fotoDe, FotoNoDisponible, leerFoto } from '../utils/receta-foto';
 
 /**
  * POST /api/recomendador/chat — { mensajes: [{ rol: "usuario" | "asistente", texto }] }
@@ -59,6 +60,30 @@ export default {
     } catch (err: any) {
       const detalle = err instanceof Anthropic.APIError ? `API ${err.status}` : err instanceof ChatNoDisponible ? err.message : err?.message;
       strapi.log.error(`[recomendador] falló: ${detalle}`);
+      return error(ctx, 503, 'NO_DISPONIBLE');
+    }
+  },
+  /**
+   * POST /api/recomendador/receta-foto — { imagen: "data:image/jpeg;base64,…" }
+   *   → { legible, medicamentos: [{ nombre, presentacion }] }
+   * Pública (auth: false) para las páginas de farmacia: solo lee la foto, no guarda nada ni
+   * da precios. Errores: INVALIDO (400), LIMITE (429), NO_DISPONIBLE (503).
+   */
+  async recetaFoto(ctx: any) {
+    const foto = fotoDe(ctx.request.body);
+    if (!foto) return error(ctx, 400, 'INVALIDO');
+    if (!cabeFoto(ipDe(ctx))) return error(ctx, 429, 'LIMITE');
+
+    const inicio = Date.now();
+    try {
+      const r = await leerFoto(foto);
+      // Solo métricas: nunca la foto ni lo que se leyó (son datos de salud).
+      strapi.log.info(`[receta-foto] ${JSON.stringify({ ...r.uso, ms: Date.now() - inicio, leidos: r.lectura.medicamentos.length })}`);
+      ctx.set('Cache-Control', 'no-store');
+      ctx.body = r.lectura;
+    } catch (err: any) {
+      const detalle = err instanceof Anthropic.APIError ? `API ${err.status}` : err instanceof FotoNoDisponible ? err.message : err?.message;
+      strapi.log.error(`[receta-foto] falló: ${detalle}`);
       return error(ctx, 503, 'NO_DISPONIBLE');
     }
   },

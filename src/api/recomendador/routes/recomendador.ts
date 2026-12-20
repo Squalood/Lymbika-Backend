@@ -12,5 +12,14 @@ export default {
         middlewares: [],
       },
     },
+    {
+      // Foto de receta o caja desde las páginas de farmacia (20-dic-2026): solo lee los
+      // nombres de los medicamentos; la página los cotiza con el catálogo. Pública como las
+      // citas (auth: false), con su propio límite por IP y tope diario.
+      method: 'POST',
+      path: '/recomendador/receta-foto',
+      handler: 'recomendador.recetaFoto',
+      config: { auth: false, policies: [], middlewares: [] },
+    },
   ],
 };
