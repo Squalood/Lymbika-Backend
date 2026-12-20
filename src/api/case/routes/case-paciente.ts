@@ -13,6 +13,20 @@ export default {
       handler: 'case.intake',
       config: { auth: false, policies: [], middlewares: [] },
     },
+    // Citas desde las páginas de farmacia (19-dic-2026): horas ocupadas (sin datos del
+    // paciente) y apartar una. Públicas como el intake, con el mismo límite por IP.
+    {
+      method: 'GET',
+      path: '/cases/cita/ocupados',
+      handler: 'case.citaOcupados',
+      config: { auth: false, policies: [], middlewares: [] },
+    },
+    {
+      method: 'POST',
+      path: '/cases/cita',
+      handler: 'case.apartarCita',
+      config: { auth: false, policies: [], middlewares: [] },
+    },
     {
       method: 'GET',
       path: '/cases/by-token/:token',
