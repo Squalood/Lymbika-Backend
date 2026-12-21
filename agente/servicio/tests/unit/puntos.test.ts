@@ -57,6 +57,17 @@ describe("puntos físicos", () => {
     expect(resumenPunto(punto, { ...datos, proveeduria: ["f1"] }, HOY).dinero?.esConsumo).toBe(true);
   });
 
+  it("resurtido: cada envío del POS es un pedido; piezas sumadas, semana contra la anterior", () => {
+    const envios = [
+      { fecha: "2026-12-16T18:00:00.000Z", farmacia: "f1", pedido: "b1", piezas: 10 },
+      { fecha: "2026-12-16T18:00:00.000Z", farmacia: "f1", pedido: "b1", piezas: 5 },
+      { fecha: "2026-12-14T18:00:00.000Z", farmacia: "f1", pedido: "b2", piezas: 3 },
+      { fecha: "2026-12-07T18:00:00.000Z", farmacia: "f1", pedido: "b0", piezas: 20 },
+      { fecha: "2026-12-16T18:00:00.000Z", farmacia: "otra", pedido: "b9", piezas: 99 },
+    ];
+    expect(resumenPunto(punto, { ...datos, envios }, HOY).resurtido).toEqual({ pedidos: { semana: 2, anterior: 1 }, piezas: { semana: 18, anterior: 20 } });
+  });
+
   it("un punto sin farmacia no muestra dinero", () => {
     const [p] = leerPuntos([{ nombre: "Consultorio", doctores: ["d1"] }]);
     expect(resumenPunto(p, datos, HOY).dinero).toBeNull();
