@@ -424,15 +424,24 @@ export default {
    * Dirección y dirección médica: todo. Supervisión: sin montos ni puntos (el
    * dinero de cada punto lo ven sus encargados con /operacion/puntos).
    */
-  /** Cortes de caja del POS (cortes.ts): solo dirección y dirección médica; solo lectura. */
+  /** Cortes de caja del POS (cortes.ts): dirección y dirección médica todas; encargados de punto, las de su punto. Solo lectura. */
   async cortes(ctx) {
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();
-    const m = await miembroPorId(strapi, user.id);
-    if (!m || !["direccion", "direccion_medica"].includes(m.nivel)) return ctx.forbidden("Solo dirección y dirección médica ven los cortes de caja.");
+    // Por el usuario, no por miembroPorId: dirección sin jornada capturada también entra.
+    const m = await strapi.db.query("plugin::users-permissions.user").findOne({ where: { id: user.id, blocked: { $ne: true } }, select: ["id", "nivelEquipo"] });
+    if (!m) return ctx.forbidden("Solo dirección, dirección médica y encargados de un punto ven los cortes de caja.");
+    m.nivel = m.nivelEquipo ?? "operativo";
+    // Dirección: todas. Encargado de un punto (responsables en ajuste-operacion.puntos): solo las farmacias de su punto.
+    let solo: string[] | null = null;
+    if (!["direccion", "direccion_medica"].includes(m.nivel)) {
+      const suyos = leerPuntos((await leerAjustes(strapi)).puntos).filter((p) => p.responsables.includes(m.id));
+      solo = [...new Set(suyos.flatMap((p) => p.farmacias))];
+      if (!solo.length) return ctx.forbidden("Solo dirección, dirección médica y encargados de un punto con farmacia ven los cortes de caja.");
+    }
     const dias = Number(ctx.query.dias ?? 1);
     const farmacia = typeof ctx.query.farmacia === "string" && ctx.query.farmacia.trim() ? ctx.query.farmacia.trim().slice(0, 60) : null;
-    ctx.body = { data: await cargarCortes(strapi, hoyLocal(), Number.isFinite(dias) ? dias : 1, farmacia) };
+    ctx.body = { data: await cargarCortes(strapi, hoyLocal(), Number.isFinite(dias) ? dias : 1, farmacia, solo) };
   },
 
   async panorama(ctx) {

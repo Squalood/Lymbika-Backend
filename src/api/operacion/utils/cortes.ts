@@ -74,10 +74,11 @@ export function resumenCortes(cajas: CajaFila[], hoy: string, desde: string) {
 }
 
 /** Lee las cajas de `dias` días (1 = hoy) y, si se pide, de una farmacia por nombre. */
-export async function cargarCortes(strapi: any, hoy: string, dias: number, farmacia?: string | null) {
+export async function cargarCortes(strapi: any, hoy: string, dias: number, farmacia?: string | null, soloFarmacias?: string[] | null) {
   const desde = sumarDias(hoy, -(Math.max(1, Math.min(31, dias)) - 1));
   const filas = await strapi.db.query("api::caja-pos.caja-pos").findMany({
-    where: { fecha: { $gte: `${sumarDias(desde, -1)}T00:00:00.000Z` } },
+    // Encargados de un punto: solo las farmacias de su punto (documentId).
+    where: { fecha: { $gte: `${sumarDias(desde, -1)}T00:00:00.000Z` }, ...(soloFarmacias ? { pharmacy: { documentId: { $in: soloFarmacias.length ? soloFarmacias : ["-"] } } } : {}) },
     populate: { pharmacy: { select: ["nombre"] } },
     orderBy: [{ fecha: "desc" }],
     limit: 2000,
