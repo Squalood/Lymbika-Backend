@@ -11,11 +11,23 @@
  *   el producto va a precio de mostrador.
  * - consultas (service-rate) = precio + IVA 8 %. Si la farmacia tiene consultas
  *   asignadas, el POS solo muestra esas; sin ninguna, todas.
+ * - farmacia con `posConfig.ivaFronterizo` en false (fuera de la región fronteriza): lo
+ *   que iría al 8 % (productos con `iva8` y consultas) va al 16 %; el resto igual.
  * Si el POS cambia su fórmula, esto debe cambiar con él.
  */
 
 const IVA: Record<string, number> = { iva0: 0, iva8: 0.08, iva16: 0.16 };
-const IVA_SERVICIO = 0.08;
+const IVA_SERVICIO = "iva8";
+
+/**
+ * Tasa que se cobra en la farmacia: fuera de la región fronteriza el 8 % es 16 % (el 8 % es
+ * el 16 % con el estímulo fiscal de la frontera). `fronterizo` vale true salvo que la
+ * farmacia lo apague, igual que en el POS (`impuestoEnSucursal`).
+ */
+const tasa = (impuesto: string | null | undefined, fronterizo = true) =>
+  !fronterizo && impuesto === "iva8" ? IVA.iva16 : IVA[impuesto ?? ""] ?? 0;
+/** posConfig.ivaFronterizo de la farmacia: sin capturar = fronteriza, como hoy. */
+const esFronteriza = (f: any) => f?.posConfig?.ivaFronterizo !== false;
 const MAX_PRODUCTOS = 8;
 
 export type Regla = { grupo: "patente" | "generico" | "categoria"; categoria: string | null; porcentaje: number };
@@ -46,24 +58,24 @@ export function leerTarifas(raw: any[] | null | undefined): Tarifa[] {
 type ProductoPrecio = { price: unknown; priceMember: unknown; impuesto?: string | null; drug_type?: string | null; categoria?: string | null };
 
 /** Precio con IVA de un producto en una tarifa, o null si la tarifa no le aplica (va a mostrador). */
-export function precioEnTarifa(p: ProductoPrecio, t: Tarifa): { precio: number; porcentaje: number } | null {
+export function precioEnTarifa(p: ProductoPrecio, t: Tarifa, fronterizo = true): { precio: number; porcentaje: number } | null {
   const base = num(p[t.precioBase]);
   if (base === null) return null;
   const regla =
     (p.categoria ? t.reglas.find((r) => r.grupo === "categoria" && r.categoria === p.categoria) : undefined) ??
     (p.drug_type === "branded" ? t.reglas.find((r) => r.grupo === "patente") : p.drug_type === "generic" ? t.reglas.find((r) => r.grupo === "generico") : undefined);
   if (!regla) return null;
-  return { precio: redondear(base * (1 + regla.porcentaje / 100) * (1 + (IVA[p.impuesto ?? ""] ?? 0))), porcentaje: regla.porcentaje };
+  return { precio: redondear(base * (1 + regla.porcentaje / 100) * (1 + tasa(p.impuesto, fronterizo))), porcentaje: regla.porcentaje };
 }
 
-export function conIva(valor: unknown, impuesto: string | null | undefined): number | null {
+export function conIva(valor: unknown, impuesto: string | null | undefined, fronterizo = true): number | null {
   const n = num(valor);
-  return n === null ? null : redondear(n * (1 + (IVA[impuesto ?? ""] ?? 0)));
+  return n === null ? null : redondear(n * (1 + tasa(impuesto, fronterizo)));
 }
 
-export const servicioConIva = (valor: unknown) => {
+export const servicioConIva = (valor: unknown, fronterizo = true) => {
   const n = num(valor);
-  return n === null ? null : redondear(n * (1 + IVA_SERVICIO));
+  return n === null ? null : redondear(n * (1 + tasa(IVA_SERVICIO, fronterizo)));
 };
 
 async function buscarFilas(strapi: any, q: string) {
@@ -94,6 +106,7 @@ export async function preciosPorSucursal(strapi: any, buscar: string, farmacia?:
     where: { estado: "activo" },
     select: ["documentId", "nombre"],
     populate: {
+      posConfig: { select: ["ivaFronterizo"] },
       tarifas: { populate: { reglas: { populate: { categoria: { select: ["slug"] } } } } },
       consultas: { select: ["price"], populate: { medical_service: { select: ["name"] }, doctor: { select: ["doctorName"] } } },
     },
@@ -120,11 +133,21 @@ export async function preciosPorSucursal(strapi: any, buscar: string, farmacia?:
         bodega: Math.max(0, (Number(p.stock_central) || 0) - (p.pharmacy_stocks ?? []).reduce((s: number, x: any) => s + (Number(x.stock) || 0), 0)),
         sucursales: farmacias.map((f: any) => {
           const existencia = (p.pharmacy_stocks ?? []).filter((x: any) => x.pharmacy?.documentId === f.documentId).reduce((s: number, x: any) => s + (Number(x.stock) || 0), 0);
+          // Fuera de la frontera el 8 % se cobra al 16 %: el mostrador de la sucursal puede no
+          // ser el general de arriba (que va con la tasa del catálogo).
+          const fronterizo = esFronteriza(f);
+          const mostradorSucursal = conIva(p.price, p.impuesto, fronterizo);
           const tarifas = leerTarifas(f.tarifas).map((t) => {
-            const r = precioEnTarifa(base, t);
-            return r ? { tarifa: t.nombre, precio: r.precio, aumento: `+${r.porcentaje}% sobre ${t.precioBase === "price" ? "mostrador" : "precio miembro"}` } : { tarifa: t.nombre, precio: mostrador, aumento: "no le aplica: precio de mostrador" };
+            const r = precioEnTarifa(base, t, fronterizo);
+            return r ? { tarifa: t.nombre, precio: r.precio, aumento: `+${r.porcentaje}% sobre ${t.precioBase === "price" ? "mostrador" : "precio miembro"}` } : { tarifa: t.nombre, precio: mostradorSucursal, aumento: "no le aplica: precio de mostrador" };
           });
-          return { sucursal: f.nombre, existencia, mostrador, ...(tarifas.length ? { tarifas } : {}) };
+          return {
+            sucursal: f.nombre,
+            existencia,
+            mostrador: mostradorSucursal,
+            ...(fronterizo ? {} : { iva: "fuera de la frontera: lo de 8 % va al 16 %" }),
+            ...(tarifas.length ? { tarifas } : {}),
+          };
         }),
       };
     });
@@ -136,7 +159,7 @@ export async function preciosPorSucursal(strapi: any, buscar: string, farmacia?:
       sucursal: f.nombre,
       consultas: (f.consultas ?? [])
         .filter((c: any) => pideConsulta || palabras.some((w) => sinAcentos(`${c.medical_service?.name ?? ""} ${c.doctor?.doctorName ?? ""}`).includes(w)))
-        .map((c: any) => ({ consulta: c.medical_service?.name ?? "Consulta", doctor: c.doctor?.doctorName ?? null, precio: servicioConIva(c.price) })),
+        .map((c: any) => ({ consulta: c.medical_service?.name ?? "Consulta", doctor: c.doctor?.doctorName ?? null, precio: servicioConIva(c.price, esFronteriza(f)) })),
     }))
     .filter((f: any) => f.consultas.length);
 

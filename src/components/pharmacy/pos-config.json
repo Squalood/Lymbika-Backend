@@ -3,7 +3,7 @@
   "info": {
     "displayName": "pos-config",
     "icon": "cog",
-    "description": "Qué tarifas y formas de pago ofrece el POS en esta farmacia. Sin capturar = todo encendido, salvo Precio por tipo: aumentoPatente y aumentoGenerico (% sobre priceMember) solo ofrecen la tarifa si los dos están capturados."
+    "description": "Qué tarifas y formas de pago ofrece el POS en esta farmacia. Sin capturar = todo encendido, salvo Precio por tipo: aumentoPatente y aumentoGenerico (% sobre priceMember) solo ofrecen la tarifa si los dos están capturados. ivaFronterizo (sí por defecto): con no, el POS cobra al 16 % lo que tendría IVA 8 % (productos y consultas); el catálogo no cambia."
   },
   "options": {},
   "attributes": {
@@ -34,6 +34,10 @@
     "aumentoGenerico": {
       "type": "decimal",
       "min": 0
+    },
+    "ivaFronterizo": {
+      "type": "boolean",
+      "default": true
     }
   }
 }

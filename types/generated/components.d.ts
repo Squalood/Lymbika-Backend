@@ -716,7 +716,7 @@ export interface PharmacyMarca extends Struct.ComponentSchema {
 export interface PharmacyPosConfig extends Struct.ComponentSchema {
   collectionName: 'components_pharmacy_pos_configs';
   info: {
-    description: 'Qu\u00E9 tarifas y formas de pago ofrece el POS en esta farmacia. Sin capturar = todo encendido, salvo Precio por tipo: aumentoPatente y aumentoGenerico (% sobre priceMember) solo ofrecen la tarifa si los dos est\u00E1n capturados.';
+    description: 'Qu\u00E9 tarifas y formas de pago ofrece el POS en esta farmacia. Sin capturar = todo encendido, salvo Precio por tipo: aumentoPatente y aumentoGenerico (% sobre priceMember) solo ofrecen la tarifa si los dos est\u00E1n capturados. ivaFronterizo (s\u00ED por defecto): con no, el POS cobra al 16 % lo que tendr\u00EDa IVA 8 % (productos y consultas); el cat\u00E1logo no cambia.';
     displayName: 'pos-config';
     icon: 'cog';
   };
@@ -735,6 +735,7 @@ export interface PharmacyPosConfig extends Struct.ComponentSchema {
         },
         number
       >;
+    ivaFronterizo: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
     pagoTarjeta: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
     pagoTransferencia: Schema.Attribute.Boolean &
       Schema.Attribute.DefaultTo<true>;
