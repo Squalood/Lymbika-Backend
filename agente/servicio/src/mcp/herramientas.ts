@@ -475,7 +475,7 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "marcar_contacto",
-      "Cambia el estado del contacto de un caso: esperando_respuesta (se le ofrecieron horarios y no ha contestado) o declino (ya no quiere). Agendado lo pone la cita aprobada y escalado, escalar_contacto.",
+      "Cambia el estado del contacto de un caso: esperando_respuesta (se le ofrecieron horarios y no ha contestado), declino (ya no quiere) o cita_confirmada (apartó cita en la página de la farmacia y mandó «Confirmo mi cita» con su folio por WhatsApp). Agendado lo pone la cita aprobada y escalado, escalar_contacto.",
       esquemaMarcarContacto.shape,
       (args) => ejecutar(() => marcarContacto(ctx, args), "executed"),
     ),

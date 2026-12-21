@@ -447,12 +447,19 @@ export async function proponerCita(ctx: Contexto, entrada: z.input<typeof esquem
 // ── Estado del contacto ─────────────────────────────────────────────────────
 
 export const esquemaMarcarContacto = z
-  .object({ caso: esquemaReferencia, estado: z.enum(["esperando_respuesta", "declino"]) })
+  .object({ caso: esquemaReferencia, estado: z.enum(["esperando_respuesta", "declino", "cita_confirmada"]) })
   .strict();
 
 export async function marcarContacto(ctx: Contexto, entrada: z.input<typeof esquemaMarcarContacto>) {
   const e = esquemaMarcarContacto.parse(entrada);
   const caso = await obtenerCaso(ctx, e.caso);
+  // Cita apartada en la página de la farmacia: el paciente mandó «Confirmo mi cita» por WhatsApp.
+  // No toca estadoContacto (sigue "agendado"); solo marca que el paciente la confirmó.
+  if (e.estado === "cita_confirmada") {
+    if (!caso.citaConsulta) throw new ErrorDeNegocio("VALIDATION", "Ese caso no tiene cita apartada.");
+    await ctx.strapi.put(`/cases/${caso.documentId}`, { data: { citaConfirmada: true } });
+    return { folio: caso.caseNumber ?? null, citaConfirmada: true };
+  }
   await ctx.strapi.put(`/cases/${caso.documentId}`, { data: { estadoContacto: e.estado } });
   return { folio: caso.caseNumber ?? null, estadoContacto: e.estado };
 }

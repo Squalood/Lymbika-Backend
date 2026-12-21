@@ -1,6 +1,7 @@
 /** Citas apartadas desde las páginas de farmacia: hora de la farmacia, validación y choques. */
 import { describe, expect, it } from "vitest";
 import { chocaCon, fechaLegible, instanteEn, relojLocal, validarCita } from "../../../../src/api/case/utils/cita-web.ts";
+import { armarComprobante } from "../../../../src/api/case/utils/correo-cita.ts";
 
 const AHORA = new Date("2026-12-19T18:00:00Z"); // 12:00 en Delicias, 11:00 en Juárez
 const base = { doctor: "dr-sintetico-a", fecha: "2026-12-20", hora: "11:40", zona: "America/Chihuahua", duracion: 20, nombre: "Paciente Sintética", telefono: "6390000000", consentimiento: true };
@@ -34,6 +35,23 @@ describe("citas desde la página de la farmacia", () => {
     // Lo que no está en la lista no se guarda.
     const raro = validarCita({ ...base, paraQuien: "<script>", pagina: "https://otro.com" }, AHORA);
     if (!("error" in raro)) expect(raro.cita).toMatchObject({ paraQuien: null, pagina: null });
+  });
+
+  it("el correo es opcional y se valida si viene", () => {
+    const sin = validarCita(base, AHORA);
+    if (!("error" in sin)) expect(sin.cita.correo).toBeNull();
+    const con = validarCita({ ...base, correo: "  Paciente@Ejemplo.MX " }, AHORA);
+    expect("error" in con).toBe(false);
+    if (!("error" in con)) expect(con.cita.correo).toBe("paciente@ejemplo.mx");
+    expect(validarCita({ ...base, correo: "no-es-correo" }, AHORA)).toHaveProperty("error");
+    expect(validarCita({ ...base, correo: "a@b.mx<script>" }, AHORA)).toHaveProperty("error");
+  });
+
+  it("el comprobante solo lleva datos del sistema y cómo confirmar", () => {
+    const c = armarComprobante({ correo: "p@ejemplo.mx", caseNumber: "LYM-2026-000123", cuando: "lunes 21 de diciembre, 9:00 a. m.", doctor: "Dr. Sintético A" });
+    expect(c.texto).toContain("Confirmo mi cita LYM-2026-000123");
+    expect(c.html).toContain("Dr. Sintético A");
+    expect(c.asunto).toContain("lunes 21 de diciembre");
   });
 
   it("detecta choques con citas del mismo doctor", () => {

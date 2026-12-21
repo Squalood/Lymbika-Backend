@@ -6,6 +6,7 @@ import {
   siguienteNumeroDeCaso,
 } from "../utils/identidad-caso";
 import { notificarCasoNuevo } from "../utils/notificar-caso";
+import { mandarComprobanteCita } from "../utils/correo-cita";
 import {
   MAX_DIAS,
   chocaCon,
@@ -635,7 +636,8 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
         const narrative = [
           `Cita de consulta con ${medico.doctorName}: ${cuando}.`,
           cita.paraQuien ? `${cita.paraQuien}.` : "",
-          `Apartada desde la página${cita.pagina ? ` ${cita.pagina}` : " de la farmacia"}. Confirmar por WhatsApp.`,
+          `Apartada desde la página${cita.pagina ? ` ${cita.pagina}` : " de la farmacia"}.`,
+          "Sin confirmar: falta que el paciente mande «Confirmo mi cita» con su folio por WhatsApp.",
         ].filter(Boolean).join(" ");
         const accessToken = generarToken();
         const data = {
@@ -647,6 +649,8 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
           emergencyFlag: false,
           fullName: cita.nombre,
           phone: cita.telefono,
+          email: cita.correo ?? undefined,
+          citaConfirmada: false,
           consent: true,
           consentAt: new Date().toISOString(),
           source: "farmacia_cita",
@@ -670,6 +674,7 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
               procedimiento: `Cita ${cuando} con ${medico.doctorName}`,
               emergencyFlag: false,
             });
+            if (cita.correo) void mandarComprobanteCita(strapi, { correo: cita.correo, caseNumber, cuando, doctor: medico.doctorName });
             return;
           } catch (error) {
             strapi.log.warn(`[case.apartarCita] intento ${intento + 1} falló con ${caseNumber}`, error);
