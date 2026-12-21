@@ -19,6 +19,8 @@ export type Plan = {
   precio: number | null;
   /** `null` = ese plan no se vende en linea. */
   priceId: string | null;
+  /** Días gratis antes del primer cobro; 0 = se cobra al contratar. */
+  diasPrueba: number;
 };
 
 /**
@@ -112,6 +114,7 @@ export async function buscarPlan(documentId: string, tipo: Tipo): Promise<Plan |
     name: String(fila.name ?? '').trim(),
     precio: Number(tipo === 'familiar' ? fila.priceF : fila.priceP) || null,
     priceId: priceIdDeDesarrollo(tipo) ?? enStrapi,
+    diasPrueba: Math.min(Math.max(Math.trunc(Number(fila.diasPrueba)) || 0, 0), 90),
   };
 }
 

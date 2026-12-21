@@ -10,6 +10,8 @@ const { createCoreController } = require("@strapi/strapi").factories;
 // ── Configuración ────────────────────────────────────────────────────────────
 
 const MONEDA = "mxn";
+// Stripe no cobra menos de $10 MXN por sesión.
+const COMPRA_MINIMA_CENTAVOS = 1000;
 const MAX_ITEMS_POR_CARRITO = 50;
 // Espeja el tope por artículo del carrito (frontend: hooks/use-cart.tsx).
 const MAX_UNIDADES_POR_ITEM = 3;
@@ -132,8 +134,11 @@ module.exports = createCoreController("api::order.order", ({ strapi }) => ({
 
         const precioMiembro = Number(producto.priceMember);
         const precioLista = Number(producto.price);
+        // En unos pocos productos `price` es menor: el miembro nunca paga de más.
         const precio =
-          esMiembro && precioMiembro > 0 ? precioMiembro : precioLista;
+          esMiembro && precioMiembro > 0 && !(precioLista > 0 && precioLista < precioMiembro)
+            ? precioMiembro
+            : precioLista;
 
         if (!Number.isFinite(precio) || precio <= 0) {
           return ctx.badRequest(
@@ -185,6 +190,10 @@ module.exports = createCoreController("api::order.order", ({ strapi }) => ({
         (acc, l) => acc + l.unit_amount * l.quantity,
         0
       );
+
+      if (totalCentavos < COMPRA_MINIMA_CENTAVOS) {
+        return ctx.badRequest("La compra mínima en línea es de $10.");
+      }
 
       // ── 5. Sesión de Stripe ───────────────────────────────────────────────
       // Sin `payment_method_types`: Stripe ofrece los métodos que estén activos

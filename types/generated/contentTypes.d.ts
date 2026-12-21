@@ -2109,6 +2109,14 @@ export interface ApiMembershipMembership extends Struct.CollectionTypeSchema {
       Schema.Attribute.Private;
     description: Schema.Attribute.Text;
     featured: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    diasPrueba: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 90;
+          min: 0;
+        },
+        number
+      >;
     features: Schema.Attribute.Component<'feature.features', true>;
     icon: Schema.Attribute.Enumeration<['Stethoscope', 'Pill', 'Building2']>;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
@@ -2119,9 +2127,12 @@ export interface ApiMembershipMembership extends Struct.CollectionTypeSchema {
       Schema.Attribute.Private;
     name: Schema.Attribute.String & Schema.Attribute.Required;
     order: Schema.Attribute.Integer;
+    periodo: Schema.Attribute.Enumeration<['mes', 'anio']> &
+      Schema.Attribute.DefaultTo<'mes'>;
     priceF: Schema.Attribute.Decimal & Schema.Attribute.Required;
     priceP: Schema.Attribute.Decimal & Schema.Attribute.Required;
     publishedAt: Schema.Attribute.DateTime;
+    soloFarmacia: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
     stripePriceIdF: Schema.Attribute.String & Schema.Attribute.Private;
     stripePriceIdP: Schema.Attribute.String & Schema.Attribute.Private;
     updatedAt: Schema.Attribute.DateTime;

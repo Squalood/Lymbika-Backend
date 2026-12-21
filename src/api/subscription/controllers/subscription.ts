@@ -49,9 +49,10 @@ export default {
     // ── 1. Validacion del body ───────────────────────────────────────────────
     // Solo cruzan el id del plan y el tipo. Ni price id, ni URL, ni email: el
     // cliente no elige lo que se le cobra.
-    const { membershipId, tipo } = (ctx.request.body ?? {}) as {
+    const { membershipId, tipo, origen } = (ctx.request.body ?? {}) as {
       membershipId?: unknown;
       tipo?: unknown;
+      origen?: unknown;
     };
 
     // Es un documentId de Strapi v5 (cadena), no el id numerico: ese cambia
@@ -118,6 +119,12 @@ export default {
         }
       }
 
+      // La prueba es una sola vez por usuario: quien ya tuvo una suscripcion paga
+      // desde el primer dia, si no bastaria con cancelar y volver a entrar cada mes.
+      const diasPrueba = user.stripeSubscriptionId ? 0 : plan.diasPrueba;
+      // Lista cerrada: del body nunca sale una URL.
+      const desdeCarrito = origen === 'carrito';
+
       // ── 5. La sesion ───────────────────────────────────────────────────────
       const sessionConfig: Stripe.Checkout.SessionCreateParams = {
         mode: 'subscription',
@@ -134,11 +141,12 @@ export default {
         // los customer.subscription.* y no solo en la sesion.
         subscription_data: {
           metadata: { strapiUserId: String(user.id), tier: tipo, membershipId: plan.documentId },
+          ...(diasPrueba > 0 && { trial_period_days: diasPrueba }),
         },
         // NO puede ser /success: esa pagina vacía el carrito y busca una orden
         // por session_id, que para una suscripción no existe.
-        success_url: `${process.env.CLIENT_URL}/dashboard/summaries?suscripcion=activada`,
-        cancel_url: `${process.env.CLIENT_URL}/membership`,
+        success_url: `${process.env.CLIENT_URL}${desdeCarrito ? '/cart?membresia=activada' : '/dashboard/summaries?suscripcion=activada'}`,
+        cancel_url: `${process.env.CLIENT_URL}${desdeCarrito ? '/cart' : '/membership'}`,
       };
 
       const session = await stripe.checkout.sessions.create(sessionConfig);

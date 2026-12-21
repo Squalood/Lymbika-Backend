@@ -52,6 +52,23 @@
     "order": {
       "type": "integer"
     },
+    "soloFarmacia": {
+      "type": "boolean",
+      "default": false
+    },
+    "periodo": {
+      "type": "enumeration",
+      "enum": [
+        "mes",
+        "anio"
+      ],
+      "default": "mes"
+    },
+    "diasPrueba": {
+      "type": "integer",
+      "min": 0,
+      "max": 90
+    },
     "stripePriceIdP": {
       "type": "string",
       "private": true
