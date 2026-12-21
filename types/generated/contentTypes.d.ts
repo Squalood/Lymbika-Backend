@@ -1471,6 +1471,7 @@ export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
         'vigia',
         'grupo',
         'tablero',
+        'semana',
       ]
     > &
       Schema.Attribute.Required;

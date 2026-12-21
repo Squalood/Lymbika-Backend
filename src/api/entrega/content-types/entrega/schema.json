@@ -34,7 +34,8 @@
         "resumen_dia",
         "vigia",
         "grupo",
-        "tablero"
+        "tablero",
+        "semana"
       ],
       "required": true
     },
