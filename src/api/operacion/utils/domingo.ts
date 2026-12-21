@@ -20,7 +20,7 @@
  */
 
 import { diaLocal, hoyLocal, sumarDias } from "../../case/utils/fechas";
-import { cargarEquipo, type Miembro } from "./equipo";
+import { cargarEquipoConDireccion, type Miembro } from "./equipo";
 import { entregar } from "./entregar";
 import { quienTeEspera } from "./decisiones";
 import { pedirJsonOSimular, type Simulacion } from "./modelo";
@@ -179,7 +179,7 @@ export const horaDomingo = () => (/^\d{1,2}:\d{2}$/.test(process.env.DOMINGO_HOR
 export async function ejecutarDomingo(strapi: any, opciones: { ahora?: Date; repetir?: boolean; soloUserId?: number | null; simular?: Simulacion | null } = {}) {
   const ahora = opciones.ahora ?? new Date();
   const hoy = hoyLocal(ahora);
-  const [equipo, s, ajustes] = await Promise.all([cargarEquipo(strapi), cargarSnapshot(strapi, hoy), leerAjustes(strapi)]);
+  const [equipo, s, ajustes] = await Promise.all([cargarEquipoConDireccion(strapi), cargarSnapshot(strapi, hoy), leerAjustes(strapi)]);
   const puntos = leerPuntos(ajustes.puntos);
   const datos = await cargarDatosPuntos(strapi, hoy, s).catch(() => null);
   const extra = {

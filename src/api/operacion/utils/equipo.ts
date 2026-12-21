@@ -118,6 +118,26 @@ export async function cargarEquipo(strapi: any): Promise<Miembro[]> {
   return usuarios.map(aMiembro).filter(Boolean) as Miembro[];
 }
 
+/**
+ * Equipo de los correos de dirección (8:00 y domingo): el de siempre más
+ * dirección y dirección médica aunque no tengan jornada capturada (21-dic-2026:
+ * «no llegó ningún email»; sin jornada, `cargarEquipo` los dejaba fuera y el
+ * correo de dirección nunca salía). Sin jornada cuentan con 0 horas: solo
+ * reciben lo que es de su nivel, no las rutinas de horario.
+ */
+export async function cargarEquipoConDireccion(strapi: any): Promise<Miembro[]> {
+  const equipo = await cargarEquipo(strapi);
+  const roles = await rolesDelEquipo(strapi);
+  if (!roles.length) return equipo;
+  const sinJornada = await strapi.db.query("plugin::users-permissions.user").findMany({
+    where: { horasJornada: { $null: true }, nivelEquipo: { $in: ["direccion", "direccion_medica"] }, blocked: { $ne: true }, role: { id: { $in: roles } } },
+    select: CAMPOS_MIEMBRO,
+  });
+  const ya = new Set(equipo.map((m) => m.id));
+  const extra = sinJornada.filter((u: any) => !ya.has(u.id)).map((u: any) => aMiembro({ ...u, horasJornada: 0 })).filter(Boolean) as Miembro[];
+  return [...equipo, ...extra];
+}
+
 export async function miembroPorId(strapi: any, userId: number): Promise<Miembro | null> {
   const u = await strapi.db.query("plugin::users-permissions.user").findOne({
     where: { id: userId },

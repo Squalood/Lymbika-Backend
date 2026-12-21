@@ -50,7 +50,7 @@ export function horaManana(valor = process.env.OPERACION_CORREO_MANANA): number 
  * no son del equipo y no salen en `cargarEquipo`.
  */
 export function recibeCorreoManana(m: Miembro, valor = process.env.OPERACION_CORREO_MANANA): boolean {
-  return horaManana(valor) !== null && (m.horasJornada > 0 || m.nivel === "direccion");
+  return horaManana(valor) !== null && (m.horasJornada > 0 || m.nivel === "direccion" || m.nivel === "direccion_medica");
 }
 
 // ── Registros (con cantidad y brochure, que el snapshot no trae) ────────────

@@ -29,6 +29,9 @@ import { EstructuraInvalida, coincidir, normalizarEstructura, type PerfilSugerid
 import { CATALOGO_REGISTROS } from "../utils/registros";
 import { DocxInvalido, leerDocx, parsearRutinas } from "../utils/rutinas-docx";
 import { RUTINAS } from "../utils/reloj";
+import { estadoCorreoHoy } from "../utils/correo-hoy";
+import { cargarEquipoConDireccion } from "../utils/equipo";
+import { horaManana, recibeCorreoManana } from "../utils/manana";
 import { hoyLocal } from "../../case/utils/fechas";
 import { ABIERTAS, fechaValida, leerMotivo, motivoArchivo, nuevoLote, resumen, seleccionar } from "../utils/archivar";
 import { AREAS } from "../utils/tipos";
@@ -340,6 +343,24 @@ export default ({ strapi }) => {
           }),
           leerFunciones(strapi),
         ]);
+        // ¿Le llegó hoy el correo de las 8:00? (correo-hoy.ts)
+        const correoHoy = await (async () => {
+          const hoy = hoyLocal(new Date());
+          const [quienes, filas] = await Promise.all([
+            cargarEquipoConDireccion(strapi),
+            strapi.db.query("api::entrega.entrega").findMany({ where: { tipo: "manana", fecha: hoy }, select: ["correo", "createdAt"], populate: { destinatario: { select: ["id"] } }, orderBy: [{ createdAt: "asc" }], limit: 500 }),
+          ]);
+          const r = estadoCorreoHoy(
+            quienes.filter((m) => recibeCorreoManana(m)),
+            filas.map((f: any) => ({ destinatarioId: f.destinatario?.id ?? null, correo: f.correo ?? null, creada: new Date(f.createdAt).toISOString() })),
+            { cron: process.env.OPERACION_CRON === "true", smtp: Boolean(process.env.SMTP_HOST), correoApagado: correoApagadoEnServidor() || !ajustes.correoRutinas },
+            (iso) => iso,
+          );
+          return { fecha: hoy, hora: horaManana(), ...r };
+        })().catch((error: any) => {
+          strapi.log.error(`[configuracion] estado del correo de hoy: ${error.message}`);
+          return null;
+        });
         const ultimaEntrega: Record<string, string> = {};
         for (const e of entregas) {
           const r = String(e.opKey ?? "").split(":")[0];
@@ -375,6 +396,8 @@ export default ({ strapi }) => {
             ultimaRevision: ajustes.ultimasCorridas,
             ultimaEntrega,
             lista: RUTINAS,
+            smtp: Boolean(process.env.SMTP_HOST),
+            correoHoy,
           },
           bitacora: cambios.map((c: any) => ({ texto: c.texto, fecha: c.fecha, autor: c.autor ? nombreDeUsuario(c.autor) : null })),
           // Documento de rutinas individuales cargado (funciones y horarios); `rutinas` es el correo de las automáticas.
