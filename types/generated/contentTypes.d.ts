@@ -532,6 +532,7 @@ export interface ApiActividadActividad extends Struct.CollectionTypeSchema {
         'decision',
         'negociacion',
         'incidencia',
+        'pedido_resurtido',
         'otro',
       ]
     >;

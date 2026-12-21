@@ -301,6 +301,25 @@ export async function mensajesEquipo(ctx: Contexto) {
   };
 }
 
+/**
+ * Qué pedirle a cada persona esta semana (GET /operacion/semana/pedir): lo
+ * chueco en lo suyo con su dato. Cada persona sale como tarjeta con su botón
+ * de WhatsApp; al modelo le regresa la lista para resumir, no los textos.
+ */
+export async function quePedirSemana(ctx: Contexto) {
+  const r = await ctx.strapi.get("/operacion/semana/pedir");
+  const personas: Array<{ persona: string; documentId: string; pedidos: Array<{ que: string; porque: string }>; texto: string; enlace: string | null }> = r?.data?.personas ?? [];
+  const fecha = r?.data?.fecha ?? "";
+  for (const p of personas) {
+    (ctx.tarjetas ??= []).push({ tipo: "aviso_tarea", id: `P-${p.documentId}-${fecha}`, para: p.persona, enlace: p.enlace, texto: p.texto, folio: null, casoDocumentId: null });
+  }
+  return {
+    fecha,
+    personas: personas.map((p) => ({ persona: p.persona, cuantos: p.pedidos.length, porque: p.pedidos.map((x) => x.porque), sinWhatsapp: !p.enlace })),
+    nota: "Cada persona ya salió como tarjeta con su botón de WhatsApp y su lista: no repitas los textos.",
+  };
+}
+
 export type ReporteEquipo = { persona: string; numeros: number[]; accion: "hecho" | "no_contesta" | "bloqueado" | "en_curso"; nota?: string };
 
 /** Lo que una persona contestó («1 y 3 hecho») sobre su lista de hoy. */

@@ -45,7 +45,7 @@
     },
     "tipoRegistro": {
       "type": "enumeration",
-      "enum": ["mensajes", "consulta", "estudio", "cotizacion", "prospecto", "solicitud_medico", "farmacia", "administrativa", "entregable", "compromiso", "decision", "negociacion", "incidencia", "otro"]
+      "enum": ["mensajes", "consulta", "estudio", "cotizacion", "prospecto", "solicitud_medico", "farmacia", "administrativa", "entregable", "compromiso", "decision", "negociacion", "incidencia", "pedido_resurtido", "otro"]
     },
     "datos": {
       "type": "json"

@@ -27,6 +27,7 @@ export const TIPOS_REGISTRO = [
   "decision",
   "negociacion",
   "incidencia",
+  "pedido_resurtido",
   "otro",
 ] as const;
 export type TipoRegistro = (typeof TIPOS_REGISTRO)[number];
@@ -92,6 +93,12 @@ const BASE: Array<Omit<DefRegistro, "campos"> & { campos: CampoRegistro[] }> = [
     tipo: "incidencia",
     etiqueta: "Entregable o incidencia técnica",
     campos: [req("asunto", "Asunto"), req("estado", "Estado"), opc("evidencia", "Evidencia"), opc("siguienteAccion", "Siguiente acción")],
+  },
+  {
+    // Puntos que no usan el POS (Wiebe, dic-2026): su pedido semanal se le dicta al asistente.
+    tipo: "pedido_resurtido",
+    etiqueta: "Pedido de resurtido de un punto",
+    campos: [req("punto", "Punto o farmacia que pidió"), opc("piezas", "Piezas"), opc("monto", "Monto del pedido")],
   },
   { tipo: "otro", etiqueta: "Otra actividad", campos: [req("asunto", "Asunto"), req("resultado", "Resultado")] },
 ];
