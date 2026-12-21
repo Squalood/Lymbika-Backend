@@ -403,7 +403,7 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "cortes_caja",
-      "Solo dirección y dirección médica: cortes de caja del POS por farmacia (solo lectura). Cada caja con quién abrió y quién cerró, fondo, efectivo esperado/contado/diferencia, dólares, tarjeta y transferencia; totales de lo cerrado y lo que pide atención (cajas sin corte de días pasados, diferencias de $50 o más). dias: 1 = hoy (por defecto), 2 = hoy y ayer, 7 = la semana. Úsala con «cortes», «corte de caja», «¿cuánto cerró Delicias?», «¿cómo cerraron las cajas?».",
+      "Dirección y dirección médica (todas las farmacias) y encargados de un punto físico (solo las farmacias de su punto): cortes de caja del POS por farmacia (solo lectura). Cada caja con quién abrió y quién cerró, fondo, efectivo esperado/contado/diferencia, dólares, tarjeta y transferencia; totales de lo cerrado y lo que pide atención (cajas sin corte de días pasados, diferencias de $50 o más). dias: 1 = hoy (por defecto), 2 = hoy y ayer, 7 = la semana. Úsala con «cortes», «corte de caja», «¿cuánto cerró Delicias?», «¿cómo cerraron las cajas?».",
       esquemaCortes.shape,
       (a) => ejecutar(() => cortesCaja(ctx, a), "found", { lista: ctx.graficas, herramienta: "cortes_caja" }),
       { annotations: { readOnlyHint: true } },
