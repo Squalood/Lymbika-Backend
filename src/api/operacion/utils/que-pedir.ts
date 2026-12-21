@@ -39,7 +39,8 @@ export type PuntoParaPedir = {
   esperaPedidos: boolean;
 };
 
-const MAX_POR_PERSONA = 8;
+// Corto para WhatsApp (21-dic-2026, «menos cantidad»): lo más importante primero, máximo 3.
+const MAX_POR_PERSONA = 3;
 const abierta = (estado: string) => (ESTADOS_ABIERTOS as readonly string[]).includes(estado);
 const dias = (desde: string, hoy: string) => Math.max(0, Math.round((Date.parse(`${hoy}T12:00:00Z`) - Date.parse(`${diaLocal(desde)}T12:00:00Z`)) / 86_400_000));
 const titulo = (t: TareaOp) => (t.confidencial ? "una tarea confidencial" : `«${t.titulo.replace(/\s+/g, " ").trim().slice(0, 90)}»`);
@@ -97,7 +98,7 @@ export function quePedir(s: Snapshot, equipo: Miembro[], hoy: string, puntos: Pu
       const pedidos = p.slice(0, MAX_POR_PERSONA);
       const pila = m.nombre.trim().split(/\s+/)[0] ?? m.nombre;
       const texto = pedidos.length
-        ? [`Hola ${pila}, esto tiene que quedar sí o sí:`, ...pedidos.map((x, i) => `${i + 1}. ${x.que}`), "Contéstame hoy con el número de cada uno cuando quede. No es opcional."].join("\n")
+        ? [`Hola ${pila} 👋`, "Esto tiene que quedar sí o sí:", ...pedidos.map((x, i) => `*${i + 1}.* ${x.que}`), "Contéstame hoy con el número de cada uno cuando quede."].join("\n\n")
         : "";
       return { persona: m.nombre, documentId: m.documentId, pedidos, texto, enlace: pedidos.length ? enlaceWhatsapp(m.whatsapp, texto) : null };
     })

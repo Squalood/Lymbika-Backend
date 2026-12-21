@@ -27,7 +27,9 @@ describe("qué pedirle a cada quien", () => {
     expect(textos).toContain("una tarea confidencial");
     expect(textos).not.toContain("Secreto");
     expect(textos).toContain("Destraba «Licencia» hoy");
-    expect(textos).toContain("evidencia de lo que cerraste: «Libro de antibióticos»");
+    // Máximo 3 por persona: lo más importante primero (la cerrada sin evidencia queda fuera).
+    expect(p.pedidos).toHaveLength(3);
+    expect(p.texto).toContain("\n\n*1.* ");
     expect(p.pedidos[0].porque).toMatch(/^6 días vencida/);
     expect(p.enlace).toMatch(/^https:\/\/wa\.me\/526561234567\?text=Hola%20Persona/);
   });
