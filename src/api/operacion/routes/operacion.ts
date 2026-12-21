@@ -19,6 +19,8 @@ export default {
     { method: 'GET', path: '/operacion/cortes', handler: 'operacion.cortes', config: leer },
     { method: 'GET', path: '/operacion/puntos', handler: 'operacion.puntos', config: leer },
     { method: 'GET', path: '/operacion/precios', handler: 'operacion.precios', config: leer },
+    // Citas ya apartadas de un médico (página de farmacia o asistente): solo horas y folios.
+    { method: 'GET', path: '/operacion/citas/apartadas', handler: 'operacion.citasApartadas', config: leer },
     { method: 'GET', path: '/operacion/semana/pedir', handler: 'operacion.quePedirSemana', config: leer },
     { method: 'GET', path: '/operacion/atrasadas', handler: 'operacion.atrasadas', config: leer },
     { method: 'POST', path: '/operacion/atrasadas/depurar', handler: 'operacion.depurarAtrasadas', config: escribir },

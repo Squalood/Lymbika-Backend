@@ -53,6 +53,7 @@ import { combinarProyectos, estadoProyecto, proyectosAbiertos, puedeCapturarProy
 import { diasAtraso, pideCompromiso, pideDecision } from "../utils/vencidos";
 import { rutinaParaPanel } from "../utils/mi-rutina";
 import { preciosPorSucursal } from "../utils/precios";
+import { citasApartadas, MAX_DIAS_APARTADAS } from "../utils/citas-apartadas";
 import { quePedir } from "../utils/que-pedir";
 import { analizarAtrasadas } from "../utils/atrasadas";
 import { resolverSolas } from "../utils/deteccion";
@@ -544,6 +545,23 @@ export default {
    * en cada sucursal, como lo cobra el POS, con existencia. Cualquier persona del
    * equipo: son precios de lista que ya ve en el POS.
    */
+  async citasApartadas(ctx) {
+    // GET /operacion/citas/apartadas?doctor=<documentId>&desde=ISO&hasta=ISO — horas ya
+    // apartadas del médico, para que el asistente no ofrezca ni agende encima.
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    if (!(await miembroPorId(strapi, user.id))) return ctx.forbidden("Solo el equipo.");
+    const q = ctx.query ?? {};
+    const doctor = typeof q.doctor === "string" ? q.doctor.trim() : "";
+    const desde = new Date(String(q.desde ?? ""));
+    const hasta = new Date(String(q.hasta ?? ""));
+    if (!/^[A-Za-z0-9]{10,40}$/.test(doctor) || Number.isNaN(desde.getTime()) || Number.isNaN(hasta.getTime()) || hasta <= desde) {
+      return ctx.badRequest("Indica el médico (documentId) y un rango válido.");
+    }
+    if (hasta.getTime() - desde.getTime() > MAX_DIAS_APARTADAS * 864e5) return ctx.badRequest(`El rango es de máximo ${MAX_DIAS_APARTADAS} días.`);
+    ctx.body = { data: await citasApartadas(strapi, doctor, desde, hasta) };
+  },
+
   async precios(ctx) {
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();
