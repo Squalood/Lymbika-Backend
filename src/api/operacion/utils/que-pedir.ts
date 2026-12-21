@@ -55,7 +55,7 @@ export function quePedir(s: Snapshot, equipo: Miembro[], hoy: string, puntos: Pu
       const suyas = s.tareas.filter((t) => t.responsableId === m.id);
 
       // Tareas.
-      const vencidas = suyas.filter((t) => abierta(t.estado) && t.estado !== "bloqueada" && diasAtraso(t, hoy) > 0).sort((a, b) => diasAtraso(b, hoy) - diasAtraso(a, hoy));
+      const vencidas = suyas.filter((t) => abierta(t.estado) && t.estado !== "bloqueada" && diasAtraso(t, hoy) > 0 && !/^(pm|captura):/.test(t.opKey ?? "")).sort((a, b) => diasAtraso(b, hoy) - diasAtraso(a, hoy));
       for (const t of vencidas.slice(0, 3)) {
         p.push({ que: `¿Ya quedó ${titulo(t)}? Si sí, mándame la evidencia; si no, ¿para qué día?`, porque: `${diasAtraso(t, hoy)} días vencida y sin registro${t.folio ? ` (${t.folio})` : ""}` });
       }

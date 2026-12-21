@@ -92,6 +92,36 @@ export function hallazgos(s: Snapshot, hoy: string, ahora: Date, coordinadorId: 
 /** Reglas de detección que ya no existen: sus tareas abiertas se cierran solas. */
 const PREFIJOS_VIEJOS = ["det:sin_paso:", "det:sin_resp:", "det:quieto:", "captura:sin_siguiente:"];
 
+/**
+ * Avisos que el sistema crea para un día o una semana y que después ya no
+ * dicen nada (dic-2026, Dr. Parra: «me dice que hay 60 tareas atrasadas, no
+ * creo»): «X no mandó su plan» y «sin reporte» de días pasados (cada día se
+ * pregunta otra vez), capturas de rutina de hace más de 2 días (ya no se
+ * capturan) y faltantes del tablero de semanas anteriores (el tablero de esta
+ * semana los vuelve a pedir si siguen). Se cancelan con la razón, no cuentan
+ * como trabajo de nadie.
+ */
+export function avisosVencidosDelSistema(s: Snapshot, hoy: string): Array<{ documentId: string; razon: string }> {
+  const lunes = sumarDias(hoy, -((new Date(`${hoy}T12:00:00Z`).getUTCDay() + 6) % 7));
+  const fecha = (x: string | undefined) => (x && /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : null);
+  const out: Array<{ documentId: string; razon: string }> = [];
+  for (const t of s.tareas.filter((t) => abierta(t) && t.opKey)) {
+    const k = t.opKey!;
+    const p = k.split(":");
+    if (k.startsWith("pm:sinplan:") || k.startsWith("pm:sinreporte:")) {
+      const dia = fecha(p[3]);
+      if (dia && dia < hoy) out.push({ documentId: t.documentId, razon: `Depurado por Lymbika IA: aviso del ${dia}; ese día ya pasó y cada día se vuelve a preguntar.` });
+    } else if (k.startsWith("captura:") && !k.startsWith("captura:sin_siguiente:")) {
+      const dia = fecha(p[3]);
+      if (dia && dia < sumarDias(hoy, -2)) out.push({ documentId: t.documentId, razon: `Depurado por Lymbika IA: captura de rutina del ${dia}; ya no se va a capturar.` });
+    } else if (k.startsWith("tablero:falta:")) {
+      const semana = fecha(p[2]);
+      if (semana && semana < lunes) out.push({ documentId: t.documentId, razon: `Depurado por Lymbika IA: faltante del tablero de la semana del ${semana}; el tablero de esta semana lo vuelve a pedir si sigue faltando.` });
+    }
+  }
+  return out;
+}
+
 export async function ejecutarDeteccion(strapi: any, s: Snapshot, ctx: Contexto, ahora: Date) {
   const coordinador = coordinacionMedica(ctx.equipo)[0]?.id ?? null;
   const lista = hallazgos(s, ctx.hoy, ahora, coordinador);
@@ -108,7 +138,7 @@ export async function ejecutarDeteccion(strapi: any, s: Snapshot, ctx: Contexto,
       strapi.log.error(`[operacion] detección ${h.prefijo}: ${error.message}`);
     }
   }
-  const resueltas = await resolverSolas(strapi, s).catch((error: any) => {
+  const resueltas = await resolverSolas(strapi, s, ctx.hoy).catch((error: any) => {
     strapi.log.error(`[operacion] detección (resolver solas): ${error.message}`);
     return 0;
   });
@@ -119,9 +149,10 @@ export async function ejecutarDeteccion(strapi: any, s: Snapshot, ctx: Contexto,
  * Lymbika IA cierra lo que ya no aplica (cancelada, con la razón como motivo):
  * reglas viejas y «Coordinar el caso» cuando alguien ya tiene trabajo abierto en él.
  */
-export async function resolverSolas(strapi: any, s: Snapshot): Promise<number> {
+export async function resolverSolas(strapi: any, s: Snapshot, hoy?: string): Promise<number> {
   const abiertoCaso = new Map(s.casos.map((c) => [c.documentId, c.abierto]));
-  const cerrar: Array<{ documentId: string; razon: string }> = [];
+  // Avisos automáticos de días o semanas que ya pasaron (dic-2026: inflaban «60 atrasadas»).
+  const cerrar: Array<{ documentId: string; razon: string }> = hoy ? avisosVencidosDelSistema(s, hoy) : [];
   for (const t of s.tareas.filter((t) => abierta(t) && t.opKey)) {
     if (PREFIJOS_VIEJOS.some((p) => t.opKey!.startsWith(p))) {
       cerrar.push({ documentId: t.documentId, razon: "Resuelto por Lymbika IA: esta revisión ya no aplica; coordinación médica delega y da seguimiento a los casos." });
