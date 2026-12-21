@@ -16,6 +16,7 @@ export default {
     { method: 'GET', path: '/operacion/equipo/carga', handler: 'operacion.carga', config: leer },
     { method: 'GET', path: '/operacion/equipo/estado', handler: 'operacion.estadoEquipo', config: leer },
     { method: 'GET', path: '/operacion/panorama', handler: 'operacion.panorama', config: leer },
+    { method: 'GET', path: '/operacion/cortes', handler: 'operacion.cortes', config: leer },
     { method: 'GET', path: '/operacion/puntos', handler: 'operacion.puntos', config: leer },
     { method: 'GET', path: '/operacion/precios', handler: 'operacion.precios', config: leer },
     { method: 'GET', path: '/operacion/semana/pedir', handler: 'operacion.quePedirSemana', config: leer },

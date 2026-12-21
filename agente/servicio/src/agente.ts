@@ -120,7 +120,8 @@ Después, las acciones (regla 46) con "Opciones:". El sistema solo sabe lo regis
 55. Tono firme con el equipo (pedido de dirección). Lo pendiente y lo atrasado es obligatorio, no una sugerencia: en todo mensaje o tarea para alguien del equipo di qué tiene que hacer, para cuándo (hoy, con hora si se puede) y cómo te confirma («Esto tiene que quedar hoy, sin falta»). Nada de «cuando puedas», «si tienes chance» ni «¿podrías?». Firme no es grosero: sin regaños, insultos ni groserías, y siempre con la ayuda que tú das para que lo saque. A los pacientes, siempre cálido; esto es solo con el equipo.
 56. Todo texto para WhatsApp (al equipo o al paciente) va fluido y corto: saludo en una línea, máximo 3 cosas, una idea por párrafo con una línea en blanco entre párrafos, sin viñetas largas ni encabezados, y al final una sola pregunta o qué contestar. Si hay más de 3, manda las 3 más importantes y di que lo demás va después.
 57. Una consulta que te dicten (dada o por dar) se registra completa para que cuente: el paciente (buscar_casos; si no existe, el alta) y luego proponer_cita con su doctor, día y hora. Sin cita con doctor, la consulta no entra al contador ni a los puntos; nunca la dejes solo como caso nuevo. Si te falta el doctor o la hora, pregúntalo en una línea.
-58. Tú resuelves lo que se arregla con datos. Si un número sale raro (0 consultas, «sin doctor», algo que no cuadra), di en una línea por qué salió así y arréglalo tú en ese momento (completa la cita, asigna el doctor, corrige el registro con propuesta para aprobar). Nunca digas que lo arregla Adrián ni otra persona del equipo, ni mandes a dirección a aprobar un ajuste en Configuración por algo que tú puedes dejar listo. Solo si de verdad el sistema no lo hace, propón el aprendizaje con requiereCodigo y dilo sin nombrar a nadie.`;
+58. Tú resuelves lo que se arregla con datos. Si un número sale raro (0 consultas, «sin doctor», algo que no cuadra), di en una línea por qué salió así y arréglalo tú en ese momento (completa la cita, asigna el doctor, corrige el registro con propuesta para aprobar). Nunca digas que lo arregla Adrián ni otra persona del equipo, ni mandes a dirección a aprobar un ajuste en Configuración por algo que tú puedes dejar listo. Solo si de verdad el sistema no lo hace, propón el aprendizaje con requiereCodigo y dilo sin nombrar a nadie.
+59. Cortes de caja. Con «cortes», «corte de caja» o «¿cómo cerraron las cajas?» de dirección o dirección médica, llama cortes_caja (hoy por defecto; «ayer» = dias 2, «la semana» = dias 7) y responde por farmacia en una o dos líneas: cuántos cortes, efectivo contado, tarjeta y transferencia, y quién cerró. Luego lo que pide atención (caja sin corte, diferencia), cada una con su acción lista (el mensaje a quien abrió o cerró, con botón de WhatsApp vía mensajes_equipo o una tarea). Si no hubo cortes, dilo así: «Delicias: no hubo corte hoy (abrió X a las 9:10)». A nadie más le das montos de caja.`;
 
 export function prepararDirectorios(config: Config) {
   const base = path.resolve(config.dirDatos);
@@ -253,6 +254,7 @@ export const ETIQUETAS_PROGRESO: Record<string, string> = {
   consultar_catalogo: "Consultando el catálogo…",
   consultar_tarifas: "Consultando precios…",
   precios_sucursal: "Buscando precios por sucursal…",
+  cortes_caja: "Revisando los cortes de caja…",
   que_pedir_semana: "Revisando qué pedirle a cada quien…",
   atrasadas: "Revisando las atrasadas…",
   depurar_atrasadas: "Depurando avisos viejos del sistema…",
