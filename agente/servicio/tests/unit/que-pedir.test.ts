@@ -26,7 +26,7 @@ describe("qué pedirle a cada quien", () => {
     expect(textos).toContain("«Mandar PNOs»");
     expect(textos).toContain("una tarea confidencial");
     expect(textos).not.toContain("Secreto");
-    expect(textos).toContain("destrabar «Licencia»");
+    expect(textos).toContain("Destraba «Licencia» hoy");
     expect(textos).toContain("evidencia de lo que cerraste: «Libro de antibióticos»");
     expect(p.pedidos[0].porque).toMatch(/^6 días vencida/);
     expect(p.enlace).toMatch(/^https:\/\/wa\.me\/526561234567\?text=Hola%20Persona/);
@@ -45,8 +45,9 @@ describe("qué pedirle a cada quien", () => {
     const [p] = quePedir(s, [m(1, "Persona Uno")], HOY);
     const textos = p.pedidos.map((x) => x.que).join("\n");
     expect(textos).toContain("siguiente paso de LYM-1");
-    expect(textos).toContain("¿Ya se operaron LYM-2?");
-    expect(textos).toContain("Confirma la fecha de cirugía de LYM-3");
+    expect(p.texto).toContain("sí o sí");
+    expect(textos).toContain("etapa de LYM-2");
+    expect(textos).toContain("la fecha de cirugía de LYM-3");
     expect(textos).not.toContain("LYM-4");
   });
 
