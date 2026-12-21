@@ -4,7 +4,11 @@
  * equipo ve el caso y la misma hora no se aparta dos veces.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { STRAPI_URL as STRAPI, api, exigirStrapi, semilla } from "../ayuda.ts";
+import { STRAPI_URL as STRAPI, SECRETO, api, exigirStrapi, semilla } from "../ayuda.ts";
+import { AlmacenPropuestas } from "../../src/servicios/propuestas.ts";
+import { ClienteStrapi } from "../../src/strapi/cliente.ts";
+import type { Contexto } from "../../src/contexto.ts";
+import { choqueConApartadas, proponerCita } from "../../src/servicios/triage.ts";
 
 let s: ReturnType<typeof semilla>;
 const ZONA = "America/Chihuahua";
@@ -65,6 +69,37 @@ describe("prueba 42: cita desde la página de la farmacia", () => {
     expect(new Date(c.citaConsulta).toISOString()).toBe(new Date(`${fecha}T${hora}:00-06:00`).toISOString());
     // El doctor quedó ligado: la búsqueda de horas ocupadas filtra por él.
     expect(c.narrative).toContain("Cita de consulta con Dr. Sintético A");
+  });
+
+  // 21-dic-2026: el asistente del equipo no veía las citas de la página (no están en Google ni
+  // en Doctoralia) y podía ofrecer o agendar encima de ellas.
+  it("el asistente del equipo ve la cita apartada y no propone encima", async () => {
+    const doctorA = s.doctores.A.documentId;
+    const u = (s as any).fase2?.equipo?.agenda ?? s.usuarios.coord1;
+    const inicio = new Date(`${fecha}T${hora}:00-06:00`);
+    const q = `doctor=${doctorA}&desde=${new Date(inicio.getTime() - 3600_000).toISOString()}&hasta=${new Date(inicio.getTime() + 3600_000).toISOString()}`;
+    const r = await api(u.jwt, "GET", `/operacion/citas/apartadas?${q}`);
+    expect(r.status).toBe(200);
+    expect(r.json.data).toContainEqual(expect.objectContaining({ folio: caseNumber, desdeLaPagina: true, confirmada: false, inicio: inicio.toISOString() }));
+    expect(JSON.stringify(r.json)).not.toContain("Sintética"); // solo horas y folios
+    expect((await fetch(`${STRAPI}/api/operacion/citas/apartadas?${q}`)).status).toBe(403); // sin sesión, no
+
+    const ctx: Contexto = {
+      usuario: { id: u.id, documentId: u.documentId, nombre: "Vera Sintético" },
+      strapi: new ClienteStrapi(STRAPI, u.jwt),
+      secretoPropuestas: SECRETO,
+      almacen: new AlmacenPropuestas(),
+      aprobadas: new Set(),
+      emitidas: [],
+      ahora: () => new Date(),
+    };
+    // A la misma hora y 10 minutos después (se encima): el asistente se niega y da el folio.
+    for (const corrimiento of [0, 10]) {
+      const otra = new Date(inicio.getTime() + corrimiento * 60_000).toISOString();
+      await expect(proponerCita(ctx, { caso: "LYM-TEST-F10", doctor: "Sintético A", inicio: otra })).rejects.toMatchObject({ code: "CONFLICT", message: expect.stringContaining(caseNumber) });
+    }
+    // Reprogramar el mismo caso a su propia hora no choca consigo mismo.
+    expect(choqueConApartadas(inicio, new Date(inicio.getTime() + 30 * 60_000), [{ inicio: inicio.toISOString(), folio: caseNumber, caso: documentId, desdeLaPagina: true, confirmada: false }], 30, documentId)).toBeNull();
   });
 
   it("rechaza lo inválido", async () => {

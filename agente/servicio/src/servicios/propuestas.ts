@@ -467,6 +467,12 @@ async function aplicarCita(ctx: Contexto, id: string, casoDocumentId: string, d:
   if (previa?.data?.length) return { duplicado: true, actividad: previa.data[0].documentId };
   const inicio = new Date(d.inicio);
   const fin = new Date(d.fin);
+  // Entre proponer y aprobar alguien pudo apartar esa hora en la página de la farmacia.
+  const { leerCitasApartadas, choqueConApartadas } = await import("./triage.ts");
+  const apartadas = await leerCitasApartadas(ctx, d.doctor, new Date(inicio.getTime() - 4 * 3600_000), new Date(fin.getTime() + 4 * 3600_000));
+  const duracionMin = Math.max(1, Math.round((fin.getTime() - inicio.getTime()) / 60_000));
+  const choca = apartadas ? choqueConApartadas(inicio, fin, apartadas, duracionMin, casoDocumentId) : null;
+  if (choca) throw new ErrorDeNegocio("CONFLICT", `Esa hora se apartó mientras tanto${choca.folio ? ` (${choca.folio})` : ""}. Busca otra.`);
   let evento: string | null = null;
   if (d.tipoAgenda === "google") {
     if (!d.calendarioId) throw new ErrorDeNegocio("VALIDATION", "Falta el calendario del médico.");

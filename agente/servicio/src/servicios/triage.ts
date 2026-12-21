@@ -205,6 +205,52 @@ export const esquemaBuscarHorarios = formaBuscarHorarios.refine((e) => e.especia
 
 type HorarioVerificado = { doctor: string; doctorNombre: string; especialidad: string; inicio: string; fin: string; texto: string };
 
+type Apartada = { inicio: string; folio: string | null; caso: string; desdeLaPagina: boolean; confirmada: boolean };
+
+/**
+ * Citas ya apartadas del médico (21-dic-2026): las de la página de la farmacia
+ * viven solo en el caso, no en Google ni en Doctoralia. null = no se pudo leer
+ * (Strapi sin la ruta o caído): quien llama avisa en vez de dar por libre la hora.
+ */
+async function citasApartadas(ctx: Contexto, doctor: string | null, desde: Date, hasta: Date): Promise<Apartada[] | null> {
+  if (!doctor) return [];
+  try {
+    const r = await ctx.strapi.get("/operacion/citas/apartadas", { doctor, desde: desde.toISOString(), hasta: hasta.toISOString() });
+    return Array.isArray(r?.data) ? r.data : [];
+  } catch {
+    return null;
+  }
+}
+
+/** ¿[inicio, fin) se encima con alguna apartada? Cada apartada dura lo mismo que la consulta del médico. */
+export function choqueConApartadas(inicio: Date, fin: Date, apartadas: Apartada[], duracionMin: number, sinCaso?: string): Apartada | null {
+  const ms = duracionMin * 60_000;
+  return (
+    apartadas.find((a) => {
+      if (sinCaso && a.caso === sinCaso) return false;
+      const t = new Date(a.inicio).getTime();
+      return t < fin.getTime() && t + ms > inicio.getTime();
+    }) ?? null
+  );
+}
+
+const textoApartada = (a: Apartada) =>
+  `${textoHorario(new Date(a.inicio))}${a.folio ? ` (${a.folio}` : " ("}${a.desdeLaPagina ? ", desde la página" : ""}${a.confirmada ? ", confirmada" : ""})`;
+
+const AVISO_SIN_APARTADAS = "No pude revisar las citas apartadas desde la página de la farmacia: confirma que la hora siga libre antes de ofrecerla.";
+
+/** Doctoralia o WhatsApp: las horas ya apartadas en Lymbika, para no ofrecerlas aunque allá se vean libres. */
+async function apartadasParaOfrecer(ctx: Contexto, doctor: string | null, ahora: Date, dias: number) {
+  const hasta = instanteLocal(sumarDiasFecha(fechaLocal(ahora), dias), "00:00");
+  const apartadas = await citasApartadas(ctx, doctor, ahora, hasta);
+  if (apartadas === null) return { avisoApartadas: AVISO_SIN_APARTADAS };
+  if (!apartadas.length) return {};
+  return {
+    citasApartadas: apartadas.slice(0, 20).map(textoApartada),
+    avisoApartadas: "Estas horas ya están apartadas en Lymbika (página de la farmacia o el equipo): no las ofrezcas aunque se vean libres en su agenda.",
+  };
+}
+
 export async function buscarHorarios(ctx: Contexto, entrada: z.input<typeof esquemaBuscarHorarios>) {
   const e = esquemaBuscarHorarios.parse(entrada);
   const r = await ctx.strapi.get("/agendas", { ...(e.especialidad ? { especialidad: e.especialidad } : {}), ...(e.doctor ? { q: e.doctor } : {}) });
@@ -232,6 +278,7 @@ export async function buscarHorarios(ctx: Contexto, entrada: z.input<typeof esqu
         continue;
       }
       const horario = leerHorario(a.horario);
+      let avisoApartadas: string | null = null;
       if (!Object.keys(horario).length) {
         medicos.push({ ...base, verificados: false, aviso: "Falta su horario de consulta en el admin (Agenda de médico): no calculo huecos sin él." });
         continue;
@@ -240,6 +287,11 @@ export async function buscarHorarios(ctx: Contexto, entrada: z.input<typeof esqu
       let libres;
       try {
         const ocupado = await ocupados(a.calendarioId, ahora, hasta);
+        // Las citas de la página no están en Google: se suman a lo ocupado.
+        const apartadas = await citasApartadas(ctx, base.doctor, ahora, hasta);
+        if (apartadas === null) avisoApartadas = AVISO_SIN_APARTADAS;
+        const dur = (a.duracionMin ?? 30) * 60_000;
+        for (const ap of apartadas ?? []) ocupado.push({ inicio: new Date(ap.inicio), fin: new Date(new Date(ap.inicio).getTime() + dur) });
         libres = huecosLibres({ horario, duracionMin: a.duracionMin ?? 30, ocupados: ocupado, desde: ahora, dias, cantidad: 3 });
       } catch (err) {
         if (!(err instanceof ErrorDeNegocio)) throw err;
@@ -257,10 +309,12 @@ export async function buscarHorarios(ctx: Contexto, entrada: z.input<typeof esqu
         verificados: true,
         horarios,
         ...(horarios.length ? {} : { aviso: `Sin huecos libres en los próximos ${dias} días.` }),
+        ...(avisoApartadas ? { avisoApartadas } : {}),
       });
     } else if (a.tipo === "doctoralia") {
       medicos.push({
         ...base,
+        ...(await apartadasParaOfrecer(ctx, base.doctor, ahora, dias)),
         verificados: false,
         enlace: a.enlaceDoctoralia ?? null,
         instruccion: "Su agenda está en Doctoralia (sin acceso directo). Pide a la persona que abra el enlace y te pegue 2 o 3 horarios libres; luego usa proponer_respuesta_whatsapp con horariosManuales.",
@@ -268,12 +322,13 @@ export async function buscarHorarios(ctx: Contexto, entrada: z.input<typeof esqu
     } else {
       medicos.push({
         ...base,
+        ...(await apartadasParaOfrecer(ctx, base.doctor, ahora, dias)),
         verificados: false,
         instruccion: "Este médico acuerda su agenda por WhatsApp. Usa pedir_agenda_medico para preparar el mensaje al médico; cuando la persona te pase los horarios que dio, usa proponer_respuesta_whatsapp con horariosManuales.",
       });
     }
   }
-  return { medicos, fuente: "Agendas de médicos (Strapi) y Google Calendar (libre/ocupado)." };
+  return { medicos, fuente: "Agendas de médicos (Strapi), Google Calendar (libre/ocupado) y citas apartadas en Lymbika (página de la farmacia y equipo)." };
 }
 
 // ── Respuesta para el contacto ──────────────────────────────────────────────
@@ -394,6 +449,8 @@ export const formaCita = z
   .strict();
 export const esquemaCita = formaCita.refine((e) => e.horario || (e.doctor && e.inicio), "Usa horario (id de buscar_horarios) o doctor + inicio (fecha y hora ISO con zona).");
 
+export { citasApartadas as leerCitasApartadas };
+
 export async function proponerCita(ctx: Contexto, entrada: z.input<typeof esquemaCita>) {
   const e = esquemaCita.parse(entrada);
   const caso = await obtenerCaso(ctx, e.caso);
@@ -412,6 +469,12 @@ export async function proponerCita(ctx: Contexto, entrada: z.input<typeof esquem
   if (!agenda?.doctor) throw new ErrorDeNegocio("NOT_FOUND", "No encontré la agenda de ese médico.");
   if (inicio.getTime() < ctx.ahora().getTime()) throw new ErrorDeNegocio("VALIDATION", "Ese horario ya pasó.");
   const fin = new Date(inicio.getTime() + (agenda.duracionMin ?? 30) * 60_000);
+  // Las citas apartadas desde la página no están en Google ni en Doctoralia: se revisan aquí.
+  const apartadas = await citasApartadas(ctx, agenda.doctor.documentId, new Date(inicio.getTime() - 4 * 3600_000), new Date(fin.getTime() + 4 * 3600_000));
+  const choca = apartadas ? choqueConApartadas(inicio, fin, apartadas, agenda.duracionMin ?? 30, caso.documentId) : null;
+  if (choca) {
+    throw new ErrorDeNegocio("CONFLICT", `Esa hora ya está apartada: ${textoApartada(choca)}. Busca otra.`);
+  }
   if (agenda.tipo === "google") {
     if (!agenda.calendarioId) throw new ErrorDeNegocio("VALIDATION", "Falta el calendario del médico en el admin.");
     const choque = await ocupados(agenda.calendarioId, inicio, fin);
@@ -441,7 +504,14 @@ export async function proponerCita(ctx: Contexto, entrada: z.input<typeof esquem
       telefono4: terminacionTelefono(caso.phone) ?? null,
     },
   });
-  return { status: "pending_approval", propuestaId: ui.propuestaId, horario: texto, doctor: agenda.doctor.nombre, agenda: agenda.tipo };
+  return {
+    status: "pending_approval",
+    propuestaId: ui.propuestaId,
+    horario: texto,
+    doctor: agenda.doctor.nombre,
+    agenda: agenda.tipo,
+    ...(apartadas === null ? { aviso: AVISO_SIN_APARTADAS } : {}),
+  };
 }
 
 // ── Estado del contacto ─────────────────────────────────────────────────────
