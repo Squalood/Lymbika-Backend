@@ -56,6 +56,7 @@ import { preciosPorSucursal } from "../utils/precios";
 import { quePedir } from "../utils/que-pedir";
 import { analizarAtrasadas } from "../utils/atrasadas";
 import { resolverSolas } from "../utils/deteccion";
+import { cargarCortes } from "../utils/cortes";
 
 const PESO_PRIORIDAD: Record<string, number> = { urgente: 0, alta: 1, normal: 2 };
 const ESCALAMIENTOS: TipoEscalamiento[] = ["operativo", "clinico", "precio", "direccion", "urgencia", "contacto"];
@@ -423,6 +424,17 @@ export default {
    * Dirección y dirección médica: todo. Supervisión: sin montos ni puntos (el
    * dinero de cada punto lo ven sus encargados con /operacion/puntos).
    */
+  /** Cortes de caja del POS (cortes.ts): solo dirección y dirección médica; solo lectura. */
+  async cortes(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    const m = await miembroPorId(strapi, user.id);
+    if (!m || !["direccion", "direccion_medica"].includes(m.nivel)) return ctx.forbidden("Solo dirección y dirección médica ven los cortes de caja.");
+    const dias = Number(ctx.query.dias ?? 1);
+    const farmacia = typeof ctx.query.farmacia === "string" && ctx.query.farmacia.trim() ? ctx.query.farmacia.trim().slice(0, 60) : null;
+    ctx.body = { data: await cargarCortes(strapi, hoyLocal(), Number.isFinite(dias) ? dias : 1, farmacia) };
+  },
+
   async panorama(ctx) {
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();

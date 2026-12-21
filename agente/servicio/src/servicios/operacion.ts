@@ -73,6 +73,20 @@ export async function panorama(ctx: Contexto) {
   return r?.data ?? null;
 }
 
+export const esquemaCortes = z
+  .object({
+    dias: z.number().int().min(1).max(31).optional().describe("Cuántos días contando hoy (1 = hoy, 2 = hoy y ayer, 7 = la semana)"),
+    farmacia: z.string().trim().min(2).max(60).optional().describe("Nombre de la sucursal para acotar; sin él, todas"),
+  })
+  .strict();
+
+/** Cortes de caja del POS (GET /operacion/cortes; solo dirección y dirección médica). Solo lectura. */
+export async function cortesCaja(ctx: Contexto, entrada: z.input<typeof esquemaCortes>) {
+  const e = esquemaCortes.parse(entrada);
+  const r = await ctx.strapi.get("/operacion/cortes", { dias: e.dias ?? 1, ...(e.farmacia ? { farmacia: e.farmacia } : {}) });
+  return r?.data ?? null;
+}
+
 /** Puntos físicos (GET /operacion/puntos): dirección todos; la responsable de un punto, el suyo. */
 export async function puntosFisicos(ctx: Contexto) {
   const r = await ctx.strapi.get("/operacion/puntos");
