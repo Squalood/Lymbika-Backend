@@ -23,7 +23,7 @@ import { nombrePaciente } from "../utils/pacientes";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { alertarUrgencia, escalar, type TipoEscalamiento } from "../utils/alertas";
 import { contarCirugias } from "../utils/cirugias";
-import { cargarEquipo, dentroDeHorario, miembroPorId } from "../utils/equipo";
+import { cargarEquipo, dentroDeHorario, esSoloDoctor, miembroPorId } from "../utils/equipo";
 import { completarConCaptura } from "../utils/captura";
 import {
   ACCION_DE_CAPTURA,
@@ -139,6 +139,8 @@ export default {
   async equipo(ctx) {
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();
+    // Correos y WhatsApp del personal: no son para el doctor de la red.
+    if (await esSoloDoctor(strapi, user.id)) return ctx.forbidden("El directorio es solo para el equipo.");
     // Directorio: lo consulta cualquiera con `case.find` (lo exige la ruta),
     // tenga o no su jornada capturada. Solo lista a quien sí la tiene.
     const area = typeof ctx.query.area === "string" ? ctx.query.area : null;

@@ -146,6 +146,20 @@ export async function miembroPorId(strapi: any, userId: number): Promise<Miembro
   return aMiembro(u);
 }
 
+/**
+ * Doctor de la red y nada más: ligado a su ficha, sin nivel de dirección o
+ * supervisión ni coordinación médica. No es del equipo aunque comparta su rol.
+ */
+export async function esSoloDoctor(strapi: any, userId: number): Promise<boolean> {
+  const u = await strapi.db.query("plugin::users-permissions.user").findOne({
+    where: { id: userId },
+    select: ["id", "nivelEquipo", "areasTrabajo"],
+    populate: { doctor: { select: ["id"] } },
+  });
+  if (!u?.doctor || ["direccion", "direccion_medica", "control"].includes(u.nivelEquipo)) return false;
+  return !(Array.isArray(u.areasTrabajo) && u.areasTrabajo.includes("coordinacion_medica"));
+}
+
 /** ¿Está dentro de su horario a esta hora (inclusive en los bordes)? */
 export function dentroDeHorario(m: Miembro, ahora: Date) {
   const t = aMinutos(horaLocal(ahora));

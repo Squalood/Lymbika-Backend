@@ -62,6 +62,13 @@ describe("prueba 43: activar doctor", () => {
     expect(casos.json.data.every((c: any) => c.selected_doctor?.documentId === ficha.documentId)).toBe(true);
     expect((await api(jwt, "GET", `/cases/${Object.values(s.casos)[0]}`)).status).not.toBe(200);
 
+    // El directorio del personal (correos y WhatsApp) no es para él; para el equipo sigue igual.
+    expect((await api(jwt, "GET", "/operacion/equipo")).status).toBe(403);
+    expect((await api(s.usuarios.coord1.jwt, "GET", "/operacion/equipo")).status).toBe(200);
+    // «Mis pacientes»: solo lo suyo y nada del equipo.
+    const trabajo = (await api(jwt, "GET", "/operacion/mi-trabajo")).json.data;
+    expect(trabajo).toMatchObject({ perfil: "medico", nuevosEspecialistas: null, escalados: null });
+
     const despues = await configuracion();
     expect(despues.cuentasDoctor.find((c: any) => c.email === correo)).toMatchObject({ activo: true, doctor: { documentId: ficha.documentId } });
     expect(despues.bitacora.some((b: any) => b.texto.includes("Doctores") && b.texto.includes(correo))).toBe(true);
