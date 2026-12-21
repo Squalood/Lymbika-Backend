@@ -444,7 +444,7 @@ export default {
       ctx.body = {
         data: {
           ...p,
-          ventas: { total: { hoy: sinMonto(p.ventas.total.hoy), ayer: sinMonto(p.ventas.total.ayer), semana: sinMonto(p.ventas.total.semana) }, farmacias: p.ventas.farmacias.map((f) => ({ farmacia: f.farmacia, hoy: sinMonto(f.hoy), semana: sinMonto(f.semana), diasSinVenta: f.diasSinVenta, cajaAbiertaHoy: f.cajaAbiertaHoy, cajasSinCorte: f.cajasSinCorte })) },
+          ventas: { total: { hoy: sinMonto(p.ventas.total.hoy), ayer: sinMonto(p.ventas.total.ayer), semana: sinMonto(p.ventas.total.semana) }, consumo: p.ventas.consumo ? { hoy: sinMonto(p.ventas.consumo.hoy), ayer: sinMonto(p.ventas.consumo.ayer), semana: sinMonto(p.ventas.consumo.semana) } : null, farmacias: p.ventas.farmacias.map((f) => ({ farmacia: f.farmacia, soloProveeduria: f.soloProveeduria, hoy: sinMonto(f.hoy), semana: sinMonto(f.semana), diasSinVenta: f.diasSinVenta, cajaAbiertaHoy: f.cajaAbiertaHoy, cajasSinCorte: f.cajasSinCorte })) },
           personalCaja: p.personalCaja.map((x) => ({ persona: x.persona, farmacias: x.farmacias, hoy: sinMonto(x.hoy), semana: sinMonto(x.semana), ultimaVenta: x.ultimaVenta, abrioHoy: x.abrioHoy, cortes7: x.cortes7 })),
           puntos: null,
         },
