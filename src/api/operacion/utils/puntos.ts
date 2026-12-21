@@ -13,7 +13,9 @@
  * solo lectura: no toca dinero ni stock.
  *
  * Qué es de un punto:
- * - dinero: ventas del POS de sus farmacias (sin canceladas);
+ * - dinero: ventas del POS de sus farmacias (sin canceladas); si todas son de
+ *   solo proveeduría (Wiebe: el mostrador es del dueño del punto), `esConsumo`
+ *   avisa que no es ingreso de Lymbika sino lo que se mueve y hay que surtir;
  * - consultas: las del consultorio con su farmacia o de sus doctores;
  * - casos: los ligados a esas consultas o con origen en el punto;
  * - estudios: los de esos casos.
@@ -79,6 +81,8 @@ export type ConsultaPunto = {
 export type CasoOrigen = { documentId: string; originDetail: string | null };
 export type DatosPuntos = {
   ventas: VentaPunto[];
+  /** documentId de las farmacias con `soloProveeduria`. */
+  proveeduria?: string[];
   cajas: CajaPunto[];
   consultas: ConsultaPunto[];
   origenes: CasoOrigen[];
@@ -131,7 +135,7 @@ export function resumenPunto(p: Punto, d: DatosPuntos, hoy: string) {
     clave: p.clave,
     punto: p.nombre,
     dinero: p.farmacias.length
-      ? { semana: monto(vSem), anterior: monto(vAnt), ventas: { semana: vSem.length, anterior: vAnt.length }, ticketPromedio: vSem.length ? Math.round(monto(vSem) / vSem.length) : 0 }
+      ? { semana: monto(vSem), anterior: monto(vAnt), ventas: { semana: vSem.length, anterior: vAnt.length }, ticketPromedio: vSem.length ? Math.round(monto(vSem) / vSem.length) : 0, esConsumo: p.farmacias.every((f) => (d.proveeduria ?? []).includes(f)) }
       : null,
     consultas: { ...par(consultas, (c) => c.fecha), porTipo: contar(cSem.map((c) => c.tipo ?? "Sin tipo de consulta")), porDoctor: contar(cSem.map((c) => c.doctorNombre ?? "Sin doctor")) },
     consumoFarmacia: { consultasConReceta: conReceta.length, surtidasEnFarmacia: surtidas.length, porcentajeSurtido: conReceta.length ? Math.round((surtidas.length / conReceta.length) * 100) : null },
@@ -158,7 +162,7 @@ export type ResumenPunto = ReturnType<typeof resumenPunto>;
 export async function cargarDatosPuntos(strapi: any, hoy: string, base: { casos: CasoOp[]; estudios: EstudioOp[] }): Promise<DatosPuntos> {
   const desde = `${sumarDias(hoy, -14)}T00:00:00.000Z`;
   const iso = (v: any) => new Date(v).toISOString();
-  const [ventas, cajas, consultas, origenes] = await Promise.all([
+  const [ventas, cajas, consultas, origenes, proveeduria] = await Promise.all([
     strapi.db.query("api::venta-pos.venta-pos").findMany({ where: { fecha: { $gte: desde }, estado: { $ne: "cancelada" } }, select: ["fecha", "total"], populate: { pharmacies: { select: ["documentId"] } }, limit: 50000 }),
     strapi.db.query("api::caja-pos.caja-pos").findMany({ where: { fecha: { $gte: `${sumarDias(hoy, -30)}T00:00:00.000Z` } }, select: ["fecha", "estado"], populate: { pharmacy: { select: ["documentId"] } }, limit: 2000 }),
     strapi.db
@@ -176,6 +180,7 @@ export async function cargarDatosPuntos(strapi: any, hoy: string, base: { casos:
       })
       .catch(() => []),
     strapi.db.query("api::case.case").findMany({ where: { originType: "node" }, select: ["documentId", "originDetail"], limit: 10000 }).catch(() => []),
+    strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { soloProveeduria: true }, select: ["documentId"], limit: 200 }).catch(() => []),
   ]);
   return {
     ventas: ventas.map((v: any) => ({ fecha: iso(v.fecha), total: Number(v.total ?? 0), farmacia: v.pharmacies?.[0]?.documentId ?? "" })),
@@ -191,6 +196,7 @@ export async function cargarDatosPuntos(strapi: any, hoy: string, base: { casos:
       caso: c.caso?.documentId ?? null,
     })),
     origenes: origenes.map((o: any) => ({ documentId: o.documentId, originDetail: o.originDetail ?? null })),
+    proveeduria: proveeduria.map((f: any) => f.documentId),
     casos: base.casos,
     estudios: base.estudios,
   };

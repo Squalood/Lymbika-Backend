@@ -2236,6 +2236,8 @@ export interface ApiPharmacyPharmacy extends Struct.CollectionTypeSchema {
     >;
     posConfig: Schema.Attribute.Component<'pharmacy.pos-config', false>;
     publishedAt: Schema.Attribute.DateTime;
+    soloProveeduria: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
     razonSocial: Schema.Attribute.String;
     rfc: Schema.Attribute.String;
     tarifas: Schema.Attribute.Component<'pharmacy.tarifa', true>;

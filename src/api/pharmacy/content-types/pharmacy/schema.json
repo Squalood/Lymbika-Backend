@@ -51,6 +51,10 @@
       "target": "api::factura.factura",
       "mappedBy": "pharmacy"
     },
+    "soloProveeduria": {
+      "type": "boolean",
+      "default": false
+    },
     "razonSocial": {
       "type": "string"
     },

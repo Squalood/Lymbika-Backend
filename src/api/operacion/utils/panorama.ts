@@ -7,6 +7,9 @@
  *
  * - Ventas por farmacia: hoy, ayer y 7 días (número y monto), días hábiles sin
  *   venta y cajas sin corte. Solo lectura del POS: no toca dinero ni stock.
+ *   Farmacias con `soloProveeduria` (dic-2026, Wiebe: la venta de mostrador es
+ *   del dueño del punto y a Lymbika solo le toca lo que le surte): su venta sale
+ *   como consumo, aparte, y no entra al total de Lymbika.
  * - Personal de caja: por `operador` de ventas y cajas. Mucha gente de farmacia
  *   no tiene perfil de jornada (no entra a «equipo») y solo así aparece.
  * - Pacientes: consultas del consultorio, casos nuevos y abiertos, casos sin
@@ -34,6 +37,8 @@ export type DetalleTarea = { motivo: string | null; criterio: string | null };
 export type EntradaPanorama = {
   hoy: string;
   farmacias: string[];
+  /** Nombres de las farmacias con `soloProveeduria`: su venta es consumo, no venta de Lymbika. */
+  proveeduria?: string[];
   ventas: VentaP[];
   cajas: CajaP[];
   consultas: ConsultaP[];
@@ -58,6 +63,7 @@ export function armarPanorama(e: EntradaPanorama) {
   const del = (fecha: string) => diaLocal(fecha);
 
   // ── Ventas por farmacia ───────────────────────────────────────────────
+  const proveeduria = new Set(e.proveeduria ?? []);
   const farmacias = e.farmacias.map((nombre) => {
     const suyas = e.ventas.filter((v) => v.farmacia === nombre);
     const semana = suyas.filter((v) => del(v.fecha) >= desde7);
@@ -68,6 +74,7 @@ export function armarPanorama(e: EntradaPanorama) {
     const s7 = sumar(semana);
     return {
       farmacia: nombre,
+      soloProveeduria: proveeduria.has(nombre),
       hoy: sumar(suyas.filter((v) => del(v.fecha) === hoy)),
       ayer: sumar(suyas.filter((v) => del(v.fecha) === ayer)),
       semana: s7,
@@ -77,11 +84,14 @@ export function armarPanorama(e: EntradaPanorama) {
       cajasSinCorte: cajas.filter((c) => c.estado === "Abierta" && del(c.fecha) < hoy).length,
     };
   });
-  const total = {
-    hoy: sumar(e.ventas.filter((v) => del(v.fecha) === hoy)),
-    ayer: sumar(e.ventas.filter((v) => del(v.fecha) === ayer)),
-    semana: sumar(e.ventas.filter((v) => del(v.fecha) >= desde7)),
-  };
+  const totales = (xs: VentaP[]) => ({
+    hoy: sumar(xs.filter((v) => del(v.fecha) === hoy)),
+    ayer: sumar(xs.filter((v) => del(v.fecha) === ayer)),
+    semana: sumar(xs.filter((v) => del(v.fecha) >= desde7)),
+  });
+  const total = totales(e.ventas.filter((v) => !proveeduria.has(v.farmacia)));
+  // Lo que se vendió en farmacias que Lymbika solo surte: sirve para ver cuánto se mueve y cuánto surtir.
+  const consumo = proveeduria.size ? totales(e.ventas.filter((v) => proveeduria.has(v.farmacia))) : null;
 
   // ── Personal de caja (por el nombre que captura el POS) ──────────────
   const caja = new Map<string, { persona: string; farmacias: Set<string>; hoy: Suma; semana: Suma; ultimaVenta: string | null; abrioHoy: boolean; cortes7: number }>();
@@ -165,13 +175,13 @@ export function armarPanorama(e: EntradaPanorama) {
 
   return {
     fecha: hoy,
-    ventas: { total, farmacias },
+    ventas: { total, consumo, farmacias },
     personalCaja,
     pacientes,
     equipo,
     sinPerfilDeEquipo: e.sinPerfil,
     noCumplido: { vencidas: vencidas.length, sinResponsable: s.tareas.filter((t) => abierta(t.estado) && !t.responsableId).length, lista: noCumplido },
-    fuente: "POS (ventas y cajas), consultas, casos, tareas, registros y el grupo de WhatsApp. Lo que no se registra no aparece.",
+    fuente: "POS (ventas y cajas; en farmacias de solo proveeduría la venta es del dueño del punto y cuenta como consumo, no como venta de Lymbika), consultas, casos, tareas, registros y el grupo de WhatsApp. Lo que no se registra no aparece.",
   };
 }
 
@@ -181,7 +191,7 @@ export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot:
   const vencidas = base.snapshot.tareas.filter((t) => abierta(t.estado) && diasAtraso(t, hoy) > 0).map((t) => t.documentId);
   const enEquipo = new Set(base.equipo.map((m) => m.id));
   const [farmacias, ventas, cajas, consultas, detalles, cuentas] = await Promise.all([
-    strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { estado: "activo" }, select: ["nombre"], limit: 200 }),
+    strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { estado: "activo" }, select: ["nombre", "soloProveeduria"], limit: 200 }),
     strapi.db.query("api::venta-pos.venta-pos").findMany({ where: { fecha: { $gte: desde } }, select: ["fecha", "total", "operador", "estado"], populate: { pharmacies: { select: ["nombre"] } }, limit: 50000 }),
     strapi.db.query("api::caja-pos.caja-pos").findMany({ where: { fecha: { $gte: `${sumarDias(hoy, -30)}T00:00:00.000Z` } }, select: ["fecha", "estado", "operador", "closedBy"], populate: { pharmacy: { select: ["nombre"] } }, limit: 2000 }),
     strapi.db.query("api::consulta.consulta").findMany({ where: { fecha: { $gte: desde } }, select: ["fecha"], populate: { doctor: { select: ["doctorName"] } }, limit: 5000 }).catch(() => []),
@@ -195,6 +205,7 @@ export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot:
   return armarPanorama({
     hoy,
     farmacias: farmacias.map((f: any) => f.nombre ?? "Farmacia"),
+    proveeduria: farmacias.filter((f: any) => f.soloProveeduria === true).map((f: any) => f.nombre ?? "Farmacia"),
     // Las canceladas no cuentan como venta.
     ventas: ventas
       .filter((v: any) => v.estado !== "cancelada")

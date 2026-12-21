@@ -44,13 +44,17 @@ describe("puntos físicos", () => {
 
   it("resumen: dinero, consultas por tipo, consumo de farmacia, casos y estudios del punto contra la semana anterior", () => {
     const r = resumenPunto(punto, datos, HOY);
-    expect(r.dinero).toEqual({ semana: 400, anterior: 250, ventas: { semana: 2, anterior: 1 }, ticketPromedio: 200 });
+    expect(r.dinero).toEqual({ semana: 400, anterior: 250, ventas: { semana: 2, anterior: 1 }, ticketPromedio: 200, esConsumo: false });
     expect(r.consultas).toMatchObject({ semana: 2, anterior: 1, porTipo: { "Consulta general": 1, "Sin tipo de consulta": 1 } });
     expect(r.consumoFarmacia).toEqual({ consultasConReceta: 2, surtidasEnFarmacia: 1, porcentajeSurtido: 50 });
     expect(r.casos).toMatchObject({ abiertos: 2, enValoracionODecision: 1, sinSiguienteAccion: 1, cirugiasProgramadas: 1, nuevos: { semana: 1, anterior: 1 } });
     expect(r.estudios).toMatchObject({ pedidos: { semana: 1, anterior: 0 }, pendientes: 1 });
     expect(r.administrativo).toMatchObject({ cajasSinCorte: 1, consultasSinCobro: 1 });
     expect(r.administrativo.diasSinVenta).toEqual(["2026-12-11", "2026-12-12", "2026-12-14"]);
+  });
+
+  it("punto con farmacia de solo proveeduría: su dinero es consumo", () => {
+    expect(resumenPunto(punto, { ...datos, proveeduria: ["f1"] }, HOY).dinero?.esConsumo).toBe(true);
   });
 
   it("un punto sin farmacia no muestra dinero", () => {

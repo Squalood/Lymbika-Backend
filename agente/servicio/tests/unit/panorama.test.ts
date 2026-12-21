@@ -71,3 +71,17 @@ describe("panorama de dirección", () => {
     expect(p.sinPerfilDeEquipo).toEqual(["Persona Caja (Cajero)"]);
   });
 });
+
+describe("farmacias de solo proveeduría", () => {
+  it("su venta sale como consumo y no entra al total de Lymbika", () => {
+    const p = armarPanorama({ ...entrada(), proveeduria: ["Farmacia Uno"] });
+    expect(p.ventas.farmacias[0].soloProveeduria).toBe(true);
+    expect(p.ventas.farmacias[1].soloProveeduria).toBe(false);
+    expect(p.ventas.total.semana).toEqual({ ventas: 0, monto: 0 });
+    expect(p.ventas.consumo?.semana).toEqual({ ventas: 3, monto: 350 });
+  });
+
+  it("sin farmacias de proveeduría no hay bloque de consumo", () => {
+    expect(armarPanorama(entrada()).ventas.consumo).toBeNull();
+  });
+});
