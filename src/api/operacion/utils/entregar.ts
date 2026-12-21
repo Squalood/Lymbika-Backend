@@ -28,7 +28,7 @@ import { recibeCorreoManana, type MetaSemana } from "./manana";
 
 const UID = "api::entrega.entrega";
 
-export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos" | "mejoras" | "plan" | "reparto" | "propuestas" | "resumen_dia" | "vigia" | "tablero";
+export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "pregunta" | "supervision" | "planeacion" | "wbr" | "alerta" | "cierre" | "recordatorio" | "vencidos" | "mejoras" | "plan" | "reparto" | "propuestas" | "resumen_dia" | "vigia" | "tablero" | "semana";
 
 /** Lo que se queda solo en el panel: se ve al entrar, no llena la bandeja de correo. */
 // Las propuestas del viernes van dentro del WBR de dirección.
@@ -99,8 +99,31 @@ ${metas ? `<p style="font-size:13px;font-weight:bold;color:#475569;text-transfor
 </div>`;
 }
 
+/**
+ * La semana de dirección (domingo.ts): la frase, las 3 prioridades con su
+ * porqué, cómo cerró la semana y lo que viene, y «Planear mi semana».
+ */
+export function htmlSemana(r: Reporte, nombre: string | null = null) {
+  const n = nombre ? `, ${escapar(nombre)}` : "";
+  const titulo = (t: string) => `<p style="font-size:13px;font-weight:bold;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px">${t}</p>`;
+  const lista = (xs: string[]) => (xs.length ? `<ul style="padding-left:18px;margin:0 0 18px">${xs.map((x) => `<li style="margin:0 0 6px;line-height:1.4">${escapar(x)}</li>`).join("")}</ul>` : "");
+  const prioridades = r.items
+    .map((i, k) => `<tr><td style="vertical-align:top;padding:8px 10px 8px 0;font-weight:bold;color:#2f6bff;font-size:18px">${k + 1}</td><td style="padding:8px 0;border-bottom:1px solid #e2e8f0;line-height:1.4">${escapar(i.texto)}${i.siguientePaso ? `<div style="color:#64748b;font-size:13px">Por qué: ${escapar(i.siguientePaso)}</div>` : ""}</td></tr>`)
+    .join("");
+  return `<div style="font-family:Arial,sans-serif;font-size:15px;color:#0f172a;max-width:560px">
+<p style="font-size:17px;margin:0 0 10px">Buenas tardes${n}. Tu semana:</p>
+<p style="background:#f4f8ff;border:1px solid #dce6fa;border-radius:14px;padding:12px 14px;margin:0 0 18px;line-height:1.45;font-weight:bold;color:#0b1f4d">${escapar((r.datos?.frase as string) ?? r.notas?.[0] ?? "")}</p>
+${titulo("Lo que te recomiendo esta semana")}
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:0 0 18px">${prioridades}</table>
+${titulo("Cómo cerró la semana")}${lista((r.datos?.cierre as string[]) ?? [])}
+${titulo("Lo que viene")}${lista((r.datos?.viene as string[]) ?? [])}
+<a href="${urlAsistente()}?ia=1&empezar=semana" style="display:inline-block;background:#2f6bff;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px">Planear mi semana</a>
+</div>`;
+}
+
 export function aHtml(r: Reporte, tipo?: TipoEntrega, nombre: string | null = null) {
   if (tipo === "manana") return htmlManana(r, nombre);
+  if (tipo === "semana") return htmlSemana(r, nombre);
   const hola = tipo ? saludo(tipo, nombre) : null;
   const visibles = hola ? r.items.slice(0, MAX_PUNTOS_CORREO) : r.items;
   const resto = r.items.length - visibles.length;

@@ -34,6 +34,7 @@ import { contextoDeAsignacion } from "./tareas";
 import { cargarMejoras, resumenMejoras, type DatosMejoras } from "../../aprendizaje/utils/mejoras";
 import { ejecutarVigia, horasVigia, modoVigia, reglaCron } from "./vigia";
 import { ejecutarTablero } from "./tablero";
+import { ejecutarDomingo, horaDomingo } from "./domingo";
 import { ejecutarCaducidades } from "./caducidades";
 import { ejecutarFarmacias } from "./farmacias";
 import { sembrarRequisitos } from "./proyectos";
@@ -63,10 +64,11 @@ export const RUTINAS = [
   "tablero",
   "caducidades",
   "farmacias",
+  "domingo",
 ] as const;
 export type Rutina = (typeof RUTINAS)[number];
 
-type RutinaModelo = "deteccion" | "planeador" | "reparto" | "propuestas" | "vigia" | "tablero" | "caducidades" | "farmacias";
+type RutinaModelo = "deteccion" | "planeador" | "reparto" | "propuestas" | "vigia" | "tablero" | "caducidades" | "farmacias" | "domingo";
 const TIPO: Record<Exclude<Rutina, RutinaModelo>, TipoEntrega> = {
   manana: "manana",
   brief: "brief",
@@ -235,6 +237,13 @@ export async function ejecutarRutina(
   rutina: Rutina,
   opciones: { ahora?: Date; forzar?: boolean; repetir?: boolean; soloUserId?: number | null; simular?: Simulacion | null } = {},
 ): Promise<{ resultados: ResultadoRutina[]; deteccion?: unknown; vigia?: unknown; tablero?: unknown; caducidades?: unknown; farmacias?: unknown }> {
+  if (rutina === "domingo") {
+    // Domingo: la semana de dirección (domingo.ts). Una llamada al modelo por persona; si falla, reglas.
+    const ahora = opciones.ahora ?? new Date();
+    const r = await ejecutarDomingo(strapi, { ahora, repetir: opciones.repetir, soloUserId: opciones.soloUserId, simular: opciones.simular });
+    if (opciones.forzar) await marcarCorridas(strapi, ["domingo"], ahora);
+    return { resultados: r.resultados.map((x) => ({ rutina, persona: x.persona, entregada: x.entregada, motivo: x.conModelo ? "con lectura del modelo" : "prioridades por reglas", correo: x.correo })) };
+  }
   const ahora = opciones.ahora ?? new Date();
   const hoy = hoyLocal(ahora);
   if (rutina === "planeador") {
@@ -380,7 +389,7 @@ export async function tick(strapi: any, ahora = new Date()) {
   try {
     const corridas: string[] = [];
     // Detección y vigía tienen su propio horario (programarOperacion).
-    for (const r of RUTINAS.filter((r) => r !== "deteccion" && r !== "vigia" && r !== "tablero" && r !== "caducidades" && r !== "farmacias")) {
+    for (const r of RUTINAS.filter((r) => r !== "deteccion" && r !== "vigia" && r !== "tablero" && r !== "caducidades" && r !== "farmacias" && r !== "domingo")) {
       try {
         const { resultados } = await ejecutarRutina(strapi, r, { ahora });
         const n = resultados.filter((x) => x.entregada).length;
@@ -421,6 +430,23 @@ export function programarOperacion(strapi: any) {
       options: { rule: "5 */2 * * *", tz: ZONA_OPERACION },
     },
   });
+  // La semana de dirección: domingo a las 18:00 (DOMINGO_HORA).
+  {
+    const [h, mnt] = horaDomingo().split(":").map(Number);
+    strapi.cron.add({
+      operacionDomingo: {
+        task: async ({ strapi }: { strapi: any }) => {
+          try {
+            const r = await ejecutarRutina(strapi, "domingo");
+            strapi.log.info(`[domingo] ${r.resultados.filter((x) => x.entregada).length} entrega(s)`);
+          } catch (error: any) {
+            strapi.log.error(`[domingo] ${error.message}`);
+          }
+        },
+        options: { rule: `${mnt} ${h} * * 0`, tz: ZONA_OPERACION },
+      },
+    });
+  }
   // Tablero del Dr. Parra: lunes 08:15 (después del reparto de las 08:00).
   strapi.cron.add({
     operacionTablero: {
