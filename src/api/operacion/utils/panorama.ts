@@ -21,6 +21,7 @@
  *   días y si tienen fecha de compromiso; las confidenciales sin texto.
  */
 
+import { cargarConsultas } from "./consultas-agendadas";
 import { CAMPOS_USUARIO, nombreDeUsuario } from "../../case/utils/alcance";
 import { diaLocal, sumarDias } from "../../case/utils/fechas";
 import type { Miembro } from "./equipo";
@@ -197,7 +198,8 @@ export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot:
     strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { estado: "activo" }, select: ["nombre", "soloProveeduria"], limit: 200 }),
     strapi.db.query("api::venta-pos.venta-pos").findMany({ where: { fecha: { $gte: desde } }, select: ["fecha", "total", "operador", "estado"], populate: { pharmacies: { select: ["nombre"] } }, limit: 50000 }),
     strapi.db.query("api::caja-pos.caja-pos").findMany({ where: { fecha: { $gte: `${sumarDias(hoy, -30)}T00:00:00.000Z` } }, select: ["fecha", "estado", "operador", "closedBy"], populate: { pharmacy: { select: ["nombre"] } }, limit: 2000 }),
-    strapi.db.query("api::consulta.consulta").findMany({ where: { fecha: { $gte: desde } }, select: ["fecha"], populate: { doctor: { select: ["doctorName"] } }, limit: 5000 }).catch(() => []),
+    // Hojas del Consultorio + citas agendadas (página o asistente) sin hoja: consultas-agendadas.ts.
+    cargarConsultas(strapi, desde, `${sumarDias(hoy, 1)}T06:00:00.000Z`).then((r) => r.unidas),
     vencidas.length ? strapi.db.query("api::tarea.tarea").findMany({ where: { documentId: { $in: vencidas.slice(0, 200) } }, select: ["documentId", "motivo", "criterio"] }) : [],
     // Cuentas del personal (rol que no es de cliente) que no salen en «equipo»:
     // sin horas de jornada o con rol solo de POS (cajeros).
@@ -214,7 +216,7 @@ export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot:
       .filter((v: any) => v.estado !== "cancelada")
       .map((v: any) => ({ fecha: iso(v.fecha), total: Number(v.total ?? 0), operador: v.operador ?? null, farmacia: v.pharmacies?.[0]?.nombre ?? "Sin farmacia" })),
     cajas: cajas.map((c: any) => ({ fecha: iso(c.fecha), estado: c.estado, operador: c.operador ?? null, cerro: c.closedBy ?? null, farmacia: c.pharmacy?.nombre ?? "Sin farmacia" })),
-    consultas: consultas.map((c: any) => ({ fecha: iso(c.fecha), doctor: c.doctor?.doctorName ?? null })),
+    consultas: consultas.map((c) => ({ fecha: c.fecha, doctor: c.doctorNombre })),
     snapshot: base.snapshot,
     equipo: base.equipo.filter((m) => !doctores.has(m.id)),
     // Los doctores no son empleados: ni en el equipo ni como «cuentas sin perfil».
