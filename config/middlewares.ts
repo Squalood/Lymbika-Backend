@@ -48,4 +48,6 @@ export default [
   },
   'strapi::favicon',
   'strapi::public',
+  // Archivo del admin que no existe → 404 en vez del index.html (src/middlewares/admin-archivo-faltante.ts).
+  'global::admin-archivo-faltante',
 ];
