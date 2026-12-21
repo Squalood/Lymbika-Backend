@@ -56,13 +56,11 @@
       "type": "boolean",
       "default": false
     },
-    "periodo": {
-      "type": "enumeration",
-      "enum": [
-        "mes",
-        "anio"
-      ],
-      "default": "mes"
+    "priceAnualP": {
+      "type": "decimal"
+    },
+    "priceAnualF": {
+      "type": "decimal"
     },
     "diasPrueba": {
       "type": "integer",
@@ -74,6 +72,14 @@
       "private": true
     },
     "stripePriceIdF": {
+      "type": "string",
+      "private": true
+    },
+    "stripePriceIdAnualP": {
+      "type": "string",
+      "private": true
+    },
+    "stripePriceIdAnualF": {
       "type": "string",
       "private": true
     }

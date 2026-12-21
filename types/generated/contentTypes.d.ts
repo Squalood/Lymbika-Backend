@@ -2127,12 +2127,14 @@ export interface ApiMembershipMembership extends Struct.CollectionTypeSchema {
       Schema.Attribute.Private;
     name: Schema.Attribute.String & Schema.Attribute.Required;
     order: Schema.Attribute.Integer;
-    periodo: Schema.Attribute.Enumeration<['mes', 'anio']> &
-      Schema.Attribute.DefaultTo<'mes'>;
+    priceAnualF: Schema.Attribute.Decimal;
+    priceAnualP: Schema.Attribute.Decimal;
     priceF: Schema.Attribute.Decimal & Schema.Attribute.Required;
     priceP: Schema.Attribute.Decimal & Schema.Attribute.Required;
     publishedAt: Schema.Attribute.DateTime;
     soloFarmacia: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    stripePriceIdAnualF: Schema.Attribute.String & Schema.Attribute.Private;
+    stripePriceIdAnualP: Schema.Attribute.String & Schema.Attribute.Private;
     stripePriceIdF: Schema.Attribute.String & Schema.Attribute.Private;
     stripePriceIdP: Schema.Attribute.String & Schema.Attribute.Private;
     updatedAt: Schema.Attribute.DateTime;

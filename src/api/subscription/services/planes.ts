@@ -12,6 +12,14 @@ export type Tipo = 'personal' | 'familiar';
 
 export const TIPOS = new Set<string>(['personal', 'familiar']);
 
+export type Periodo = 'mes' | 'anio';
+
+/** Campo de Strapi con el price id de cada combinacion. */
+const CAMPO: Record<Periodo, Record<Tipo, string>> = {
+  mes: { personal: 'stripePriceIdP', familiar: 'stripePriceIdF' },
+  anio: { personal: 'stripePriceIdAnualP', familiar: 'stripePriceIdAnualF' },
+};
+
 export type Plan = {
   documentId: string;
   name: string;
@@ -19,7 +27,7 @@ export type Plan = {
   precio: number | null;
   /** `null` = ese plan no se vende en linea. */
   priceId: string | null;
-  /** Días gratis antes del primer cobro; 0 = se cobra al contratar. */
+  /** Días gratis antes del primer cobro; 0 = se cobra al contratar. Solo por mes: el año ya regala dos meses en el precio. */
   diasPrueba: number;
 };
 
@@ -71,7 +79,7 @@ function priceIdDeDesarrollo(tipo: Tipo): string | null {
  * `status: 'published'` es obligatorio: el Document Service de v5 devuelve el
  * borrador por omision, y no se cobra por un plan sin publicar.
  */
-export async function buscarPlan(documentId: string, tipo: Tipo): Promise<Plan | null> {
+export async function buscarPlan(documentId: string, tipo: Tipo, periodo: Periodo = 'mes'): Promise<Plan | null> {
   let fila: any;
   try {
     fila = await strapi.documents(MEMBERSHIP_UID).findOne({
@@ -85,7 +93,7 @@ export async function buscarPlan(documentId: string, tipo: Tipo): Promise<Plan |
 
   if (!fila) return null;
 
-  const campo = tipo === 'familiar' ? 'stripePriceIdF' : 'stripePriceIdP';
+  const campo = CAMPO[periodo][tipo];
   const bruto = fila[campo];
   const enStrapi = limpiarPriceId(bruto);
 
@@ -112,9 +120,9 @@ export async function buscarPlan(documentId: string, tipo: Tipo): Promise<Plan |
   return {
     documentId: String(fila.documentId),
     name: String(fila.name ?? '').trim(),
-    precio: Number(tipo === 'familiar' ? fila.priceF : fila.priceP) || null,
-    priceId: priceIdDeDesarrollo(tipo) ?? enStrapi,
-    diasPrueba: Math.min(Math.max(Math.trunc(Number(fila.diasPrueba)) || 0, 0), 90),
+    precio: Number(fila[`${periodo === 'anio' ? 'priceAnual' : 'price'}${tipo === 'familiar' ? 'F' : 'P'}`]) || null,
+    priceId: (periodo === 'mes' ? priceIdDeDesarrollo(tipo) : null) ?? enStrapi,
+    diasPrueba: periodo === 'anio' ? 0 : Math.min(Math.max(Math.trunc(Number(fila.diasPrueba)) || 0, 0), 90),
   };
 }
 
@@ -159,8 +167,10 @@ export async function tipoPorPriceId(priceId: string): Promise<Tipo | null> {
   }
 
   for (const fila of filas as any[]) {
-    if (limpiarPriceId(fila.stripePriceIdP) === limpio) return 'personal';
-    if (limpiarPriceId(fila.stripePriceIdF) === limpio) return 'familiar';
+    for (const campos of Object.values(CAMPO)) {
+      if (limpiarPriceId(fila[campos.personal]) === limpio) return 'personal';
+      if (limpiarPriceId(fila[campos.familiar]) === limpio) return 'familiar';
+    }
   }
   return null;
 }

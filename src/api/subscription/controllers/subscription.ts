@@ -49,9 +49,10 @@ export default {
     // ── 1. Validacion del body ───────────────────────────────────────────────
     // Solo cruzan el id del plan y el tipo. Ni price id, ni URL, ni email: el
     // cliente no elige lo que se le cobra.
-    const { membershipId, tipo, origen } = (ctx.request.body ?? {}) as {
+    const { membershipId, tipo, periodo, origen } = (ctx.request.body ?? {}) as {
       membershipId?: unknown;
       tipo?: unknown;
+      periodo?: unknown;
       origen?: unknown;
     };
 
@@ -75,7 +76,7 @@ export default {
 
     try {
       // ── 3. El plan, desde Strapi ───────────────────────────────────────────
-      const plan = await buscarPlan(id, tipo as Tipo);
+      const plan = await buscarPlan(id, tipo as Tipo, periodo === 'anio' ? 'anio' : 'mes');
       if (!plan) {
         return ctx.badRequest('Ese plan ya no está disponible.');
       }

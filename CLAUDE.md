@@ -34,7 +34,7 @@ Casi todos usan controller/service/router de fábrica (`factories.createCore*`, 
 - `principio-activo` e `indicacion` completan su `slug` en lifecycles (`src/utils/slug.ts`); los viejos se llenan con `scripts/llenar-slugs.js`.
 
 **Membresía / usuarios**
-- `membership` (planes; `stripePriceIdP`/`F` = personal/familiar; `soloFarmacia` = la barata de farmacia que se ofrece en el carrito, `periodo` mes|anio debe coincidir con el precio de Stripe, `diasPrueba` = días gratis, una sola vez por usuario), `membership-page` (single).
+- `membership` (planes; `stripePriceIdP`/`F` = personal/familiar; `soloFarmacia` = la barata de farmacia que se ofrece en el carrito, `priceAnualP`/`F` + `stripePriceIdAnualP`/`F` = pago por año, que regala dos meses; `diasPrueba` = días gratis solo al pagar por mes, una vez por usuario), `membership-page` (single).
 - `subscription` ★ (sin content type) — `POST /subscription/checkout` y `/subscription/portal` (Customer Portal). Planes leídos solo vía `services/planes.ts`.
 - `stripe/services/membership.ts` = **única** regla de `membershipActive` (active/trialing/past_due conceden).
 - `profile` ★ — `PUT /profile`: el usuario edita solo `firstName`, `lastName`, `bio` (reemplaza el `update` de users-permissions, que dejaba regalarse la membresía).
