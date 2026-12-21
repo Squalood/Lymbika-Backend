@@ -1,6 +1,7 @@
 "use strict";
 
 import type Stripe from "stripe";
+import { precioTienda } from "../utils/precio";
 
 //@ts-ignore
 const stripe = require("stripe")(process.env.STRIPE_KEY);
@@ -10,6 +11,8 @@ const { createCoreController } = require("@strapi/strapi").factories;
 // ── Configuración ────────────────────────────────────────────────────────────
 
 const MONEDA = "mxn";
+// Stripe no cobra menos de $10 MXN por sesión.
+const COMPRA_MINIMA_CENTAVOS = 1000;
 const MAX_ITEMS_POR_CARRITO = 50;
 // Espeja el tope por artículo del carrito (frontend: hooks/use-cart.tsx).
 const MAX_UNIDADES_POR_ITEM = 3;
@@ -109,8 +112,6 @@ module.exports = createCoreController("api::order.order", ({ strapi }) => ({
       // No se valida stock: `stock_central` es del inventario de farmacia
       // (caja-pos / inventory-lot), no de la tienda en linea. La venta online
       // no depende de el.
-      // El descuento de miembro sale del usuario autenticado, nunca del body.
-      const esMiembro = user.membershipActive === true;
 
       const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [];
       const resumen: {
@@ -130,12 +131,9 @@ module.exports = createCoreController("api::order.order", ({ strapi }) => ({
           return ctx.badRequest(`"${producto.productName}" no está disponible.`);
         }
 
-        const precioMiembro = Number(producto.priceMember);
-        const precioLista = Number(producto.price);
-        const precio =
-          esMiembro && precioMiembro > 0 ? precioMiembro : precioLista;
+        const precio = precioTienda(producto);
 
-        if (!Number.isFinite(precio) || precio <= 0) {
+        if (precio === null) {
           return ctx.badRequest(
             `"${producto.productName}" no tiene un precio configurado.`
           );
@@ -185,6 +183,10 @@ module.exports = createCoreController("api::order.order", ({ strapi }) => ({
         (acc, l) => acc + l.unit_amount * l.quantity,
         0
       );
+
+      if (totalCentavos < COMPRA_MINIMA_CENTAVOS) {
+        return ctx.badRequest("La compra mínima en línea es de $10.");
+      }
 
       // ── 5. Sesión de Stripe ───────────────────────────────────────────────
       // Sin `payment_method_types`: Stripe ofrece los métodos que estén activos
