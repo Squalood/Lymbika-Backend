@@ -35,6 +35,7 @@ export type CasoParaModelo = {
   /** Triage de WhatsApp: agendado | esperando_respuesta | declino | escalado. */
   contacto: string | null;
   citaConsulta: string | null;
+  citaConfirmada: boolean | null;
   creado: string | null;
   actualizado: string | null;
 };
@@ -68,6 +69,7 @@ export function minimizarCaso(c: any, opciones: { nombreCompleto?: boolean } = {
     detalleOrigen: c.originDetail ?? null,
     contacto: c.estadoContacto ?? null,
     citaConsulta: c.citaConsulta ?? null,
+    citaConfirmada: c.citaConsulta ? Boolean(c.citaConfirmada) : null,
     creado: c.createdAt ?? null,
     actualizado: c.updatedAt ?? null,
   };
@@ -91,6 +93,7 @@ export const CAMPOS_CASO_OPERACION = [
   "originDetail",
   "estadoContacto",
   "citaConsulta",
+  "citaConfirmada",
   "surgeryIndicated",
   "intent",
   "createdAt",

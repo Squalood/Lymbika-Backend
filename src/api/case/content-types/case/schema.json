@@ -107,6 +107,9 @@
       "type": "string",
       "required": true
     },
+    "email": {
+      "type": "email"
+    },
     "city": {
       "type": "string"
     },
@@ -245,6 +248,10 @@
       ]
     },
     "isTest": {
+      "type": "boolean",
+      "default": false
+    },
+    "citaConfirmada": {
       "type": "boolean",
       "default": false
     },

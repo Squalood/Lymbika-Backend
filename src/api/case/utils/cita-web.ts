@@ -14,6 +14,7 @@ export const ZONAS = ["America/Chihuahua", "America/Ciudad_Juarez"] as const;
 export type Zona = (typeof ZONAS)[number];
 
 const FECHA = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const CORREO = /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/;
 const HORA = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 /** Cuánto antes hay que apartar y hasta cuántos días adelante. */
@@ -67,6 +68,8 @@ export type SolicitudCita = {
   duracion: number;
   nombre: string;
   telefono: string;
+  /** Opcional: para mandarle el comprobante. La confirmación va por WhatsApp. */
+  correo: string | null;
   paraQuien: string | null;
   pagina: string | null;
 };
@@ -92,6 +95,8 @@ export function validarCita(cuerpo: unknown, ahora = new Date()): { error: strin
   if (nombre.length < 2) return { error: "Escribe tu nombre." };
   const telefono = texto(b.telefono, 30);
   if (telefono.replace(/\D/g, "").length < 10) return { error: "Escribe un teléfono o WhatsApp de 10 dígitos." };
+  const correo = texto(b.correo, 120).toLowerCase();
+  if (correo && !CORREO.test(correo)) return { error: "Revisa tu correo o déjalo vacío." };
   if (b.consentimiento !== true) return { error: "Necesitamos tu autorización para contactarte." };
   const inicio = instanteEn(fecha, hora, b.zona);
   if (relojLocal(inicio, b.zona) !== `${fecha}T${hora}`) return { error: "Esa hora no existe ese día. Elige otra." };
@@ -108,6 +113,7 @@ export function validarCita(cuerpo: unknown, ahora = new Date()): { error: strin
       duracion,
       nombre,
       telefono,
+      correo: correo || null,
       paraQuien: PARA_QUIEN.includes(pq) ? pq : null,
       pagina: /^\/[a-z0-9/-]{1,119}$/.test(pagina) ? pagina : null,
     },
