@@ -27,6 +27,7 @@
  * - estudios: los de esos casos.
  */
 
+import { cargarConsultas } from "./consultas-agendadas";
 import { diaLocal, sumarDias } from "../../case/utils/fechas";
 import type { CasoOp, EstudioOp } from "./snapshot";
 
@@ -209,20 +210,8 @@ export async function cargarDatosPuntos(strapi: any, hoy: string, base: { casos:
   const [ventas, cajas, consultas, origenes, proveeduria, envios, dictados] = await Promise.all([
     strapi.db.query("api::venta-pos.venta-pos").findMany({ where: { fecha: { $gte: desde }, estado: { $ne: "cancelada" } }, select: ["fecha", "total"], populate: { pharmacies: { select: ["documentId"] } }, limit: 50000 }),
     strapi.db.query("api::caja-pos.caja-pos").findMany({ where: { fecha: { $gte: `${sumarDias(hoy, -30)}T00:00:00.000Z` } }, select: ["fecha", "estado"], populate: { pharmacy: { select: ["documentId"] } }, limit: 2000 }),
-    strapi.db
-      .query("api::consulta.consulta")
-      .findMany({
-        where: { fecha: { $gte: desde } },
-        select: ["fecha", "receta", "pedidoEstado"],
-        populate: {
-          farmacia: { select: ["documentId"] },
-          doctor: { select: ["documentId", "doctorName"] },
-          caso: { select: ["documentId"] },
-          cobroConsulta: { select: ["package_label"], populate: { medical_service: { select: ["name"] } } },
-        },
-        limit: 10000,
-      })
-      .catch(() => []),
+    // Hojas del Consultorio + citas agendadas sin hoja (consultas-agendadas.ts).
+    cargarConsultas(strapi, desde, `${sumarDias(hoy, 1)}T06:00:00.000Z`, { farmacia: true, detalle: true }),
     strapi.db.query("api::case.case").findMany({ where: { originType: "node" }, select: ["documentId", "originDetail"], limit: 10000 }).catch(() => []),
     strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { soloProveeduria: true }, select: ["documentId"], limit: 200 }).catch(() => []),
     strapi.db.query("api::stock-transfer.stock-transfer").findMany({ where: { transferred_at: { $gte: desde } }, select: ["transferred_at", "quantity", "batchId", "id"], populate: { to_pharmacy: { select: ["documentId"] } }, limit: 20000 }).catch(() => []),
@@ -231,16 +220,22 @@ export async function cargarDatosPuntos(strapi: any, hoy: string, base: { casos:
   return {
     ventas: ventas.map((v: any) => ({ fecha: iso(v.fecha), total: Number(v.total ?? 0), farmacia: v.pharmacies?.[0]?.documentId ?? "" })),
     cajas: cajas.map((c: any) => ({ fecha: iso(c.fecha), estado: c.estado, farmacia: c.pharmacy?.documentId ?? "" })),
-    consultas: consultas.map((c: any) => ({
-      fecha: iso(c.fecha),
-      farmacia: c.farmacia?.documentId ?? null,
-      doctor: c.doctor?.documentId ?? null,
-      doctorNombre: c.doctor?.doctorName ?? null,
-      tipo: c.cobroConsulta?.medical_service?.name ?? c.cobroConsulta?.package_label ?? null,
-      conReceta: Array.isArray(c.receta) && c.receta.length > 0,
-      pedidoEstado: c.pedidoEstado ?? null,
-      caso: c.caso?.documentId ?? null,
-    })),
+    // Las primeras de `unidas` son las hojas, en el mismo orden; las demás, citas agendadas.
+    consultas: consultas.unidas.map((u, i) => {
+      const c: any = consultas.hojas[i];
+      return c
+        ? {
+            fecha: u.fecha,
+            farmacia: c.farmacia?.documentId ?? null,
+            doctor: u.doctor,
+            doctorNombre: u.doctorNombre,
+            tipo: c.cobroConsulta?.medical_service?.name ?? c.cobroConsulta?.package_label ?? null,
+            conReceta: Array.isArray(c.receta) && c.receta.length > 0,
+            pedidoEstado: c.pedidoEstado ?? null,
+            caso: u.caso,
+          }
+        : { fecha: u.fecha, farmacia: null, doctor: u.doctor, doctorNombre: u.doctorNombre, tipo: "Cita agendada", conReceta: false, pedidoEstado: null, caso: u.caso };
+    }),
     origenes: origenes.map((o: any) => ({ documentId: o.documentId, originDetail: o.originDetail ?? null })),
     proveeduria: proveeduria.map((f: any) => f.documentId),
     // Transferencias viejas sin batchId: cada línea cuenta como su propio envío.
