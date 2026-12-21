@@ -37,6 +37,8 @@ import { ejecutarTablero } from "./tablero";
 import { ejecutarCaducidades } from "./caducidades";
 import { ejecutarFarmacias } from "./farmacias";
 import { sembrarRequisitos } from "./proyectos";
+import { quienTeEspera } from "./decisiones";
+import { quePedir } from "./que-pedir";
 
 export const RUTINAS = [
   "planeador",
@@ -100,7 +102,7 @@ export function momentoRutina(m: Miembro, rutina: Rutina, diaSemana: number): nu
   const dentroOInicio = (fijo: number) => (fijo >= ini && fijo <= fin ? fijo : ini);
   switch (rutina) {
     case "manana":
-      // 7:30 para todos (antes de su horario: lo leen al llegar). Ver manana.ts.
+      // 8:00 para todos, dirección incluida (antes de su horario: lo leen al llegar). Ver manana.ts.
       return recibeCorreoManana(m) ? horaManana() : null;
     case "brief":
     case "excepciones":
@@ -186,8 +188,14 @@ export function calcular(
   resumen: ExtrasResumen | null = null,
 ) {
   switch (rutina) {
-    case "manana":
-      return correoManana(m, s, registros, hoy, diaHabilAnterior(hoy), planes.get(m.id) ?? null);
+    case "manana": {
+      // Dirección: además, decisiones que le esperan y (lunes) a cuántos pedirles algo.
+      const lider =
+        m.nivel === "direccion"
+          ? { decisiones: quienTeEspera(m, s, equipo, hoy, ahora).total, quePedir: diaSemanaLocal(ahora) === 1 ? quePedir(s, equipo.filter((x) => x.id !== m.id), hoy).length : null }
+          : null;
+      return correoManana(m, s, registros, hoy, diaHabilAnterior(hoy), planes.get(m.id) ?? null, lider);
+    }
     case "resumen_dia":
       return resumenDia(m, equipo, s, hoy, diaHabilAnterior(hoy), ahora, { ...(resumen ?? { nombres: new Map(), construccion: null, preguntasSinRespuesta: null }), construccion: semana.get(m.id)?.construccion ?? resumen?.construccion ?? null });
     case "cierre":
@@ -296,7 +304,8 @@ export async function ejecutarRutina(
       if (!habil) continue;
       // Solo dentro de su horario (regla 12): desde el momento hasta el fin de jornada.
       // El resumen del día sale después de su jornada (19:00): hasta el final del día.
-      const hasta = rutina === "resumen_dia" ? aMinutos("23:59") : aMinutos(m.fin);
+      // El de la mañana: hasta 3 h después aunque su jornada termine antes (dirección no tiene jornada).
+      const hasta = rutina === "resumen_dia" ? aMinutos("23:59") : rutina === "manana" ? Math.max(aMinutos(m.fin), momento + 180) : aMinutos(m.fin);
       if (minuto < momento || minuto > hasta) continue;
     }
     const base = `${rutina}:${m.documentId}:${hoy}`;

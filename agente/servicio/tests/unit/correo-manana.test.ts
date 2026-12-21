@@ -87,17 +87,17 @@ const reg = (dia: string, tipo: string, extra: Partial<RegistroDia> = {}): Regis
 const marco = miembro(2, { nombre: "Marco Pérez", email: "marco@example.test", areas: ["comercial", "seguimiento"] });
 
 describe("a quién y a qué hora", () => {
-  it("7:30 para el equipo con jornada; dirección no (su brief son decisiones)", () => {
-    expect(horaManana(undefined)).toBe(7 * 60 + 30);
+  it("8:00 para el equipo con jornada y para dirección (pedido del 21-dic-2026)", () => {
+    expect(horaManana(undefined)).toBe(8 * 60);
     expect(horaManana("08:15")).toBe(8 * 60 + 15);
     expect(horaManana("off")).toBeNull();
     expect(recibeCorreoManana(marco, undefined)).toBe(true);
-    expect(recibeCorreoManana(miembro(9, { nivel: "direccion" }), undefined)).toBe(false);
+    expect(recibeCorreoManana(miembro(9, { nivel: "direccion", horasJornada: 0 }), undefined)).toBe(true);
     expect(recibeCorreoManana(miembro(9, { horasJornada: 0 }), undefined)).toBe(false);
     expect(recibeCorreoManana(marco, "off")).toBe(false);
     // Antes de su horario (09:00): es lo que lee al llegar.
-    expect(momentoRutina(marco, "manana", 4)).toBe(7 * 60 + 30);
-    expect(momentoRutina(miembro(9, { nivel: "direccion" }), "manana", 4)).toBeNull();
+    expect(momentoRutina(marco, "manana", 4)).toBe(8 * 60);
+    expect(momentoRutina(miembro(9, { nivel: "direccion" }), "manana", 4)).toBe(8 * 60);
   });
 
   it("ayer = día hábil anterior (el lunes, el viernes)", () => {
@@ -210,7 +210,8 @@ describe("el correo", () => {
     expect(html).toContain("Buenos días, Marco.");
     expect(html).toContain("/dashboard/operations/caso123");
     expect(html.match(/>Abrir</g)?.length).toBe(2);
-    expect(html).toContain("Abrir mi día");
+    expect(html).toContain("Empezar");
+    expect(html).toContain("/dashboard/asistente?ia=1&empezar=1");
     expect(html).toContain("Tu meta de la semana");
     expect(html).toContain("Ayer dejaste 1 registro (2 prospectos).");
     for (const cuerpo of [html, aTexto(r)]) {
@@ -225,5 +226,13 @@ describe("el correo", () => {
     const r = correoManana(marco, snap({}), [], HOY, AYER);
     expect(r.items).toEqual([]);
     expect(aHtml(r, "manana", null)).toContain("Hoy no tienes tareas abiertas en el sistema.");
+  });
+});
+
+describe("dirección en el correo de las 8:00", () => {
+  it("lleva las decisiones que le esperan y, si hay, a cuántos pedirles algo", async () => {
+    const { textosLider } = await import("../../../../src/api/operacion/utils/manana.ts");
+    expect(textosLider({ decisiones: 2, quePedir: 3 })).toEqual(["Te esperan 2 decisiones del equipo.", "Esta semana hay algo que pedirle a 3 personas: al empezar te dejo su WhatsApp listo."]);
+    expect(textosLider({ decisiones: 0, quePedir: null })).toEqual(["Nadie espera una decisión tuya hoy."]);
   });
 });

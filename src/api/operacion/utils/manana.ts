@@ -1,9 +1,14 @@
 /**
- * Correo de las 7:30 (Parte B, dic-2026): a cada persona del equipo, antes de
- * empezar, un solo correo con
+ * Correo de las 8:00 (Parte B, dic-2026; antes 7:30, el 21-dic el Dr. Parra lo
+ * pidió «a las 8 a todos, a sus correos»): a cada persona del equipo, y también
+ * a dirección, antes de empezar, un solo correo con
  *   1. sus 5 tareas, cada una con folio y botón;
  *   2. cómo le fue ayer (último día hábil): tareas cerradas y registros;
- *   3. una meta semanal de crecimiento que sube poco a poco.
+ *   3. una meta semanal de crecimiento que sube poco a poco;
+ *   4. a dirección, además: cuántas decisiones le esperan y, los lunes, a
+ *      cuántas personas hay que pedirles algo (que-pedir.ts).
+ * El botón «Empezar» abre Lymbika IA y arranca solo el día (?empezar=1): el
+ * asistente ya trae lo de hoy preparado y la persona solo aprueba y manda.
  *
  * Reutiliza lo que ya existía: el reloj de rutinas (opKey por persona y día,
  * días hábiles, reintentos), `entregar` (panel + correo, interruptores de
@@ -28,21 +33,24 @@ import { diasAtraso, textoDias } from "./vencidos";
 
 // ── Cuándo y a quién ────────────────────────────────────────────────────────
 
-/** Hora del correo (OPERACION_CORREO_MANANA, "07:30" por defecto); "off" lo apaga y vuelve el brief por correo. */
+export const HORA_MANANA = "08:00";
+
+/** Hora del correo (OPERACION_CORREO_MANANA, "08:00" por defecto); "off" lo apaga y vuelve el brief por correo. */
 export function horaManana(valor = process.env.OPERACION_CORREO_MANANA): number | null {
-  const v = (valor ?? "07:30").trim().toLowerCase();
+  const v = (valor ?? HORA_MANANA).trim().toLowerCase();
   if (["off", "false", "0", "no"].includes(v)) return null;
-  return /^\d{1,2}:\d{2}$/.test(v) ? aMinutos(v.padStart(5, "0")) : aMinutos("07:30");
+  return /^\d{1,2}:\d{2}$/.test(v) ? aMinutos(v.padStart(5, "0")) : aMinutos(HORA_MANANA);
 }
 
 /**
- * Lo recibe quien tiene jornada y no es dirección (dirección ya recibe sus
- * decisiones en el brief). Sale a la misma hora para todos, antes de su
- * horario: es lo que leen al llegar (pedido expreso; excepción a "solo
- * dentro de su horario").
+ * Lo recibe todo el equipo con jornada y dirección (aunque no tenga jornada),
+ * a la misma hora: es lo que leen al llegar (pedido expreso; excepción a
+ * "solo dentro de su horario"). Quien lo recibe ya no recibe el brief por
+ * correo (queda en su panel): un correo en la mañana, no dos. Los doctores
+ * no son del equipo y no salen en `cargarEquipo`.
  */
 export function recibeCorreoManana(m: Miembro, valor = process.env.OPERACION_CORREO_MANANA): boolean {
-  return horaManana(valor) !== null && m.horasJornada > 0 && m.nivel !== "direccion";
+  return horaManana(valor) !== null && (m.horasJornada > 0 || m.nivel === "direccion");
 }
 
 // ── Registros (con cantidad y brochure, que el snapshot no trae) ────────────
@@ -233,8 +241,10 @@ export function textoTareaCorreo(t: TareaOp, hoy: string): string {
 // ── El reporte ──────────────────────────────────────────────────────────────
 
 export type PlanDelDia = { linea: string; tareas: Array<{ titulo: string; criterio: string; documentId: string }> };
+/** Solo para dirección: lo que le espera hoy, en números. */
+export type ExtraLider = { decisiones: number; quePedir: number | null };
 
-export function correoManana(m: Miembro, s: Snapshot, regs: RegistroDia[], hoy: string, ayer: string, plan: PlanDelDia | null = null): Reporte {
+export function correoManana(m: Miembro, s: Snapshot, regs: RegistroDia[], hoy: string, ayer: string, plan: PlanDelDia | null = null, lider: ExtraLider | null = null): Reporte {
   const tareas = cincoTareas(m, s, hoy);
   const items: Item[] = tareas.map((t) => ({ texto: textoTareaCorreo(t, hoy), folio: t.folio, caso: t.confidencial ? null : t.casoDocumentId, tarea: t.documentId, impacto: 0 }));
   const a = comoTeFueAyer(m, s, regs, ayer);
@@ -246,10 +256,18 @@ export function correoManana(m: Miembro, s: Snapshot, regs: RegistroDia[], hoy: 
   if (!tareas.length) notas.unshift("Hoy no tienes tareas abiertas en el sistema.");
   // Planeador (si corrió y salió bien): cómo va la empresa y su parte hoy. Si no, el correo es el de siempre.
   if (plan) notas.push(`Construir empresa: ${plan.linea}`, ...plan.tareas.map((t) => `· ${t.titulo} (terminado cuando: ${t.criterio})`));
+  if (lider) notas.unshift(...textosLider(lider));
   return {
     titulo: `Tu día · ${hoy}`,
     items,
     notas,
-    datos: { ayer: a, metas, tareas: tareas.length, ...(plan ? { plan } : {}) },
+    datos: { ayer: a, metas, tareas: tareas.length, ...(plan ? { plan } : {}), ...(lider ? { lider: textosLider(lider) } : {}) },
   };
+}
+
+/** Las líneas de dirección: decisiones que le esperan y, los lunes, a cuántos pedirles algo. */
+export function textosLider(l: ExtraLider): string[] {
+  const t = [l.decisiones ? `Te esperan ${l.decisiones} ${l.decisiones === 1 ? "decisión" : "decisiones"} del equipo.` : "Nadie espera una decisión tuya hoy."];
+  if (l.quePedir) t.push(`Esta semana hay algo que pedirle a ${l.quePedir} ${l.quePedir === 1 ? "persona" : "personas"}: al empezar te dejo su WhatsApp listo.`);
+  return t;
 }

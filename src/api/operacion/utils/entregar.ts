@@ -35,6 +35,8 @@ export type TipoEntrega = "manana" | "brief" | "excepciones" | "reporte_dia" | "
 export const SOLO_PANEL: readonly TipoEntrega[] = ["excepciones", "pregunta", "reporte_dia", "plan", "propuestas", "vigia"];
 const MAX_PUNTOS_CORREO = 5;
 const urlAsistente = () => `${(process.env.CLIENT_URL ?? "").replace(/\/$/, "")}/dashboard/asistente`;
+/** «Empezar»: abre Lymbika IA y el asistente arranca el día solo (el front quita el parámetro para no repetirlo). */
+const urlEmpezar = () => `${urlAsistente()}?ia=1&empezar=1`;
 
 /** Saludo corto según el tipo: el correo se entiende en dos segundos. */
 function saludo(tipo: TipoEntrega, nombre: string | null) {
@@ -57,7 +59,7 @@ function escapar(t: unknown) {
 const urlCaso = (documentId: string) => `${(process.env.CLIENT_URL ?? "").replace(/\/$/, "")}/dashboard/operations/${documentId}`;
 
 /**
- * Correo de las 7:30: sus 5 tareas (folio y botón cada una), cómo le fue ayer
+ * Correo de las 8:00: sus 5 tareas (folio y botón cada una), cómo le fue ayer
  * y la meta de la semana con una barra. Tablas y estilos en línea: es lo que
  * respetan Gmail y Outlook.
  */
@@ -75,6 +77,7 @@ export function htmlManana(r: Reporte, nombre: string | null = null) {
   const notas = r.notas ?? [];
   const ayer = notas.find((x) => x.startsWith("Ayer")) ?? "";
   const sinTareas = notas.find((x) => x.startsWith("Hoy no tienes")) ?? "";
+  const lider = (r.datos?.lider as string[] | undefined) ?? [];
   const plan = r.datos?.plan as { linea: string; tareas: Array<{ titulo: string; criterio: string }> } | undefined;
   const metas = ((r.datos?.metas as MetaSemana[] | undefined) ?? [])
     .map((x) => {
@@ -84,13 +87,15 @@ export function htmlManana(r: Reporte, nombre: string | null = null) {
     .join("");
   return `<div style="font-family:Arial,sans-serif;font-size:15px;color:#0f172a;max-width:560px">
 <p style="font-size:17px;margin:0 0 14px">Buenos días${n}.</p>
+${lider.length ? `<div style="background:#f4f8ff;border:1px solid #dce6fa;border-radius:14px;padding:12px 14px;margin:0 0 18px">${lider.map((x) => `<p style="margin:0 0 4px;line-height:1.4;font-weight:bold;color:#0b1f4d">${escapar(x)}</p>`).join("")}</div>` : ""}
+<p style="margin:0 0 18px"><a href="${urlEmpezar()}" style="display:inline-block;background:#2f6bff;color:#fff;text-decoration:none;font-weight:bold;font-size:16px;padding:12px 26px;border-radius:999px">Empezar</a></p>
 <p style="font-size:13px;font-weight:bold;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px">Tus tareas de hoy</p>
 ${filas ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:0 0 18px">${filas}</table>` : `<p style="margin:0 0 18px">${escapar(sinTareas || "Hoy no tienes tareas abiertas.")}</p>`}
 <p style="font-size:13px;font-weight:bold;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px">Ayer</p>
 <p style="margin:0 0 18px;line-height:1.4">${escapar(ayer)}</p>
 ${plan ? `<p style="font-size:13px;font-weight:bold;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px">Construir empresa</p><p style="margin:0 0 8px;line-height:1.4">${escapar(plan.linea)}</p>${plan.tareas.length ? `<ul style="padding-left:18px;margin:0 0 18px">${plan.tareas.map((t) => `<li style="margin:0 0 8px;line-height:1.4">${escapar(t.titulo)}<div style="color:#64748b;font-size:13px">Terminado cuando: ${escapar(t.criterio)}</div></li>`).join("")}</ul>` : `<div style="margin:0 0 18px"></div>`}` : ""}
 ${metas ? `<p style="font-size:13px;font-weight:bold;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin:0 0 4px">Tu meta de la semana</p><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:0 0 18px">${metas}</table>` : ""}
-<a href="${urlAsistente()}" style="display:inline-block;background:#1d4ed8;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px">Abrir mi día</a>
+<a href="${urlEmpezar()}" style="display:inline-block;background:#2f6bff;color:#fff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px">Empezar</a>
 </div>`;
 }
 
