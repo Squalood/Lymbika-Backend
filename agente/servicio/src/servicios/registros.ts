@@ -37,6 +37,7 @@ export const TIPOS_REGISTRO = [
   "decision",
   "negociacion",
   "incidencia",
+  "pedido_resurtido",
   "otro",
 ] as const;
 

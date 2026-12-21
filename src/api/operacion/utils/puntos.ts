@@ -16,8 +16,10 @@
  * - dinero: ventas del POS de sus farmacias (sin canceladas); si todas son de
  *   solo proveeduría (Wiebe: el mostrador es del dueño del punto), `esConsumo`
  *   avisa que no es ingreso de Lymbika sino lo que se mueve y hay que surtir;
- * - resurtido: envíos de inventario del POS (Transferir) hacia sus farmacias;
- *   cada envío (`batchId`) es un pedido. En un punto de solo proveeduría
+ * - resurtido: envíos de inventario del POS (Transferir) hacia sus farmacias
+ *   (cada `batchId` es un pedido) más los pedidos dictados al asistente
+ *   (registro `pedido_resurtido` con el nombre del punto), para los puntos que
+ *   no usan el POS, como Wiebe. En un punto de solo proveeduría
  *   (Wiebe) es lo que le importa a Lymbika, junto con consultas y prospectos
  *   quirúrgicos (dic-2026, Dr. Parra);
  * - consultas: las del consultorio con su farmacia o de sus doctores;
@@ -74,6 +76,19 @@ export type VentaPunto = { fecha: string; total: number; farmacia: string };
 export type CajaPunto = { fecha: string; estado: string; farmacia: string };
 /** Una línea de un envío de inventario hacia una farmacia; `pedido` = batchId del envío. */
 export type EnvioPunto = { fecha: string; farmacia: string; pedido: string; piezas: number };
+/** Pedido dictado al asistente (registro `pedido_resurtido`): `punto` es el texto que dijo quien lo registró. */
+export type PedidoDictado = { fecha: string; punto: string; piezas: number; monto: number };
+
+const GENERICAS = new Set(["farmacia", "consultorio", "clinica", "punto", "healthcare", "lymbika", "medico", "medica"]);
+const normalPunto = (s: string) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+/** ¿El texto dictado («Wiebe», «farmacia de Wiebe») nombra a este punto? Por su nombre o su palabra distintiva. */
+export function esDelPunto(dicho: string, p: Pick<Punto, "nombre" | "clave">) {
+  const a = normalPunto(dicho);
+  const b = normalPunto(p.nombre);
+  if (!a || !b) return false;
+  if (a.includes(b) || b.includes(a)) return true;
+  return b.split(" ").some((w) => w.length >= 4 && !GENERICAS.has(w) && a.split(" ").includes(w));
+}
 export type ConsultaPunto = {
   fecha: string;
   farmacia: string | null;
@@ -90,6 +105,7 @@ export type DatosPuntos = {
   /** documentId de las farmacias con `soloProveeduria`. */
   proveeduria?: string[];
   envios?: EnvioPunto[];
+  dictados?: PedidoDictado[];
   cajas: CajaPunto[];
   consultas: ConsultaPunto[];
   origenes: CasoOrigen[];
@@ -124,6 +140,10 @@ export function resumenPunto(p: Punto, d: DatosPuntos, hoy: string) {
   const piezas = (xs: EnvioPunto[]) => xs.reduce((a, x) => a + x.piezas, 0);
   const eSem = envios.filter((x) => enSemana(x.fecha));
   const eAnt = envios.filter((x) => enAnterior(x.fecha));
+  const dictados = (d.dictados ?? []).filter((x) => esDelPunto(x.punto, p));
+  const dSem = dictados.filter((x) => enSemana(x.fecha));
+  const dAnt = dictados.filter((x) => enAnterior(x.fecha));
+  const sumaD = (xs: PedidoDictado[], k: "piezas" | "monto") => xs.reduce((a, x) => a + x[k], 0);
 
   // Consultas (por farmacia del punto o por sus doctores).
   const consultas = d.consultas.filter((c) => (c.farmacia && p.farmacias.includes(c.farmacia)) || (c.doctor && p.doctores.includes(c.doctor)));
@@ -151,7 +171,16 @@ export function resumenPunto(p: Punto, d: DatosPuntos, hoy: string) {
     dinero: p.farmacias.length
       ? { semana: monto(vSem), anterior: monto(vAnt), ventas: { semana: vSem.length, anterior: vAnt.length }, ticketPromedio: vSem.length ? Math.round(monto(vSem) / vSem.length) : 0, esConsumo: p.farmacias.every((f) => (d.proveeduria ?? []).includes(f)) }
       : null,
-    resurtido: p.farmacias.length ? { pedidos: { semana: pedidos(eSem), anterior: pedidos(eAnt) }, piezas: { semana: piezas(eSem), anterior: piezas(eAnt) } } : null,
+    resurtido:
+      p.farmacias.length || dictados.length
+        ? {
+            pedidos: { semana: pedidos(eSem) + dSem.length, anterior: pedidos(eAnt) + dAnt.length },
+            piezas: { semana: piezas(eSem) + sumaD(dSem, "piezas"), anterior: piezas(eAnt) + sumaD(dAnt, "piezas") },
+            // Solo de los dictados: el POS no da el valor de un envío.
+            montoDictado: { semana: Math.round(sumaD(dSem, "monto")), anterior: Math.round(sumaD(dAnt, "monto")) },
+            ultimoPedido: [...envios, ...dictados].map((x) => x.fecha).sort().at(-1) ?? null,
+          }
+        : null,
     consultas: { ...par(consultas, (c) => c.fecha), porTipo: contar(cSem.map((c) => c.tipo ?? "Sin tipo de consulta")), porDoctor: contar(cSem.map((c) => c.doctorNombre ?? "Sin doctor")) },
     consumoFarmacia: { consultasConReceta: conReceta.length, surtidasEnFarmacia: surtidas.length, porcentajeSurtido: conReceta.length ? Math.round((surtidas.length / conReceta.length) * 100) : null },
     casos: {
@@ -177,7 +206,7 @@ export type ResumenPunto = ReturnType<typeof resumenPunto>;
 export async function cargarDatosPuntos(strapi: any, hoy: string, base: { casos: CasoOp[]; estudios: EstudioOp[] }): Promise<DatosPuntos> {
   const desde = `${sumarDias(hoy, -14)}T00:00:00.000Z`;
   const iso = (v: any) => new Date(v).toISOString();
-  const [ventas, cajas, consultas, origenes, proveeduria, envios] = await Promise.all([
+  const [ventas, cajas, consultas, origenes, proveeduria, envios, dictados] = await Promise.all([
     strapi.db.query("api::venta-pos.venta-pos").findMany({ where: { fecha: { $gte: desde }, estado: { $ne: "cancelada" } }, select: ["fecha", "total"], populate: { pharmacies: { select: ["documentId"] } }, limit: 50000 }),
     strapi.db.query("api::caja-pos.caja-pos").findMany({ where: { fecha: { $gte: `${sumarDias(hoy, -30)}T00:00:00.000Z` } }, select: ["fecha", "estado"], populate: { pharmacy: { select: ["documentId"] } }, limit: 2000 }),
     strapi.db
@@ -197,6 +226,7 @@ export async function cargarDatosPuntos(strapi: any, hoy: string, base: { casos:
     strapi.db.query("api::case.case").findMany({ where: { originType: "node" }, select: ["documentId", "originDetail"], limit: 10000 }).catch(() => []),
     strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { soloProveeduria: true }, select: ["documentId"], limit: 200 }).catch(() => []),
     strapi.db.query("api::stock-transfer.stock-transfer").findMany({ where: { transferred_at: { $gte: desde } }, select: ["transferred_at", "quantity", "batchId", "id"], populate: { to_pharmacy: { select: ["documentId"] } }, limit: 20000 }).catch(() => []),
+    strapi.db.query("api::actividad.actividad").findMany({ where: { tipoRegistro: "pedido_resurtido", fecha: { $gte: desde } }, select: ["fecha", "datos", "cantidad"], limit: 2000 }).catch(() => []),
   ]);
   return {
     ventas: ventas.map((v: any) => ({ fecha: iso(v.fecha), total: Number(v.total ?? 0), farmacia: v.pharmacies?.[0]?.documentId ?? "" })),
@@ -214,6 +244,12 @@ export async function cargarDatosPuntos(strapi: any, hoy: string, base: { casos:
     origenes: origenes.map((o: any) => ({ documentId: o.documentId, originDetail: o.originDetail ?? null })),
     proveeduria: proveeduria.map((f: any) => f.documentId),
     // Transferencias viejas sin batchId: cada línea cuenta como su propio envío.
+    dictados: dictados.map((a: any) => ({
+      fecha: iso(a.fecha),
+      punto: String(a.datos?.punto ?? ""),
+      piezas: Number(String(a.datos?.piezas ?? "").replace(/[^\d.]/g, "")) || 0,
+      monto: Number(String(a.datos?.monto ?? "").replace(/[^\d.]/g, "")) || 0,
+    })),
     envios: envios.filter((x: any) => x.to_pharmacy?.documentId).map((x: any) => ({ fecha: iso(x.transferred_at), farmacia: x.to_pharmacy.documentId, pedido: x.batchId || `linea-${x.id}`, piezas: Number(x.quantity ?? 0) })),
     casos: base.casos,
     estudios: base.estudios,

@@ -53,6 +53,7 @@ import { combinarProyectos, estadoProyecto, proyectosAbiertos, puedeCapturarProy
 import { diasAtraso, pideCompromiso, pideDecision } from "../utils/vencidos";
 import { rutinaParaPanel } from "../utils/mi-rutina";
 import { preciosPorSucursal } from "../utils/precios";
+import { quePedir } from "../utils/que-pedir";
 
 const PESO_PRIORIDAD: Record<string, number> = { urgente: 0, alta: 1, normal: 2 };
 const ESCALAMIENTOS: TipoEscalamiento[] = ["operativo", "clinico", "precio", "direccion", "urgencia", "contacto"];
@@ -452,6 +453,31 @@ export default {
       return;
     }
     ctx.body = { data: { ...p, puntos: datos ? puntos.map((x) => resumenPunto(x, datos, hoy)) : [] } };
+  },
+
+  /**
+   * GET /operacion/semana/pedir — qué pedirle a cada persona del equipo esta
+   * semana (que-pedir.ts): lo chueco en lo suyo, con su dato y el texto listo
+   * para WhatsApp. Dirección, dirección médica o supervisión; nada sale solo.
+   */
+  async quePedirSemana(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    const m = await miembroPorId(strapi, user.id);
+    if (!m || !["direccion", "direccion_medica", "control"].includes(m.nivel)) return ctx.forbidden("Solo dirección o supervisión.");
+    const hoy = hoyLocal();
+    const [equipo, s, ajustes] = await Promise.all([cargarEquipo(strapi), cargarSnapshot(strapi, hoy), leerAjustes(strapi)]);
+    const puntos = leerPuntos(ajustes.puntos);
+    const datos = puntos.length ? await cargarDatosPuntos(strapi, hoy, s) : null;
+    const paraPedir = datos
+      ? puntos.map((p) => {
+          const r = resumenPunto(p, datos, hoy);
+          // Se espera pedido semanal si el punto tiene farmacia o ya dictó pedidos (puntos sin POS, como Wiebe).
+          return { punto: p.nombre, responsables: p.responsables, resurtido: r.resurtido, consultas: { semana: r.consultas.semana }, esperaPedidos: r.resurtido != null };
+        })
+      : [];
+    const personas = quePedir(s, equipo.filter((x) => x.documentId !== m.documentId), hoy, paraPedir);
+    ctx.body = { data: { fecha: hoy, personas, fuente: "Tareas, casos, estudios, registros y puntos. «Sin registro» no quiere decir que no se hizo." } };
   },
 
   /** GET /operacion/puntos — dirección y dirección médica: todos; cada encargado: el suyo, con su dinero. */

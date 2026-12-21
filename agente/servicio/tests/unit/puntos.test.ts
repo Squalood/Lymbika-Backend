@@ -65,7 +65,19 @@ describe("puntos físicos", () => {
       { fecha: "2026-12-07T18:00:00.000Z", farmacia: "f1", pedido: "b0", piezas: 20 },
       { fecha: "2026-12-16T18:00:00.000Z", farmacia: "otra", pedido: "b9", piezas: 99 },
     ];
-    expect(resumenPunto(punto, { ...datos, envios }, HOY).resurtido).toEqual({ pedidos: { semana: 2, anterior: 1 }, piezas: { semana: 18, anterior: 20 } });
+    expect(resumenPunto(punto, { ...datos, envios }, HOY).resurtido).toMatchObject({ pedidos: { semana: 2, anterior: 1 }, piezas: { semana: 18, anterior: 20 } });
+  });
+
+  it("resurtido dictado: un punto sin POS cuenta los pedidos que se le dicen al asistente por su nombre", () => {
+    const [sinPos] = leerPuntos([{ nombre: "Wiebe Healthcare" }]);
+    const dictados = [
+      { fecha: "2026-12-16T18:00:00.000Z", punto: "Wiebe", piezas: 40, monto: 9800 },
+      { fecha: "2026-12-08T18:00:00.000Z", punto: "farmacia de wiebe", piezas: 30, monto: 7000 },
+      { fecha: "2026-12-16T18:00:00.000Z", punto: "Farmacia Lymbika", piezas: 5, monto: 100 },
+    ];
+    const r = resumenPunto(sinPos, { ...datos, dictados }, HOY);
+    expect(r.resurtido).toEqual({ pedidos: { semana: 1, anterior: 1 }, piezas: { semana: 40, anterior: 30 }, montoDictado: { semana: 9800, anterior: 7000 }, ultimoPedido: "2026-12-16T18:00:00.000Z" });
+    expect(resumenPunto(sinPos, datos, HOY).resurtido).toBeNull();
   });
 
   it("un punto sin farmacia no muestra dinero", () => {

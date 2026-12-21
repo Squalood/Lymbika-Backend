@@ -44,6 +44,7 @@ import {
   panorama,
   puntosFisicos,
   preciosSucursal,
+  quePedirSemana,
   esquemaPrecios,
   configurarPunto,
   mensajesEquipo,
@@ -89,6 +90,7 @@ export const HERRAMIENTAS = [
   "consultar_catalogo",
   "consultar_tarifas",
   "precios_sucursal",
+  "que_pedir_semana",
   "resumen_operacion",
   "reporte_origen",
   "mis_pendientes",
@@ -335,6 +337,13 @@ export function crearHerramientas(ctx: Contexto) {
       { annotations: { readOnlyHint: true } },
     ),
     tool(
+      "que_pedir_semana",
+      "Dirección o supervisión: qué pedirle a cada persona del equipo esta semana por lo que el sistema ve inconsistente en lo suyo (vencidas sin registro, bloqueadas, cerradas sin evidencia, casos sin siguiente paso o quietos, cirugías con fecha pasada o sin confirmar, estudios vencidos, puntos sin pedido de resurtido o sin consultas, nada registrado en la semana). Sale una tarjeta por persona con su lista y botón de WhatsApp. Úsala con «¿qué les pido esta semana?», «inconsistencias», «qué falta de cada quien».",
+      {},
+      () => ejecutar(() => quePedirSemana(ctx), "found"),
+      { annotations: { readOnlyHint: true } },
+    ),
+    tool(
       "resumen_operacion",
       "Resumen del dashboard calculado por Strapi (sin IA), con el alcance del usuario. diario: casos abiertos y listas del día (vencidos, para hoy, incompletos, detenidos, bloqueados, urgentes, prospectos quirúrgicos, cotizaciones por vencer, cirugías en 7 días). semanal (de la semana anterior a fecha): nuevos por canal y origen, ganados y perdidos con motivo, cotizaciones sin decisión, cirugías de la semana, casos sin responsable y avances de etapa. fecha YYYY-MM-DD opcional (hoy por defecto).",
       esquemaResumen.shape,
@@ -489,7 +498,7 @@ export function crearHerramientas(ctx: Contexto) {
     ),
     tool(
       "registrar_trabajo",
-      `Guarda una actividad del día de quien escribe, contada en lenguaje natural (no es una nota de caso). tipo: ${TIPOS_REGISTRO.join(", ")}. campos: lo que ya dijo (p. ej. mensajes → campana, especialidad, resultado; consulta → medico, especialidad, origen, estado; estudio → estudio, especialidad, proveedor, estado; cotizacion → procedimiento, especialidad, proveedor, estado; prospecto → medico, especialidad, brochure si/no, siguienteAccion; solicitud_medico → medico, asunto, resultado; administrativa/farmacia/decision/otro → asunto, resultado; entregable → medico, que, estado, enlace; compromiso → responsable, asunto, estado; negociacion → contraparte, asunto, siguienteAccion; incidencia → asunto, estado). Comunes: siguienteAccion, fechaSiguiente, nota. cantidad = total (p. ej. 12 mensajes). caso = folio si es de un caso. fecha YYYY-MM-DD si fue otro día (hasta 7 días atrás). Si falta algo devuelve faltan: pregunta solo eso. El mismo registro el mismo día no se duplica. Sin datos clínicos ni nombres completos de pacientes.`,
+      `Guarda una actividad del día de quien escribe, contada en lenguaje natural (no es una nota de caso). tipo: ${TIPOS_REGISTRO.join(", ")}. campos: lo que ya dijo (p. ej. mensajes → campana, especialidad, resultado; consulta → medico, especialidad, origen, estado; estudio → estudio, especialidad, proveedor, estado; cotizacion → procedimiento, especialidad, proveedor, estado; prospecto → medico, especialidad, brochure si/no, siguienteAccion; solicitud_medico → medico, asunto, resultado; administrativa/farmacia/decision/otro → asunto, resultado; entregable → medico, que, estado, enlace; compromiso → responsable, asunto, estado; negociacion → contraparte, asunto, siguienteAccion; incidencia → asunto, estado; pedido_resurtido → punto (p. ej. Wiebe), piezas, monto: el pedido semanal de un punto que no usa el POS, lo registra quien lo recibió). Comunes: siguienteAccion, fechaSiguiente, nota. cantidad = total (p. ej. 12 mensajes). caso = folio si es de un caso. fecha YYYY-MM-DD si fue otro día (hasta 7 días atrás). Si falta algo devuelve faltan: pregunta solo eso. El mismo registro el mismo día no se duplica. Sin datos clínicos ni nombres completos de pacientes.`,
       esquemaRegistrar.shape,
       (args) => ejecutar(() => registrarTrabajo(ctx, args), "executed"),
     ),
