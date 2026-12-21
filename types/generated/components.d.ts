@@ -189,7 +189,11 @@ export interface DoctorLanding extends Struct.ComponentSchema {
     icon: 'layout';
   };
   attributes: {
+    beneficios: Schema.Attribute.Component<'feature.features', true>;
+    beneficiosPortada: Schema.Attribute.Component<'plus.plus', true>;
     consultorio: Schema.Attribute.String;
+    credenciales: Schema.Attribute.Component<'plus.plus', true>;
+    especialidad: Schema.Attribute.String;
     etiqueta: Schema.Attribute.String;
     googleCalificacion: Schema.Attribute.Decimal &
       Schema.Attribute.SetMinMax<
@@ -209,6 +213,8 @@ export interface DoctorLanding extends Struct.ComponentSchema {
     googleResenasUrl: Schema.Attribute.String;
     hospital: Schema.Attribute.Relation<'oneToOne', 'api::hospital.hospital'>;
     mapsUrl: Schema.Attribute.String;
+    nombreCorto: Schema.Attribute.String;
+    resenaDestacada: Schema.Attribute.Text;
     textoUrgencias: Schema.Attribute.Text;
   };
 }

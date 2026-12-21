@@ -754,6 +754,8 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
     channel: Schema.Attribute.Enumeration<
       ['whatsapp', 'web', 'phone', 'in_person']
     >;
+    citaConfirmada: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
     citaConsulta: Schema.Attribute.DateTime;
     city: Schema.Attribute.String;
     closeReason: Schema.Attribute.Enumeration<
@@ -780,6 +782,7 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
     documentsStatus: Schema.Attribute.Enumeration<
       ['upload_now', 'send_later', 'none']
     >;
+    email: Schema.Attribute.Email;
     emergencyFlag: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
     estado: Schema.Attribute.Enumeration<
       [
@@ -1126,6 +1129,7 @@ export interface ApiConsultaConsulta extends Struct.CollectionTypeSchema {
   attributes: {
     alergias: Schema.Attribute.Text;
     antecedentes: Schema.Attribute.Text;
+    archivos: Schema.Attribute.Media<'images' | 'files', true>;
     autor: Schema.Attribute.Relation<
       'manyToOne',
       'plugin::users-permissions.user'
@@ -1141,7 +1145,6 @@ export interface ApiConsultaConsulta extends Struct.CollectionTypeSchema {
     diagnostico: Schema.Attribute.Text;
     doctor: Schema.Attribute.Relation<'manyToOne', 'api::doctor.doctor'>;
     documentos: Schema.Attribute.JSON;
-    archivos: Schema.Attribute.Media<'images' | 'files', true>;
     estado: Schema.Attribute.Enumeration<['borrador', 'cerrada']> &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'borrador'>;
@@ -1706,6 +1709,7 @@ export interface ApiHospitalHospital extends Struct.CollectionTypeSchema {
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
     descripcion: Schema.Attribute.Text;
+    direccion: Schema.Attribute.String;
     hospitalName: Schema.Attribute.String;
     imagen: Schema.Attribute.Media<'images' | 'files' | 'videos' | 'audios'>;
     infraestructura: Schema.Attribute.Integer;
@@ -2236,10 +2240,10 @@ export interface ApiPharmacyPharmacy extends Struct.CollectionTypeSchema {
     >;
     posConfig: Schema.Attribute.Component<'pharmacy.pos-config', false>;
     publishedAt: Schema.Attribute.DateTime;
-    soloProveeduria: Schema.Attribute.Boolean &
-      Schema.Attribute.DefaultTo<false>;
     razonSocial: Schema.Attribute.String;
     rfc: Schema.Attribute.String;
+    soloProveeduria: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
     tarifas: Schema.Attribute.Component<'pharmacy.tarifa', true>;
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &

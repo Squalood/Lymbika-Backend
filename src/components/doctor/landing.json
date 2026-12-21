@@ -35,6 +35,30 @@
     },
     "textoUrgencias": {
       "type": "text"
+    },
+    "nombreCorto": {
+      "type": "string"
+    },
+    "especialidad": {
+      "type": "string"
+    },
+    "credenciales": {
+      "type": "component",
+      "component": "plus.plus",
+      "repeatable": true
+    },
+    "resenaDestacada": {
+      "type": "text"
+    },
+    "beneficiosPortada": {
+      "type": "component",
+      "component": "plus.plus",
+      "repeatable": true
+    },
+    "beneficios": {
+      "type": "component",
+      "component": "feature.features",
+      "repeatable": true
     }
   },
   "config": {}
