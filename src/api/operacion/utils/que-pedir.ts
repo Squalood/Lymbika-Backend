@@ -57,11 +57,11 @@ export function quePedir(s: Snapshot, equipo: Miembro[], hoy: string, puntos: Pu
       // Tareas.
       const vencidas = suyas.filter((t) => abierta(t.estado) && t.estado !== "bloqueada" && diasAtraso(t, hoy) > 0 && !/^(pm|captura):/.test(t.opKey ?? "")).sort((a, b) => diasAtraso(b, hoy) - diasAtraso(a, hoy));
       for (const t of vencidas.slice(0, 3)) {
-        p.push({ que: `¿Ya quedó ${titulo(t)}? Si sí, mándame la evidencia; si no, ¿para qué día?`, porque: `${diasAtraso(t, hoy)} días vencida y sin registro${t.folio ? ` (${t.folio})` : ""}` });
+        p.push({ que: `${titulo(t)} tiene que quedar hoy, sin falta. Si ya quedó, mándame la evidencia.`, porque: `${diasAtraso(t, hoy)} días vencida y sin registro${t.folio ? ` (${t.folio})` : ""}` });
       }
-      if (vencidas.length > 3) p.push({ que: `Tienes ${vencidas.length - 3} vencidas más: ¿cuáles ya se hicieron y cuáles se cancelan?`, porque: "vencidas sin movimiento" });
+      if (vencidas.length > 3) p.push({ que: `Tienes ${vencidas.length - 3} vencidas más: hoy me dices cuáles ya quedaron y cuáles se cancelan.`, porque: "vencidas sin movimiento" });
       for (const t of suyas.filter((t) => t.estado === "bloqueada" && t.bloqueadaDesde && dias(t.bloqueadaDesde, hoy) >= 2).slice(0, 2)) {
-        p.push({ que: `¿Qué falta para destrabar ${titulo(t)} y quién lo tiene?`, porque: `bloqueada hace ${dias(t.bloqueadaDesde!, hoy)} días` });
+        p.push({ que: `Destraba ${titulo(t)} hoy: dime qué falta y quién lo tiene.`, porque: `bloqueada hace ${dias(t.bloqueadaDesde!, hoy)} días` });
       }
       const sinEvidencia = suyas.filter((t) => t.estado === "hecha" && t.completadaEn && diaLocal(t.completadaEn) >= desde7 && !(t.evidencia ?? "").trim());
       if (sinEvidencia.length) p.push({ que: `Manda la evidencia de lo que cerraste: ${sinEvidencia.slice(0, 2).map(titulo).join(" y ")}${sinEvidencia.length > 2 ? ` y ${sinEvidencia.length - 2} más` : ""}.`, porque: `${plural(sinEvidencia.length, "cerrada", "cerradas")} esta semana sin evidencia` });
@@ -69,35 +69,35 @@ export function quePedir(s: Snapshot, equipo: Miembro[], hoy: string, puntos: Pu
       // Casos que coordina (o cuya siguiente acción es suya).
       const casos = s.casos.filter((c) => c.abierto && (c.coordinadorId === m.id || c.ownerId === m.id));
       const sinAccion = casos.filter((c) => !c.nextAction);
-      if (sinAccion.length) p.push({ que: `Dime el siguiente paso de ${sinAccion.slice(0, 3).map((c) => c.folio).join(", ")}${sinAccion.length > 3 ? ` y ${sinAccion.length - 3} más` : ""}.`, porque: `${plural(sinAccion.length, "caso abierto", "casos abiertos")} sin siguiente acción` });
+      if (sinAccion.length) p.push({ que: `Hoy registra el siguiente paso de ${sinAccion.slice(0, 3).map((c) => c.folio).join(", ")}${sinAccion.length > 3 ? ` y ${sinAccion.length - 3} más` : ""}.`, porque: `${plural(sinAccion.length, "caso abierto", "casos abiertos")} sin siguiente acción` });
       const accionVencida = casos.filter((c) => c.nextAction && c.nextActionDue && c.nextActionDue < hoy);
-      if (accionVencida.length) p.push({ que: `¿Qué pasó con la siguiente acción de ${accionVencida.slice(0, 3).map((c) => c.folio).join(", ")}?`, porque: `fecha de la acción ya pasó` });
+      if (accionVencida.length) p.push({ que: `La siguiente acción de ${accionVencida.slice(0, 3).map((c) => c.folio).join(", ")} ya venció: hazla hoy y regístrala.`, porque: `fecha de la acción ya pasó` });
       const quietos = casos.filter((c) => c.nextAction && !(c.nextActionDue && c.nextActionDue < hoy) && dias(c.ultimaActividad ?? c.updatedAt, hoy) >= 7);
-      if (quietos.length) p.push({ que: `¿Cómo van ${quietos.slice(0, 3).map((c) => c.folio).join(", ")}? Registra el último contacto.`, porque: `${plural(quietos.length, "caso", "casos")} sin movimiento en 7+ días` });
+      if (quietos.length) p.push({ que: `Contacta hoy ${quietos.slice(0, 3).map((c) => c.folio).join(", ")} y registra el contacto.`, porque: `${plural(quietos.length, "caso", "casos")} sin movimiento en 7+ días` });
       const cirugiaPasada = casos.filter((c) => c.surgeryDate && diaLocal(c.surgeryDate) < hoy && ["scheduled", "in_surgery"].includes(c.estado));
-      if (cirugiaPasada.length) p.push({ que: `¿Ya se operaron ${cirugiaPasada.map((c) => c.folio).join(", ")}? Actualiza la etapa.`, porque: "la fecha de cirugía ya pasó y sigue como programada" });
+      if (cirugiaPasada.length) p.push({ que: `Actualiza hoy la etapa de ${cirugiaPasada.map((c) => c.folio).join(", ")}: ¿ya se operaron?`, porque: "la fecha de cirugía ya pasó y sigue como programada" });
       const sinConfirmar = casos.filter((c) => c.surgeryDate && diaLocal(c.surgeryDate) >= hoy && diaLocal(c.surgeryDate) <= en7 && !c.surgeryDateConfirmed);
-      if (sinConfirmar.length) p.push({ que: `Confirma la fecha de cirugía de ${sinConfirmar.map((c) => c.folio).join(", ")}.`, porque: "cirugía en los próximos 7 días sin fecha confirmada" });
+      if (sinConfirmar.length) p.push({ que: `Confirma hoy, sin falta, la fecha de cirugía de ${sinConfirmar.map((c) => c.folio).join(", ")}.`, porque: "cirugía en los próximos 7 días sin fecha confirmada" });
 
       // Estudios a su cargo.
       const estudios = s.estudios.filter((e) => e.responsableId === m.id && e.fechaPrometida && e.fechaPrometida < hoy && ["solicitado", "agendado"].includes(e.estado));
-      if (estudios.length) p.push({ que: `¿Ya llegaron los resultados de ${estudios.slice(0, 3).map((e) => `${e.tipo}${e.folio ? ` (${e.folio})` : ""}`).join(", ")}?`, porque: "fecha prometida vencida" });
+      if (estudios.length) p.push({ que: `Consigue hoy los resultados de ${estudios.slice(0, 3).map((e) => `${e.tipo}${e.folio ? ` (${e.folio})` : ""}`).join(", ")}?`, porque: "fecha prometida vencida" });
 
       // Puntos que lleva.
       for (const x of puntos.filter((x) => x.responsables.includes(m.id))) {
-        if (x.esperaPedidos && (x.resurtido?.pedidos.semana ?? 0) === 0) p.push({ que: `¿${x.punto} hizo su pedido de resurtido esta semana? Si sí, dímelo para registrarlo.`, porque: "sin pedidos registrados en 7 días" });
-        if (x.consultas.semana === 0) p.push({ que: `¿Hubo consultas en ${x.punto}? Que el doctor las capture en el consultorio.`, porque: "sin consultas registradas en 7 días" });
+        if (x.esperaPedidos && (x.resurtido?.pedidos.semana ?? 0) === 0) p.push({ que: `Hoy confirma con ${x.punto} su pedido de resurtido y dímelo para registrarlo.`, porque: "sin pedidos registrados en 7 días" });
+        if (x.consultas.semana === 0) p.push({ que: `Que el doctor de ${x.punto} capture hoy sus consultas en el consultorio.`, porque: "sin consultas registradas en 7 días" });
       }
 
       // Nada en la semana.
       const registros = s.actividades.filter((a) => a.autorId === m.id && diaLocal(a.fecha) >= desde7).length;
       const cerradas = suyas.filter((t) => t.estado === "hecha" && t.completadaEn && diaLocal(t.completadaEn) >= desde7).length;
-      if (!registros && !cerradas) p.push({ que: "No veo nada tuyo registrado esta semana: ¿qué hiciste? Dímelo y lo registro.", porque: "0 registros y 0 tareas cerradas en 7 días" });
+      if (!registros && !cerradas) p.push({ que: "No hay nada tuyo registrado esta semana: hoy me dices qué hiciste y lo registro. Registrar no es opcional.", porque: "0 registros y 0 tareas cerradas en 7 días" });
 
       const pedidos = p.slice(0, MAX_POR_PERSONA);
       const pila = m.nombre.trim().split(/\s+/)[0] ?? m.nombre;
       const texto = pedidos.length
-        ? [`Hola ${pila}, para cerrar la semana necesito esto:`, ...pedidos.map((x, i) => `${i + 1}. ${x.que}`), "Contéstame con el número. ¡Gracias!"].join("\n")
+        ? [`Hola ${pila}, esto tiene que quedar sí o sí:`, ...pedidos.map((x, i) => `${i + 1}. ${x.que}`), "Contéstame hoy con el número de cada uno cuando quede. No es opcional."].join("\n")
         : "";
       return { persona: m.nombre, documentId: m.documentId, pedidos, texto, enlace: pedidos.length ? enlaceWhatsapp(m.whatsapp, texto) : null };
     })

@@ -184,6 +184,8 @@ export function textoMensajeDirecto(pila: string, renglones: RenglonDirecto[], h
     return r.motivo ? `${linea}\n   Para: ${corto(r.motivo, 110)}` : linea;
   });
   const partes = [`Buenos días ${pila}. ${resumen}`, ...lineas];
+  // Tono firme (21-dic-2026, Dr. Parra: «que diga: tienes que hacer esto, sí o sí»): lo atrasado no es opcional.
+  if (atrasados) partes.push("", `Lo atrasado tiene que quedar hoy, sin falta. Si algo te lo impide, dime hoy mismo qué y quién lo tiene.`);
   if (rutina.length) partes.push("", `Tu rutina de hoy: ${rutina.map((r) => `${r.n}) ${corto(r.titulo, 60)}`).join(" · ")}`);
   partes.push("", "Contéstame con el número: «1 hecho», «2 no contesta», «3 bloqueado porque…» o «1 en curso».");
   return partes.join("\n");
