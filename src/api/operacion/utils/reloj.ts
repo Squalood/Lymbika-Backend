@@ -19,7 +19,7 @@ import { leerFunciones, marcarCorridas } from "./ajustes";
 import { completarConCaptura } from "./captura";
 import { ejecutarDeteccion } from "./deteccion";
 import { entregar, type TipoEntrega, yaEntregada } from "./entregar";
-import { aMinutos, cargarEquipo, diaSemanaLocal, horaLocal, type Miembro, momentoDe } from "./equipo";
+import { aMinutos, cargarEquipo, cargarEquipoConDireccion, diaSemanaLocal, horaLocal, type Miembro, momentoDe } from "./equipo";
 import type { RutinaEsperada } from "./jornada";
 import * as R from "./rutinas";
 import { avisoVencidosPersona } from "./vencidos";
@@ -235,7 +235,7 @@ export type ResultadoRutina = { rutina: string; persona: string; entregada: bool
 export async function ejecutarRutina(
   strapi: any,
   rutina: Rutina,
-  opciones: { ahora?: Date; forzar?: boolean; repetir?: boolean; soloUserId?: number | null; simular?: Simulacion | null } = {},
+  opciones: { ahora?: Date; forzar?: boolean; repetir?: boolean; reintentar?: boolean; soloUserId?: number | null; simular?: Simulacion | null } = {},
 ): Promise<{ resultados: ResultadoRutina[]; deteccion?: unknown; vigia?: unknown; tablero?: unknown; caducidades?: unknown; farmacias?: unknown }> {
   if (rutina === "domingo") {
     // Domingo: la semana de dirección (domingo.ts). Una llamada al modelo por persona; si falla, reglas.
@@ -290,7 +290,8 @@ export async function ejecutarRutina(
     await marcarCorridas(strapi, ["deteccion"], ahora);
     return { resultados: [], deteccion };
   }
-  const [equipo, funciones] = await Promise.all([cargarEquipo(strapi), rutina === "supervision" ? leerFunciones(strapi) : null]);
+  // El de la mañana incluye a dirección aunque no tenga jornada capturada (equipo.ts).
+  const [equipo, funciones] = await Promise.all([rutina === "manana" ? cargarEquipoConDireccion(strapi) : cargarEquipo(strapi), rutina === "supervision" ? leerFunciones(strapi) : null]);
   const rutinas: RutinaEsperada[] = funciones?.personas ?? [];
   let s = await cargarSnapshot(strapi, hoy);
   // Correo de la mañana: registros de las 4 semanas anteriores (metas) y de esta.
@@ -318,8 +319,16 @@ export async function ejecutarRutina(
       if (minuto < momento || minuto > hasta) continue;
     }
     const base = `${rutina}:${m.documentId}:${hoy}`;
-    const opKey = opciones.repetir ? `${base}:manual:${ahora.getTime()}` : base;
-    if (!opciones.repetir && (await yaEntregada(strapi, opKey))) {
+    let opKey = opciones.repetir ? `${base}:manual:${ahora.getTime()}` : base;
+    // Reintentar: solo a quien ya tiene la de hoy pero sin correo enviado (sin servidor, sin correo, falló).
+    if (opciones.reintentar && !opciones.repetir && (await yaEntregada(strapi, base))) {
+      if (await correoEnviadoHoy(strapi, rutina, m.id, hoy)) {
+        resultados.push({ rutina, persona: m.nombre, entregada: false, motivo: "ya le llegó hoy" });
+        continue;
+      }
+      opKey = `${base}:reintento:${ahora.getTime()}`;
+    }
+    if (!opciones.repetir && opKey === base && (await yaEntregada(strapi, opKey))) {
       resultados.push({ rutina, persona: m.nombre, entregada: false, motivo: "ya entregada hoy" });
       continue;
     }
@@ -379,6 +388,12 @@ async function marcarAvisos(strapi: any, avisos: Array<{ tarea: string; aviso: s
       strapi.log.error(`[operacion] aviso de vencida en ${a.tarea}: ${error.message}`);
     }
   }
+}
+
+/** ¿Alguna entrega de esta rutina, persona y día salió por correo? */
+async function correoEnviadoHoy(strapi: any, rutina: string, userId: number, hoy: string) {
+  const n = await strapi.db.query("api::entrega.entrega").count({ where: { tipo: TIPO[rutina as keyof typeof TIPO], destinatario: { id: userId }, fecha: hoy, correo: "enviado" } });
+  return n > 0;
 }
 
 let ocupado = false;
