@@ -211,3 +211,31 @@ export function frecuentesDeRecetas(recetas: unknown[], max = 12): Array<LineaRe
   }
   return [...porNombre.values()].sort((a, b) => b.veces - a.veces).slice(0, max);
 }
+
+const claveTexto = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * Lo que este doctor receta para cada diagnóstico (dic-2026, Dr. Parra: «quiero que
+ * sugiera»): de sus consultas recientes con diagnóstico y receta, agrupadas por
+ * diagnóstico (sin acentos ni mayúsculas), con los medicamentos que más usó para ese
+ * diagnóstico y la pauta de la última vez. Solo sale de lo que él mismo recetó.
+ */
+export function recetasPorDiagnostico(
+  consultas: Array<{ diagnostico?: unknown; receta?: unknown }>,
+  maxDiagnosticos = 40,
+  maxLineas = 6,
+): Array<{ diagnostico: string; clave: string; veces: number; lineas: Array<LineaReceta & { veces: number }> }> {
+  const grupos = new Map<string, { diagnostico: string; recetas: unknown[] }>();
+  for (const c of consultas) {
+    const dx = typeof c.diagnostico === "string" ? c.diagnostico.trim() : "";
+    const clave = claveTexto(dx);
+    if (clave.length < 3 || !limpiarReceta(c.receta).length) continue;
+    const g = grupos.get(clave);
+    if (g) g.recetas.push(c.receta);
+    else grupos.set(clave, { diagnostico: dx, recetas: [c.receta] });
+  }
+  return [...grupos.entries()]
+    .map(([clave, g]) => ({ diagnostico: g.diagnostico, clave, veces: g.recetas.length, lineas: frecuentesDeRecetas(g.recetas, maxLineas) }))
+    .sort((a, b) => b.veces - a.veces)
+    .slice(0, maxDiagnosticos);
+}

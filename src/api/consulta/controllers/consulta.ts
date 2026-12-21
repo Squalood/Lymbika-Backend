@@ -28,6 +28,7 @@ import {
   type Documento,
   type Seguimiento,
   frecuentesDeRecetas,
+  recetasPorDiagnostico,
 } from "../utils/consulta";
 import { estructurarDictado } from "../utils/dictado";
 import { contextoConsulta, pensarConsulta } from "../utils/agente-consulta";
@@ -205,7 +206,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
         limit: 1,
       }),
       // Sus recetas recientes: de ahí salen sus medicamentos frecuentes (receta en un toque).
-      strapi.db.query(UID).findMany({ where: { autor: { id: a.userId }, receta: { $notNull: true } }, select: ["receta"], orderBy: { id: "desc" }, limit: 150 }),
+      strapi.db.query(UID).findMany({ where: { autor: { id: a.userId }, receta: { $notNull: true } }, select: ["receta", "diagnostico"], orderBy: { id: "desc" }, limit: 150 }),
     ]);
     const activa = (id?: string) => (id && farmacias.some((f: any) => f.documentId === id) ? id : null);
     ctx.body = {
@@ -213,6 +214,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
         membrete: ultima?.membrete ?? { nombre: doctor?.doctorName ?? a.nombre, especialidad: doctor?.credentials ?? null, direccion: doctor?.location ?? null },
         farmacias: farmacias.map((f: any) => ({ documentId: f.documentId, nombre: f.nombre, color: f.marca?.colorPrincipal ?? null })),
         frecuentes: frecuentesDeRecetas(recientes.map((c: any) => c.receta)),
+        porDiagnostico: recetasPorDiagnostico(recientes),
         farmaciaPorOmision: activa(conFarmacia?.farmacia?.documentId) ?? (farmacias.length === 1 ? farmacias[0].documentId : null),
         cobros: consultas.map((s: any) => ({ documentId: s.documentId, nombre: s.medical_service?.name ?? "Consulta", precio: s.price })),
       },
