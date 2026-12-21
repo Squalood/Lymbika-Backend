@@ -1,5 +1,36 @@
 import type { Schema, Struct } from '@strapi/strapi';
 
+export interface AgendaBloqueHorario extends Struct.ComponentSchema {
+  collectionName: 'components_agenda_bloque_horarios';
+  info: {
+    description: 'Bloque de consulta de un d\u00EDa de la semana (p. ej. martes de 15:00 a 20:00). Un d\u00EDa con dos turnos lleva dos bloques.';
+    displayName: 'bloque-horario';
+    icon: 'clock';
+  };
+  attributes: {
+    dia: Schema.Attribute.Enumeration<
+      ['lunes', 'martes', 'miercoles', 'jueves', 'viernes', 'sabado', 'domingo']
+    > &
+      Schema.Attribute.Required;
+    fin: Schema.Attribute.Time & Schema.Attribute.Required;
+    inicio: Schema.Attribute.Time & Schema.Attribute.Required;
+  };
+}
+
+export interface AgendaBloqueo extends Struct.ComponentSchema {
+  collectionName: 'components_agenda_bloqueos';
+  info: {
+    description: 'Rango en que el m\u00E9dico no recibe citas en l\u00EDnea: vacaciones, un d\u00EDa sin consulta o una hora que ya ocup\u00F3 por fuera.';
+    displayName: 'bloqueo';
+    icon: 'lock';
+  };
+  attributes: {
+    fin: Schema.Attribute.DateTime & Schema.Attribute.Required;
+    inicio: Schema.Attribute.DateTime & Schema.Attribute.Required;
+    motivo: Schema.Attribute.String;
+  };
+}
+
 export interface BadgeBadge extends Struct.ComponentSchema {
   collectionName: 'components_badge_badges';
   info: {
@@ -923,6 +954,8 @@ export interface VideoIdYoutubeVideo extends Struct.ComponentSchema {
 declare module '@strapi/strapi' {
   export module Public {
     export interface ComponentSchemas {
+      'agenda.bloque-horario': AgendaBloqueHorario;
+      'agenda.bloqueo': AgendaBloqueo;
       'badge.badge': BadgeBadge;
       'button.button': ButtonButton;
       'case.follow-up-task': CaseFollowUpTask;

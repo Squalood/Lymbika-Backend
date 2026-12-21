@@ -542,6 +542,69 @@ export interface ApiActividadActividad extends Struct.CollectionTypeSchema {
   };
 }
 
+export interface ApiAgendaCitaAgendaCita extends Struct.CollectionTypeSchema {
+  collectionName: 'agenda_citas';
+  info: {
+    description: 'Horario de consulta de un m\u00E9dico para el agendador de citas en l\u00EDnea (una por m\u00E9dico). Privada: el p\u00FAblico solo ve horas libres calculadas (GET /citas/disponibilidad). No es agenda-medico, que usa el asistente de WhatsApp.';
+    displayName: 'Agenda de citas';
+    pluralName: 'agenda-citas';
+    singularName: 'agenda-cita';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    anticipacionMin: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          min: 0;
+        },
+        number
+      > &
+      Schema.Attribute.DefaultTo<120>;
+    bloqueos: Schema.Attribute.Component<'agenda.bloqueo', true>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    diasAdelante: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 90;
+          min: 1;
+        },
+        number
+      > &
+      Schema.Attribute.DefaultTo<30>;
+    doctor: Schema.Attribute.Relation<'oneToOne', 'api::doctor.doctor'>;
+    duracionMin: Schema.Attribute.Integer &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 180;
+          min: 10;
+        },
+        number
+      >;
+    enLinea: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
+    horario: Schema.Attribute.Component<'agenda.bloque-horario', true>;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::agenda-cita.agenda-cita'
+    > &
+      Schema.Attribute.Private;
+    notas: Schema.Attribute.Text;
+    publishedAt: Schema.Attribute.DateTime;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    zona: Schema.Attribute.Enumeration<
+      ['America/Ciudad_Juarez', 'America/Chihuahua']
+    > &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'America/Ciudad_Juarez'>;
+  };
+}
+
 export interface ApiAgendaMedicoAgendaMedico
   extends Struct.CollectionTypeSchema {
   collectionName: 'agendas_medicos';
@@ -969,6 +1032,75 @@ export interface ApiCategoryCategory extends Struct.CollectionTypeSchema {
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
+  };
+}
+
+export interface ApiCitaCita extends Struct.CollectionTypeSchema {
+  collectionName: 'citas';
+  info: {
+    description: 'Cita directa con un m\u00E9dico (agendador en l\u00EDnea). Nace apartada; solo el equipo la confirma. No es un caso: case es coordinaci\u00F3n (el paciente cuenta su problema y se le asigna m\u00E9dico).';
+    displayName: 'Cita';
+    pluralName: 'citas';
+    singularName: 'cita';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    canceladaEn: Schema.Attribute.DateTime;
+    canceladaPor: Schema.Attribute.Enumeration<['paciente', 'equipo']>;
+    caso: Schema.Attribute.Relation<'manyToOne', 'api::case.case'>;
+    confirmadaEn: Schema.Attribute.DateTime;
+    consentimiento: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
+    consentimientoEn: Schema.Attribute.DateTime;
+    correo: Schema.Attribute.Email;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    doctor: Schema.Attribute.Relation<'manyToOne', 'api::doctor.doctor'>;
+    duracionMin: Schema.Attribute.Integer &
+      Schema.Attribute.Required &
+      Schema.Attribute.SetMinMax<
+        {
+          max: 180;
+          min: 10;
+        },
+        number
+      >;
+    estado: Schema.Attribute.Enumeration<
+      ['apartada', 'confirmada', 'cancelada', 'asistio', 'no_asistio']
+    > &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'apartada'>;
+    folio: Schema.Attribute.String & Schema.Attribute.Unique;
+    inicio: Schema.Attribute.DateTime & Schema.Attribute.Required;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<'oneToMany', 'api::cita.cita'> &
+      Schema.Attribute.Private;
+    motivo: Schema.Attribute.Text;
+    motivoCancelacion: Schema.Attribute.String;
+    nombre: Schema.Attribute.String & Schema.Attribute.Required;
+    notasInternas: Schema.Attribute.Text & Schema.Attribute.Private;
+    origen: Schema.Attribute.Enumeration<
+      ['landing_medico', 'pagina_principal', 'farmacia', 'panel']
+    > &
+      Schema.Attribute.DefaultTo<'panel'>;
+    pagina: Schema.Attribute.String;
+    paraQuien: Schema.Attribute.Enumeration<['mi', 'familiar']>;
+    publishedAt: Schema.Attribute.DateTime;
+    telefono: Schema.Attribute.String & Schema.Attribute.Required;
+    token: Schema.Attribute.String &
+      Schema.Attribute.Private &
+      Schema.Attribute.Unique;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    zona: Schema.Attribute.Enumeration<
+      ['America/Ciudad_Juarez', 'America/Chihuahua']
+    > &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'America/Ciudad_Juarez'>;
   };
 }
 
@@ -3875,12 +4007,14 @@ declare module '@strapi/strapi' {
       'admin::user': AdminUser;
       'api::about-page.about-page': ApiAboutPageAboutPage;
       'api::actividad.actividad': ApiActividadActividad;
+      'api::agenda-cita.agenda-cita': ApiAgendaCitaAgendaCita;
       'api::agenda-medico.agenda-medico': ApiAgendaMedicoAgendaMedico;
       'api::aprendizaje.aprendizaje': ApiAprendizajeAprendizaje;
       'api::caja-pos.caja-pos': ApiCajaPosCajaPos;
       'api::case.case': ApiCaseCase;
       'api::catalogo-cirugia.catalogo-cirugia': ApiCatalogoCirugiaCatalogoCirugia;
       'api::category.category': ApiCategoryCategory;
+      'api::cita.cita': ApiCitaCita;
       'api::clinic.clinic': ApiClinicClinic;
       'api::compra-pos.compra-pos': ApiCompraPosCompraPos;
       'api::consulta.consulta': ApiConsultaConsulta;

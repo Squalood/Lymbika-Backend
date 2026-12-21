@@ -1,0 +1,25 @@
+{
+  "collectionName": "components_agenda_bloque_horarios",
+  "info": {
+    "displayName": "bloque-horario",
+    "icon": "clock",
+    "description": "Bloque de consulta de un día de la semana (p. ej. martes de 15:00 a 20:00). Un día con dos turnos lleva dos bloques."
+  },
+  "options": {},
+  "attributes": {
+    "dia": {
+      "type": "enumeration",
+      "required": true,
+      "enum": ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"]
+    },
+    "inicio": {
+      "type": "time",
+      "required": true
+    },
+    "fin": {
+      "type": "time",
+      "required": true
+    }
+  },
+  "config": {}
+}

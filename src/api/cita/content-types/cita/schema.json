@@ -1,0 +1,107 @@
+{
+  "kind": "collectionType",
+  "collectionName": "citas",
+  "info": {
+    "singularName": "cita",
+    "pluralName": "citas",
+    "displayName": "Cita",
+    "description": "Cita directa con un médico (agendador en línea). Nace apartada; solo el equipo la confirma. No es un caso: case es coordinación (el paciente cuenta su problema y se le asigna médico)."
+  },
+  "options": {
+    "draftAndPublish": false
+  },
+  "pluginOptions": {},
+  "attributes": {
+    "folio": {
+      "type": "string",
+      "unique": true
+    },
+    "estado": {
+      "type": "enumeration",
+      "enum": ["apartada", "confirmada", "cancelada", "asistio", "no_asistio"],
+      "default": "apartada",
+      "required": true
+    },
+    "doctor": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::doctor.doctor"
+    },
+    "inicio": {
+      "type": "datetime",
+      "required": true
+    },
+    "duracionMin": {
+      "type": "integer",
+      "min": 10,
+      "max": 180,
+      "required": true
+    },
+    "zona": {
+      "type": "enumeration",
+      "enum": ["America/Ciudad_Juarez", "America/Chihuahua"],
+      "default": "America/Ciudad_Juarez",
+      "required": true
+    },
+    "nombre": {
+      "type": "string",
+      "required": true
+    },
+    "telefono": {
+      "type": "string",
+      "required": true
+    },
+    "correo": {
+      "type": "email"
+    },
+    "paraQuien": {
+      "type": "enumeration",
+      "enum": ["mi", "familiar"]
+    },
+    "motivo": {
+      "type": "text"
+    },
+    "consentimiento": {
+      "type": "boolean",
+      "default": false
+    },
+    "consentimientoEn": {
+      "type": "datetime"
+    },
+    "origen": {
+      "type": "enumeration",
+      "enum": ["landing_medico", "pagina_principal", "farmacia", "panel"],
+      "default": "panel"
+    },
+    "pagina": {
+      "type": "string"
+    },
+    "confirmadaEn": {
+      "type": "datetime"
+    },
+    "canceladaEn": {
+      "type": "datetime"
+    },
+    "canceladaPor": {
+      "type": "enumeration",
+      "enum": ["paciente", "equipo"]
+    },
+    "motivoCancelacion": {
+      "type": "string"
+    },
+    "caso": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::case.case"
+    },
+    "notasInternas": {
+      "type": "text",
+      "private": true
+    },
+    "token": {
+      "type": "string",
+      "private": true,
+      "unique": true
+    }
+  }
+}

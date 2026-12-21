@@ -1,0 +1,23 @@
+{
+  "collectionName": "components_agenda_bloqueos",
+  "info": {
+    "displayName": "bloqueo",
+    "icon": "lock",
+    "description": "Rango en que el médico no recibe citas en línea: vacaciones, un día sin consulta o una hora que ya ocupó por fuera."
+  },
+  "options": {},
+  "attributes": {
+    "inicio": {
+      "type": "datetime",
+      "required": true
+    },
+    "fin": {
+      "type": "datetime",
+      "required": true
+    },
+    "motivo": {
+      "type": "string"
+    }
+  },
+  "config": {}
+}
