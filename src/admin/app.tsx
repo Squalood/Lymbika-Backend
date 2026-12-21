@@ -13,9 +13,14 @@ import type { StrapiApp } from '@strapi/strapi/admin';
 const MARCA = 'lymbika-admin-recargado';
 
 function recargarUnaVez(evento?: Event) {
-  const ultima = Number(sessionStorage.getItem(MARCA) || 0);
-  if (Date.now() - ultima < 60_000) return; // ya se recargó hace poco: dejar que Strapi muestre el error
-  sessionStorage.setItem(MARCA, String(Date.now()));
+  try {
+    const ultima = Number(sessionStorage.getItem(MARCA) || 0);
+    if (Date.now() - ultima < 60_000) return; // ya se recargó hace poco: dejar que Strapi muestre el error
+    sessionStorage.setItem(MARCA, String(Date.now()));
+    if (sessionStorage.getItem(MARCA) === null) return;
+  } catch {
+    return; // sin sessionStorage no hay marca: mejor no recargar que arriesgar un ciclo
+  }
   evento?.preventDefault();
   window.location.reload();
 }
