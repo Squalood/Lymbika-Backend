@@ -29,6 +29,7 @@ import type { Lista } from "./pm-grupo";
 import type { Snapshot } from "./snapshot";
 import { ESTADOS_ABIERTOS } from "./tipos";
 import { diasAtraso } from "./vencidos";
+import { esAutomatica } from "./atrasadas";
 
 export type VentaP = { fecha: string; total: number; operador: string | null; farmacia: string };
 export type CajaP = { fecha: string; estado: string; operador: string | null; cerro: string | null; farmacia: string };
@@ -158,7 +159,9 @@ export function armarPanorama(e: EntradaPanorama) {
   const porDoc = new Map(e.equipo.map((m) => [m.documentId, m.id]));
   const equipo: Array<FilaEquipo & { hechoSemana: string[] }> = estadoEquipo(s, e.equipo, hoy, e.listas).map((f) => ({ ...f, hechoSemana: hecho(porDoc.get(f.documentId) ?? -1) }));
   const nombre = new Map(e.equipo.map((m) => [m.id, m.nombre]));
-  const vencidas = s.tareas.filter((t) => abierta(t.estado) && diasAtraso(t, hoy) > 0).sort((a, b) => diasAtraso(b, hoy) - diasAtraso(a, hoy));
+  // Solo trabajo de personas: los avisos del sistema (vigía, farmacias, tablero, plan del día…) no son «atrasadas» de nadie (dic-2026).
+  const todasVencidas = s.tareas.filter((t) => abierta(t.estado) && diasAtraso(t, hoy) > 0);
+  const vencidas = todasVencidas.filter((t) => !esAutomatica(t)).sort((a, b) => diasAtraso(b, hoy) - diasAtraso(a, hoy));
   const noCumplido = vencidas.slice(0, MAX_NO_CUMPLIDO).map((t) => {
     const d = e.detalles.get(t.documentId);
     return {
@@ -180,7 +183,7 @@ export function armarPanorama(e: EntradaPanorama) {
     pacientes,
     equipo,
     sinPerfilDeEquipo: e.sinPerfil,
-    noCumplido: { vencidas: vencidas.length, sinResponsable: s.tareas.filter((t) => abierta(t.estado) && !t.responsableId).length, lista: noCumplido },
+    noCumplido: { vencidas: vencidas.length, avisosDelSistema: todasVencidas.length - vencidas.length, sinResponsable: s.tareas.filter((t) => abierta(t.estado) && !t.responsableId).length, lista: noCumplido },
     fuente: "POS (ventas y cajas; en farmacias de solo proveeduría la venta es del dueño del punto y cuenta como consumo, no como venta de Lymbika), consultas, casos, tareas, registros y el grupo de WhatsApp. Lo que no se registra no aparece.",
   };
 }

@@ -320,6 +320,18 @@ export async function quePedirSemana(ctx: Contexto) {
   };
 }
 
+/** Las vencidas explicadas (GET /operacion/atrasadas): depurables, avisos del sistema y de personas con la acción del asistente. */
+export async function atrasadas(ctx: Contexto) {
+  const r = await ctx.strapi.get("/operacion/atrasadas");
+  return r?.data ?? null;
+}
+
+/** Cancela ya los avisos del sistema que no aplican (POST /operacion/atrasadas/depurar). Nunca toca tareas de personas. */
+export async function depurarAtrasadas(ctx: Contexto) {
+  const r = await ctx.strapi.post("/operacion/atrasadas/depurar", { data: {} });
+  return r?.data ?? null;
+}
+
 export type ReporteEquipo = { persona: string; numeros: number[]; accion: "hecho" | "no_contesta" | "bloqueado" | "en_curso"; nota?: string };
 
 /** Lo que una persona contestó («1 y 3 hecho») sobre su lista de hoy. */

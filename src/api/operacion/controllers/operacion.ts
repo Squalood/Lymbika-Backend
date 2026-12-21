@@ -54,6 +54,8 @@ import { diasAtraso, pideCompromiso, pideDecision } from "../utils/vencidos";
 import { rutinaParaPanel } from "../utils/mi-rutina";
 import { preciosPorSucursal } from "../utils/precios";
 import { quePedir } from "../utils/que-pedir";
+import { analizarAtrasadas } from "../utils/atrasadas";
+import { resolverSolas } from "../utils/deteccion";
 
 const PESO_PRIORIDAD: Record<string, number> = { urgente: 0, alta: 1, normal: 2 };
 const ESCALAMIENTOS: TipoEscalamiento[] = ["operativo", "clinico", "precio", "direccion", "urgencia", "contacto"];
@@ -478,6 +480,40 @@ export default {
       : [];
     const personas = quePedir(s, equipo.filter((x) => x.documentId !== m.documentId), hoy, paraPedir);
     ctx.body = { data: { fecha: hoy, personas, fuente: "Tareas, casos, estudios, registros y puntos. «Sin registro» no quiere decir que no se hizo." } };
+  },
+
+  /**
+   * GET /operacion/atrasadas — las vencidas explicadas (atrasadas.ts): cuántas son
+   * avisos viejos del sistema que se depuran, cuántas avisos vigentes y, de
+   * personas, cada una con lo que hace el asistente. Dirección, dirección médica
+   * y supervisión ven las de todos; los demás, las suyas.
+   */
+  async atrasadas(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    const m = await miembroPorId(strapi, user.id);
+    if (!m) return ctx.forbidden("Solo el equipo.");
+    const hoy = hoyLocal();
+    const [equipo, s] = await Promise.all([cargarEquipo(strapi), cargarSnapshot(strapi, hoy)]);
+    const todas = ["direccion", "direccion_medica", "control"].includes(m.nivel);
+    ctx.body = { data: analizarAtrasadas(s, equipo, hoy, m, todas) };
+  },
+
+  /**
+   * POST /operacion/atrasadas/depurar — cancela ya los avisos del sistema que no
+   * aplican (los mismos que la detección depura cada 2 h), con la razón.
+   * Dirección, dirección médica o supervisión. Solo avisos del sistema: nunca
+   * toca una tarea de una persona.
+   */
+  async depurarAtrasadas(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    const m = await miembroPorId(strapi, user.id);
+    if (!m || !["direccion", "direccion_medica", "control"].includes(m.nivel)) return ctx.forbidden("Solo dirección o supervisión.");
+    const hoy = hoyLocal();
+    const s = await cargarSnapshot(strapi, hoy);
+    const depuradas = await resolverSolas(strapi, s, hoy);
+    ctx.body = { data: { depuradas } };
   },
 
   /** GET /operacion/puntos — dirección y dirección médica: todos; cada encargado: el suyo, con su dinero. */
