@@ -55,9 +55,10 @@ describe.skipIf(!semilla().hasOwnProperty("fase2"))("prueba 25: correo de las 7:
     if (rb?.entregada) expect(rb.correo).toBe("solo_panel");
   });
 
-  it("dirección no recibe el correo de las 7:30", async () => {
+  it("dirección también recibe el correo de las 8:00 (21-dic-2026)", async () => {
     const d = await api(jwt("control"), "POST", "/operacion/rutinas/manana", { destinatario: doc("direccion"), repetir: true });
     expect(d.status).toBe(200);
-    expect(d.json.data.resultados).toEqual([]);
+    expect(d.json.data.resultados).toHaveLength(1);
+    expect(d.json.data.resultados[0]).toMatchObject({ rutina: "manana", entregada: true });
   });
 });
