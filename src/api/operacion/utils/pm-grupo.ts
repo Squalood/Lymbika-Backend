@@ -156,6 +156,7 @@ export function textoPm(momento: Exclude<Momento, "cierre">, listas: Array<{ m: 
 /** Un renglón del mensaje directo: lo de la lista con lo que lo hace concreto. */
 export type RenglonDirecto = { n: number; titulo: string; rutina: boolean; atraso: number; venceHoy: boolean; desde: string | null; motivo: string | null; bloqueada: boolean };
 
+const MAX_DIRECTO = 3;
 const fechaCorta = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
 const corto = (t: string, max: number) => (t.length > max ? `${t.slice(0, max - 1).trimEnd()}…` : t);
 
@@ -167,28 +168,26 @@ const corto = (t: string, max: number) => (t.length > max ? `${t.slice(0, max - 
  * o supervisión desde su WhatsApp.
  */
 export function textoMensajeDirecto(pila: string, renglones: RenglonDirecto[], hoy: string): string {
-  if (!renglones.length) return `Buenos días ${pila}. Hoy no tienes pendientes en el sistema. ¿Qué 3 cosas sacas hoy? Contéstame así: «hoy: …».`;
-  const puntuales = renglones.filter((r) => !r.rutina);
+  // Fluido y corto (21-dic-2026, Dr. Parra: «lo da todo pegado en WhatsApp, algo más fluido y menos cantidad»):
+  // máximo 3 cosas, lo atrasado primero, una por párrafo; el resto queda en su lista y se le pasa al cerrar estas.
+  if (!renglones.length) return `Buenos días ${pila} 👋\n\nHoy no tienes pendientes en el sistema. ¿Qué 3 cosas sacas hoy?\n\nContéstame así: «hoy: …»`;
+  const puntuales = renglones
+    .filter((r) => !r.rutina)
+    .sort((a, b) => b.atraso - a.atraso || Number(b.venceHoy) - Number(a.venceHoy) || a.n - b.n);
   const rutina = renglones.filter((r) => r.rutina);
-  const atrasados = puntuales.filter((r) => r.atraso > 0).length;
-  const resumen = puntuales.length
-    ? `Hoy tienes ${puntuales.length} pendiente${puntuales.length === 1 ? "" : "s"}${atrasados ? ` (${atrasados} atrasado${atrasados === 1 ? "" : "s"})` : ""}:`
-    : "Hoy solo tienes tu rutina:";
-  const lineas = puntuales.map((r) => {
-    const marcas = [
-      r.bloqueada ? "bloqueado" : null,
-      r.atraso > 0 ? `${r.atraso} día${r.atraso === 1 ? "" : "s"} de atraso` : r.venceHoy ? "vence hoy" : null,
-      r.desde && r.desde < hoy && r.atraso === 0 ? `abierto desde el ${fechaCorta(r.desde)}` : null,
-    ].filter(Boolean);
-    const linea = `${r.n}) ${r.titulo}${marcas.length ? ` · ${marcas.join(" · ")}` : ""}`;
-    return r.motivo ? `${linea}\n   Para: ${corto(r.motivo, 110)}` : linea;
-  });
-  const partes = [`Buenos días ${pila}. ${resumen}`, ...lineas];
-  // Tono firme (21-dic-2026, Dr. Parra: «que diga: tienes que hacer esto, sí o sí»): lo atrasado no es opcional.
-  if (atrasados) partes.push("", `Lo atrasado tiene que quedar hoy, sin falta. Si algo te lo impide, dime hoy mismo qué y quién lo tiene.`);
-  if (rutina.length) partes.push("", `Tu rutina de hoy: ${rutina.map((r) => `${r.n}) ${corto(r.titulo, 60)}`).join(" · ")}`);
-  partes.push("", "Contéstame con el número: «1 hecho», «2 no contesta», «3 bloqueado porque…» o «1 en curso».");
-  return partes.join("\n");
+  const visibles = puntuales.slice(0, MAX_DIRECTO);
+  const resto = puntuales.length - visibles.length;
+  const atrasados = visibles.some((r) => r.atraso > 0);
+  const cuando = (r: RenglonDirecto) =>
+    r.bloqueada ? "está detenido: dime qué falta" : r.atraso > 0 ? `lleva ${r.atraso} día${r.atraso === 1 ? "" : "s"} atrasado` : r.venceHoy ? "vence hoy" : r.desde && r.desde < hoy ? `abierto desde el ${fechaCorta(r.desde)}` : "para hoy";
+  const partes = [`Buenos días ${pila} 👋`, visibles.length ? (visibles.length === 1 ? "Hoy te toca esto:" : "Hoy te tocan estas:") : "Hoy solo tienes tu rutina."];
+  for (const r of visibles) partes.push(`*${r.n}.* ${corto(r.titulo, 90)}\n_${cuando(r)}_`);
+  if (resto > 0) partes.push(`Tienes ${resto} más en tu lista; te las paso cuando cierres estas.`);
+  if (atrasados) partes.push("Lo atrasado tiene que quedar hoy, sin falta.");
+  if (rutina.length && !visibles.length) partes.push(rutina.map((r) => `*${r.n}.* ${corto(r.titulo, 60)}`).join("\n"));
+  else if (rutina.length) partes.push("Y no se te pase tu captura del día.");
+  partes.push(`Contéstame «${visibles[0]?.n ?? rutina[0]?.n ?? 1} listo» o dime qué te falta.`);
+  return partes.join("\n\n");
 }
 
 /** Personas con pendientes preguntados hace 3 h o más que no han reportado nada desde entonces. */

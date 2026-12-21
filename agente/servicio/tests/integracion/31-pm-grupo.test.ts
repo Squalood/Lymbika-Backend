@@ -116,8 +116,8 @@ describe.skipIf(!semilla().hasOwnProperty("fase2") || CLAVE.length < 32)("prueba
     expect(r.status).toBe(200);
     const vera = (r.json.data.mensajes as any[]).find((m) => /Vera/.test(m.persona));
     expect(vera.enlace).toMatch(/^https:\/\/wa\.me\/52\d{10}\?text=/);
-    expect(vera.texto).toMatch(/^Buenos días Vera\. Hoy (tienes \d+ pendientes?|solo tienes tu rutina)/);
-    expect(vera.texto).toMatch(/\n1\) |Tu rutina de hoy: 1\) /);
+    expect(vera.texto).toMatch(/^Buenos días Vera 👋\n\nHoy (te tocan? est[ao]s?:|solo tienes tu rutina|no tienes pendientes)/);
+    expect(vera.texto).toMatch(/\*1\.\* /);
     expect(vera.texto).not.toMatch(/\b656\d{7}\b/);
     // La lógica de «N hecho» es la misma del grupo (prueba 31); aquí, que llega a SU lista sin tocar nada ajeno.
     const rep = await api(f.equipo.direccion.jwt, "POST", "/operacion/pm/reporte", { data: { persona: "Vera", numeros: [19], accion: "hecho" } });

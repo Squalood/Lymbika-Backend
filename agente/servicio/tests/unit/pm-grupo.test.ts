@@ -229,21 +229,23 @@ describe("corte y orden (Strapi)", () => {
 
 describe("mensaje directo del día (sin grupo)", () => {
   const base = { rutina: false, atraso: 0, venceHoy: false, desde: "2026-12-19", motivo: null, bloqueada: false };
-  it("concreto: atraso, vence hoy, desde cuándo y para qué; la rutina junta al final", () => {
+  it("fluido y corto: máximo 3, lo atrasado primero, un párrafo por cosa y el resto queda en la lista", () => {
     const t = textoMensajeDirecto("Marco", [
-      { ...base, n: 1, titulo: "Enviar PNOs a regulatorio", atraso: 3, motivo: "Requisito del aviso de funcionamiento" },
+      { ...base, n: 1, titulo: "Cotizar a proveedor de gasas", desde: "2026-12-15" },
       { ...base, n: 2, titulo: "LYM-2026-000102 Ana: Confirmar cita", venceHoy: true },
-      { ...base, n: 3, titulo: "Cotizar a proveedor de gasas", desde: "2026-12-15" },
-      { ...base, n: 4, titulo: "Importar los chats de WhatsApp del día", rutina: true },
+      { ...base, n: 3, titulo: "Enviar PNOs a regulatorio", atraso: 3, motivo: "Requisito del aviso de funcionamiento" },
+      { ...base, n: 4, titulo: "Ordenar archivo" },
+      { ...base, n: 5, titulo: "Importar los chats de WhatsApp del día", rutina: true },
     ], "2026-12-19");
-    expect(t).toMatch(/^Buenos días Marco\. Hoy tienes 3 pendientes \(1 atrasado\):/);
-    expect(t).toMatch(/1\) Enviar PNOs a regulatorio · 3 días de atraso\n   Para: Requisito del aviso/);
-    expect(t).toMatch(/2\) LYM-2026-000102 Ana: Confirmar cita · vence hoy/);
-    expect(t).toMatch(/3\) Cotizar a proveedor de gasas · abierto desde el 15\/12/);
-    expect(t).toMatch(/Tu rutina de hoy: 4\) Importar los chats/);
-    expect(t).not.toMatch(/\n4\) /);
+    expect(t).toMatch(/^Buenos días Marco 👋\n\nHoy te tocan estas:\n\n\*3\.\* Enviar PNOs a regulatorio\n_lleva 3 días atrasado_\n\n\*2\.\* LYM-2026-000102 Ana: Confirmar cita\n_vence hoy_\n\n\*1\.\* Cotizar a proveedor de gasas\n_abierto desde el 15\/12_/);
+    expect(t).toContain("Tienes 1 más en tu lista");
+    expect(t).toContain("Lo atrasado tiene que quedar hoy, sin falta.");
+    expect(t).toContain("Y no se te pase tu captura del día.");
+    expect(t).toMatch(/Contéstame «3 listo» o dime qué te falta\.$/);
+    expect(t).not.toContain("Ordenar archivo");
+    expect(t).not.toContain("Para:");
   });
   it("sin pendientes pide su plan", () => {
-    expect(textoMensajeDirecto("Liz", [], "2026-12-19")).toMatch(/no tienes pendientes.*«hoy: …»/);
+    expect(textoMensajeDirecto("Liz", [], "2026-12-19")).toMatch(/no tienes pendientes[\s\S]*«hoy: …»/);
   });
 });
