@@ -25,5 +25,6 @@ export default {
     { method: 'POST', path: '/consultas/:id/seguimiento', handler: 'consulta.seguimiento', config: escribir },
     { method: 'POST', path: '/consultas/:id/agente', handler: 'consulta.agente', config: escribir },
     { method: 'POST', path: '/consultas/:id/referir', handler: 'consulta.referir', config: escribir },
+    { method: 'POST', path: '/consultas/:id/coordinar', handler: 'consulta.coordinar', config: escribir },
   ],
 };

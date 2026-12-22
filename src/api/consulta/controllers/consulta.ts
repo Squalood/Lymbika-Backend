@@ -15,6 +15,7 @@ import { doctorDelUsuario } from "../../case/utils/alcance";
 import { hoyLocal } from "../../case/utils/fechas";
 import { miembroPorId } from "../../operacion/utils/equipo";
 import { contextoDeAsignacion, crearTareaServidor } from "../../operacion/utils/tareas";
+import { NECESIDADES, pedirAlEquipo } from "../../operacion/utils/coordinar";
 import { ModeloNoDisponible } from "../../operacion/utils/modelo";
 import {
   datosDeConsulta,
@@ -391,6 +392,65 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
       populate: POPULATE as any,
     });
     ctx.body = { data: r, tarea: alta?.documentId ?? null };
+  },
+
+  /**
+   * «Coordinar con Lymbika» (visión Lymbika OS, dic-2026): el médico delega desde la consulta
+   * referencia, estudios, farmacia, valoración, cotizaciones, aseguradora, financiamiento,
+   * cirugía o seguimiento. Si la consulta no tiene caso, se crea uno con lo que ya tiene
+   * (nombre, teléfono, diagnóstico) y el consentimiento que confirma el médico, y se liga a la
+   * consulta; luego cada necesidad es una tarea del equipo (pedirAlEquipo). Solo pide lo que
+   * falta. Responde el caso y las tareas creadas: nada se da por hecho que no lo esté.
+   */
+  async coordinar(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const c: any = await consultaVisible(a, ctx.params.id);
+    if (!c) return ctx.notFound("Consulta no encontrada.");
+    const body = ctx.request.body?.data ?? {};
+    const opKey = typeof body.opKey === "string" && /^[a-zA-Z0-9:_-]{8,120}$/.test(body.opKey) ? body.opKey : null;
+    if (!opKey) return ctx.badRequest("Falta la clave de la solicitud.");
+    const lista = Array.isArray(body.necesidades) ? body.necesidades : [];
+    if (!lista.length || lista.length > 6) return ctx.badRequest("Elige de 1 a 6 cosas que necesitas del equipo.");
+    const necesidades = lista.map((n: any) => ({ tipo: String(n?.tipo ?? ""), detalle: texto(n?.detalle, 200) ?? "" }));
+    if (necesidades.some((n) => !NECESIDADES[n.tipo])) return ctx.badRequest("Solicitud desconocida.");
+    const nota = texto(body.nota, 500) ?? "";
+
+    let caso: { documentId: string; estado?: string | null; caseNumber?: string | null } | null = null;
+    let creado = false;
+    if (c.caso?.documentId) {
+      caso = await strapi.db.query("api::case.case").findOne({ where: { documentId: c.caso.documentId }, select: ["documentId", "estado", "caseNumber"] });
+    }
+    if (!caso) {
+      const nombre = texto(body.pacienteNombre, 120) || (c.pacienteNombre ?? "").trim();
+      const telefono = String(body.pacienteTelefono ?? c.pacienteTelefono ?? "").replace(/\D/g, "").slice(-10);
+      if (!nombre) return ctx.badRequest("Escribe el nombre del paciente.");
+      if (telefono.length !== 10) return ctx.badRequest("Escribe el WhatsApp del paciente (10 dígitos) para que el equipo lo contacte.");
+      if (body.consentimiento !== true) return ctx.badRequest("Confirma que el paciente autoriza que Lymbika lo contacte.");
+      const doctorId = a.doctor ? (await strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: a.doctor.documentId }, select: ["id"] }))?.id : null;
+      const nuevo = await strapi.documents("api::case.case").create({
+        data: {
+          fullName: nombre,
+          phone: telefono,
+          consent: true,
+          consentAt: new Date().toISOString(),
+          estado: "in_coordination",
+          source: "consultorio",
+          channel: "in_person",
+          originType: "doctor",
+          originDetail: `Consulta ${c.folio} · ${a.nombre}`.slice(0, 250),
+          referredBy: "doctor",
+          narrative: [`Desde la consulta ${c.folio} de ${a.nombre}.`, c.diagnostico ? `Dx: ${c.diagnostico}.` : null, c.motivo ? `Motivo: ${c.motivo}` : null].filter(Boolean).join(" ").slice(0, 2000),
+          ...(doctorId ? { selected_doctor: doctorId } : {}),
+        } as any,
+      });
+      caso = { documentId: nuevo.documentId, estado: "in_coordination", caseNumber: (nuevo as any).caseNumber ?? null };
+      creado = true;
+      await strapi.documents(UID).update({ documentId: c.documentId, data: { caso: nuevo.documentId, pacienteNombre: nombre, pacienteTelefono: telefono } as any });
+    }
+
+    const pendientes = await pedirAlEquipo(strapi, { caso: caso!, necesidades, nota, opKey: `consulta:coord:${opKey}`.slice(0, 200), quien: a.nombre, autorId: a.userId });
+    ctx.body = { data: { caso: caso!.documentId, folio: caso!.caseNumber ?? null, creado, pendientes: pendientes.length } };
   },
 
   /** Dictado: acomoda en los campos lo que el doctor escribió de corrido (no guarda; él revisa). */

@@ -142,3 +142,7 @@ En este repo trabajan Adrián (con Claude Code) y el agente del asistente, que e
 - `order` nace publicada (no borrador). `stripe-event`, `case`, `factura`, `pharmacy*`, `inventory-lot`, `stock-*`, `service-rate`, `site-config`, `principio-activo`, `indicacion` no tienen draft & publish.
 - Para OXXO/SPEI habría que añadir `checkout.session.async_payment_*` al webhook (ver comentario en `src/api/stripe/controllers/stripe.ts`).
 - Local: sin llaves AWS no se sube/borra media; sin `SMTP_HOST` no salen correos; Stripe con `sk_test_`.
+
+## Coordinar con Lymbika desde la consulta (21-dic-2026, rama `feat/coordinar-con-lymbika`)
+- `POST /consultas/:id/coordinar` { necesidades: [{ tipo, detalle }] (1–6), nota, opKey, pacienteNombre?, pacienteTelefono?, consentimiento? }: si la consulta no tiene caso, crea uno (`source: "consultorio"`, `originType: "doctor"`, `referredBy: "doctor"`, `selected_doctor`, consentimiento confirmado por el médico, en coordinación) y lo liga a la consulta; luego una tarea del equipo por necesidad. Solo pide nombre, WhatsApp y consentimiento si faltan.
+- Lo que el médico puede pedir y en qué tarea se convierte vive en `src/api/operacion/utils/coordinar.ts` (`NECESIDADES`, `pedirAlEquipo`), compartido con `POST /operacion/coordinar` («Coordinar este caso»): referencia y valoración → `cita_especialidad`; laboratorio e imagen → `estudio`; farmacia; cotización, hospital y materiales → `cotizacion`; aseguradora y financiamiento → `administracion_apoyo`; cirugía → `logistica_quirurgica`; seguimiento.

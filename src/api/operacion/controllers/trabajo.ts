@@ -23,6 +23,7 @@ import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { cargarEquipo, miembroPorId, type Miembro } from "../utils/equipo";
 import { nombrePaciente } from "../utils/pacientes";
 import { crearTareaServidor } from "../utils/tareas";
+import { NECESIDADES, pedirAlEquipo } from "../utils/coordinar";
 import { ESTADOS_ABIERTOS, type TipoTrabajo } from "../utils/tipos";
 import {
   ETIQUETA_ETAPA,
@@ -45,15 +46,6 @@ const USER = "plugin::users-permissions.user";
 const DOC_ID = /^[a-z0-9]{20,32}$/;
 const DIAS_NUEVOS = 14;
 
-/** Lo que el médico puede pedir al equipo y en qué se convierte. */
-const NECESIDADES: Record<string, { tipo: TipoTrabajo; accion: (d: string) => string }> = {
-  disponibilidad: { tipo: "agenda", accion: (d) => (d ? `Confirmar disponibilidad: ${d}` : "Confirmar disponibilidad del paciente") },
-  estudio: { tipo: "estudio", accion: (d) => `Recuperar estudio: ${d || "estudio pendiente"}` },
-  cotizacion: { tipo: "cotizacion", accion: (d) => (d ? `Preparar cotización: ${d}` : "Preparar cotización") },
-  agenda: { tipo: "agenda", accion: (d) => (d ? `Agendar: ${d}` : "Agendar cita") },
-  cirugia: { tipo: "logistica_quirurgica", accion: (d) => (d ? `Coordinar cirugía: ${d}` : "Coordinar cirugía") },
-  seguimiento: { tipo: "seguimiento", accion: (d) => (d ? `Dar seguimiento: ${d}` : "Dar seguimiento al paciente") },
-};
 const SIGUIENTES = ["cotizacion", "agenda", "estudio", "cirugia", "seguimiento", "ninguno"] as const;
 
 const esDireccion = (m: Miembro | null) => m?.nivel === "direccion" || m?.nivel === "direccion_medica";
@@ -338,40 +330,7 @@ export default ({ strapi }) => ({
       if (necesidades.some((n) => !NECESIDADES[n.tipo])) throw invalido("Necesidad desconocida.");
       const nota = textoLimpio(body.nota, 500);
 
-      const creadas: string[] = [];
-      for (const [i, n] of necesidades.entries()) {
-        const def = NECESIDADES[n.tipo];
-        let estudioDocumentId: string | null = null;
-        if (n.tipo === "estudio") {
-          const clave = `${opKey}:estudio:${i}`;
-          const previo = await strapi.db.query(ESTUDIO).findOne({ where: { opKey: clave }, select: ["documentId"] });
-          estudioDocumentId =
-            previo?.documentId ??
-            (await strapi.documents(ESTUDIO).create({ data: { caso: caso.documentId, tipo: n.detalle || "Estudio", estado: "solicitado", opKey: clave } as any })).documentId;
-        }
-        const r = await crearTareaServidor(strapi, {
-          casoDocumentId: caso.documentId,
-          titulo: def.accion(n.detalle),
-          tipo: def.tipo,
-          origen: "medico",
-          opKey: `${opKey}:${i}`,
-          motivo: `${quien} pidió: ${n.detalle || def.accion("")}${nota ? `. Nota: ${nota}` : ""}`,
-          estudioDocumentId,
-          porAceptar: true,
-          autorId: user.id,
-          vencimiento: sumarDias(hoyLocal(), 1),
-        });
-        creadas.push(r.documentId);
-      }
-      await bitacora(strapi, {
-        casoDocumentId: caso.documentId,
-        autorId: user.id,
-        tipo: "nota",
-        texto: `${quien} pidió al equipo: ${necesidades.map((n) => NECESIDADES[n.tipo].accion(n.detalle).toLowerCase()).join("; ")}${nota ? `. Nota: ${nota}` : ""}`,
-        opKey: `${opKey}:nota`,
-        tipoRegistro: "solicitud_medico",
-      });
-      if (caso.estado === "new") await strapi.documents(CASO).update({ documentId: caso.documentId, data: { estado: "in_coordination" } as any });
+      const creadas = await pedirAlEquipo(strapi, { caso, necesidades, nota, opKey, quien, autorId: user.id });
       ctx.body = { data: { caso: caso.documentId, pendientes: creadas } };
     } catch (e) {
       responder(ctx, e);
