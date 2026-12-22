@@ -66,6 +66,23 @@ código y se probó; lo diseñado y no hecho va en «Pendientes reales».
   - integración `44-verdad-operativa.test.ts` (Strapi real: 6 filas → 2 ventas, $350, PROVISIONAL; supervisión sin montos; cortes con una sola caja; un operativo recibe 403);
   - la semilla sintética crea un POS de prueba.
 
+## 3b. Fase 2 (en curso): contradicciones
+- `src/api/operacion/utils/contradicciones.ts` (sin IA) busca farmacias con ventas reales en el POS en los últimos 30 días y las cruza con:
+  - tareas abiertas;
+  - líneas del contexto de empresa que hablan de abrirlas («apertura», «abrir», «inaugurar», «arranque»…) y las nombran.
+- Cada contradicción trae la evidencia (ventas, primera y última venta) y una recomendación.
+- **Nunca cierra nada.** Un requisito regulatorio o legal se marca para que su responsable lo confirme, no como cumplido.
+- Dónde se usa:
+  - el panorama trae `contradicciones`, y la regla 61 del asistente dice que nunca pregunte por una decisión que los hechos ya resolvieron;
+  - el planeador recibe «Hechos observados», que mandan sobre el contexto si lo contradicen;
+  - el correo del domingo recibe `contradicciones` y las lista como desactualizadas.
+- Pruebas:
+  - unitaria `contradicciones.test.ts`;
+  - la prueba 44 verifica que el panorama traiga la lista.
+- Pendiente de la fase 2:
+  - vigencia y estado por elemento de memoria (hecho, propuesta, decisión, histórico);
+  - otras contradicciones, por ejemplo una cirugía «programada» con fecha pasada (ya la detecta `que-pedir`) o un proyecto con todos sus requisitos cerrados.
+
 ## 4. Modelo de permisos (vigente)
 - Toda identidad sale del JWT, en el backend. El modelo nunca decide alcance.
 - Dinero (panorama, puntos, cortes):
@@ -96,8 +113,7 @@ Por fase del plan:
 - Conciliar venta contra lo esperado en el corte: el POS calcula `expected*` en el cliente y la venta no tiene relación con su caja. Hoy solo se usa la diferencia que registró el POS.
 - Separar el ingreso propio de lo cobrado por cuenta de terceros, y calcular la utilidad y el flujo de efectivo: faltan costos y acuerdos estructurados.
 
-**Fase 2, memoria con vigencia y contradicciones:**
-- Caso RC Farma Delicias: hay ventas y una tarea de «decidir apertura». Se debe detectar y señalar sin cerrar requisitos regulatorios.
+**Fase 2:** la detección de una farmacia que ya opera está hecha (ver 3b). Falta la vigencia por elemento de memoria.
 
 **Fase 3, motor de siguiente acción por caso:**
 - Hay piezas sueltas: qué pedir, vigía, detección, atrasadas.

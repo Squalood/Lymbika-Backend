@@ -19,6 +19,7 @@
  * (`DOMINGO_HORA`), con OPERACION_CRON; a mano: POST /operacion/rutinas/domingo.
  */
 
+import { cargarContradicciones, hechosDeOperacion, type Contradiccion } from "./contradicciones";
 import { diaLocal, hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { cargarEquipoConDireccion, type Miembro } from "./equipo";
 import { entregar } from "./entregar";
@@ -43,6 +44,8 @@ export type HechosDomingo = {
   decisiones: { total: number; top: string[] };
   pedir: { personas: number; pedidos: number; mas: Array<{ persona: string; cuantos: number }> };
   puntos: string[];
+  /** Lo que el sistema cree y ya no es cierto (contradicciones.ts): mandan sobre el contexto. */
+  contradicciones?: string[];
 };
 
 const abierta = (estado: string) => (ESTADOS_ABIERTOS as readonly string[]).includes(estado);
@@ -54,7 +57,7 @@ export function hechosDomingo(
   equipo: Miembro[],
   hoy: string,
   ahora: Date,
-  extra: { consultas: string[]; puntos: string[] } = { consultas: [], puntos: [] },
+  extra: { consultas: string[]; puntos: string[]; contradicciones?: string[] } = { consultas: [], puntos: [] },
 ): HechosDomingo {
   const desde = sumarDias(hoy, -6);
   const desdeAnt = sumarDias(hoy, -13);
@@ -89,6 +92,7 @@ export function hechosDomingo(
     decisiones: { total: d.total, top: d.items.slice(0, 3).map((x) => `${x.que}${x.folio ? ` (${x.folio})` : ""}${x.dias ? `, espera hace ${x.dias} días` : ""}`) },
     pedir: { personas: pedir.length, pedidos: pedir.reduce((a, x) => a + x.pedidos.length, 0), mas: pedir.slice(0, 3).map((x) => ({ persona: x.persona, cuantos: x.pedidos.length })) },
     puntos: extra.puntos,
+    contradicciones: extra.contradicciones ?? [],
   };
 }
 
@@ -105,7 +109,7 @@ export function prioridadesRespaldo(h: HechosDomingo): Prioridad[] {
 }
 
 const SISTEMA = `Eres el asistente de dirección de Lymbika (coordinación de cirugías, consultas y farmacias en Ciudad Juárez y Chihuahua). Cada domingo lees los hechos de la semana y dices a dirección qué hacer en la semana que entra.
-Reglas: usa solo los hechos que te dan, sin inventar cifras ni nombres; de un caso solo el folio; nada clínico (no diagnostiques ni sugieras tratamientos); sin dinero. Escribe en español de México, directo y cálido, sin rodeos.
+Reglas: usa solo los hechos que te dan, sin inventar cifras ni nombres; de un caso solo el folio; nada clínico (no diagnostiques ni sugieras tratamientos); sin dinero. Si "contradicciones" dice que algo YA OPERA, no lo propongas como decisión pendiente; lo desactualizado se actualiza (lo regulatorio lo confirma su responsable). Escribe en español de México, directo y cálido, sin rodeos.
 Devuelve: "frase" (una línea: cómo cerró la semana y qué es lo más importante de la que entra) y "prioridades": exactamente 3, cada una con "que" (acción concreta, con folio o persona si aplica), "porque" (el dato que la justifica) y "quien" (quién la ejecuta: el lector, una persona del equipo o un área). Ordénalas por lo que más destraba.`;
 
 const ESQUEMA = {
@@ -156,6 +160,7 @@ export function reporteDomingo(h: HechosDomingo, lectura: { frase: string; prior
     h.decisiones.total ? `Te esperan ${h.decisiones.total} decisiones` : "Nadie espera una decisión tuya",
     h.pedir.personas ? `Hay algo que pedirle a ${h.pedir.personas} ${h.pedir.personas === 1 ? "persona" : "personas"} (${h.pedir.pedidos} en total)` : "Sin inconsistencias del equipo",
     ...h.puntos,
+    ...(h.contradicciones ?? []),
   ];
   return {
     titulo: `Tu semana · ${h.semana.desde}`,
@@ -166,6 +171,13 @@ export function reporteDomingo(h: HechosDomingo, lectura: { frase: string; prior
 }
 
 /** Lo que sale de cada punto en una línea (consultas y, si toca, pedidos de resurtido). */
+/** Una línea por farmacia que ya opera y lo que quedó desactualizado de su apertura. */
+function lineasContradicciones(cs: Contradiccion[]): string[] {
+  const out = hechosDeOperacion(cs);
+  for (const c of cs) out.push(`Desactualizado (${c.item.fuente}${c.item.regulatorio ? ", regulatorio: no se cierra por ventas" : ""}): «${c.item.titulo}»`);
+  return out.slice(0, 12);
+}
+
 function lineasPuntos(r: ReturnType<typeof resumenPunto>[]): string[] {
   return r.map((x) => {
     const partes = [`consultas ${x.consultas.semana} (antes ${x.consultas.anterior})`, `prospectos abiertos ${x.casos.abiertos}`];
@@ -185,6 +197,7 @@ export async function ejecutarDomingo(strapi: any, opciones: { ahora?: Date; rep
   const extra = {
     consultas: datos?.consultas.map((c) => c.fecha) ?? [],
     puntos: datos && puntos.length ? lineasPuntos(puntos.map((p) => resumenPunto(p, datos, hoy))) : [],
+    contradicciones: lineasContradicciones(await cargarContradicciones(strapi, s.tareas, hoy, true)),
   };
   const lectores = equipo.filter((m) => ["direccion", "direccion_medica"].includes(m.nivel) && (!opciones.soloUserId || m.id === opciones.soloUserId));
   const resultados: Array<{ persona: string; entregada: boolean; conModelo: boolean; correo?: string }> = [];

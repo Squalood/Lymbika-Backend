@@ -22,6 +22,7 @@
  * correo de las 7:30 sale como hoy.
  */
 
+import { cargarContradicciones, hechosDeOperacion } from "./contradicciones";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { datoDePaciente } from "../../aprendizaje/utils/aprendizajes";
 import { contextoVigente, objetivosDe, seccionesPara, textoContexto } from "../../contexto-empresa/utils/contexto";
@@ -99,6 +100,8 @@ export type EntradaPlan = {
   repartoSemana: string | null;
   /** Solo dirección general: en qué se enfoca su plan. */
   enfoque?: string | null;
+  /** Hechos observados que mandan sobre el contexto (contradicciones.ts): p. ej. una farmacia que ya opera. */
+  hechos?: string[];
 };
 
 /** Dirección general (Dr. Parra): estrategia, no operación (parte 5). */
@@ -182,6 +185,7 @@ export function textoUsuario(e: EntradaPlan): string {
     `Hoy: ${e.hoy}. Fecha límite para "vence": ${e.hasta}.`,
     `Persona: ${e.persona.nombre} · áreas: ${e.persona.areas.join(", ") || "sin área"} · nivel: ${e.persona.nivel} · ${e.persona.horas} h (${e.persona.horario}).`,
     `Minutos disponibles hoy para construir empresa: ${e.capacidadMin}${e.capacidadMin < 15 ? " (no le alcanza: devuelve tareas vacías)" : ""}.`,
+    e.hechos?.length ? `# Hechos observados en el sistema (mandan sobre el contexto si lo contradicen)\n${lista(e.hechos)}` : "",
     `# Contexto de empresa\n${e.contexto}`,
     `# Objetivos y compromisos (para "objetivo", copia uno tal cual)\n${lista(e.objetivos)}`,
     e.enfoque ? `# Enfoque de dirección\n${e.enfoque}` : "",
@@ -307,13 +311,16 @@ export async function ejecutarPlaneador(
   const [s, nombres, asignacion] = await Promise.all([cargarSnapshot(strapi, hoy), nombresPacientes(strapi), contextoDeAsignacion(strapi, hoy)]);
   // Su parte del reparto aprobado por dirección esta semana (semana.ts); sin reparto, solo el contexto.
   const reparto = (await opciones.reparto?.(hoy).catch(() => null)) ?? new Map<number, string>();
+  // Hechos del POS que contradicen el contexto (una farmacia que ya vende): el plan no pide decidir su apertura.
+  const hechos = hechosDeOperacion(await cargarContradicciones(strapi, s.tareas, hoy, true));
 
   const resultados: ResultadoPlan[] = [];
   const porPersona = async (m: Miembro) => {
     const opKey = opKeyPlan(m, hoy);
     if (await yaEntregada(strapi, opKey)) return void resultados.push({ persona: m.nombre, entregada: false, motivo: "ya planeado hoy" });
-    const e = entradaPara(m, s, contexto, hoy, reparto.get(m.id) ?? null);
-    if (!e) return void resultados.push({ persona: m.nombre, entregada: false, motivo: "sin objetivos visibles en el contexto" });
+    const e0 = entradaPara(m, s, contexto, hoy, reparto.get(m.id) ?? null);
+    if (!e0) return void resultados.push({ persona: m.nombre, entregada: false, motivo: "sin objetivos visibles en el contexto" });
+    const e = { ...e0, hechos };
     let plan: PlanValido;
     let uso: UsoModelo | null = null;
     try {
