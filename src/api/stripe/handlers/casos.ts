@@ -25,7 +25,7 @@ export async function manejarPagoCaso(evento: any): Promise<Resultado> {
 
   const documentId = sesion.metadata?.caso;
   const caso: any = documentId
-    ? await strapi.documents(CASO_UID).findOne({ documentId, fields: ['caseNumber', 'pagoEstado', 'pagoSesion'] })
+    ? await strapi.documents(CASO_UID).findOne({ documentId, fields: ['caseNumber', 'estado', 'pagoEstado', 'pagoSesion'] })
     : null;
   if (!caso) return { estado: 'ignorado', detalle: `caso ${documentId} no existe` };
   if (caso.pagoSesion !== sesion.id) return { estado: 'ignorado', detalle: `sesión vieja del caso ${caso.caseNumber}` };
@@ -43,7 +43,8 @@ export async function manejarPagoCaso(evento: any): Promise<Resultado> {
       pagoEstado: 'pagado',
       pagoMonto: monto,
       pagoFecha: new Date().toISOString(),
-      estado: 'in_assessment',
+      // Solo avanza la etapa si el caso sigue al inicio; si el equipo ya lo movió, no se regresa.
+      ...(['new', 'in_coordination'].includes(caso.estado) ? { estado: 'in_assessment' } : {}),
       patientNextStep: 'Recibimos tu primer pago. Te confirmamos por WhatsApp la fecha de tu valoración.',
       nextAction: `Primer pago recibido ($${monto.toLocaleString('es-MX')}): confirmar fecha de valoración con el paciente.`,
     } as any,

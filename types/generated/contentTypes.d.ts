@@ -896,6 +896,10 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
       'plugin::users-permissions.user'
     >;
     nextReviewDate: Schema.Attribute.Date;
+    pagoEstado: Schema.Attribute.Enumeration<['pendiente', 'pagado', 'reembolsado']>;
+    pagoFecha: Schema.Attribute.DateTime;
+    pagoMonto: Schema.Attribute.Decimal;
+    pagoSesion: Schema.Attribute.String & Schema.Attribute.Private;
     originDetail: Schema.Attribute.String;
     originType: Schema.Attribute.Enumeration<
       [
