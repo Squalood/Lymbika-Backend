@@ -85,6 +85,6 @@ const SIMULADO = () => ({
 });
 
 export async function estructurarDictado(textoDictado: string, simular?: Simulacion | null) {
-  const { datos, uso } = await pedirJsonOSimular(simular, SIMULADO, SISTEMA_DICTADO, textoDictado, ESQUEMA_DICTADO);
+  const { datos, uso } = await pedirJsonOSimular(simular, SIMULADO, SISTEMA_DICTADO, textoDictado, ESQUEMA_DICTADO, [], { interactivo: true });
   return { ...limpiarDictado(datos), uso };
 }

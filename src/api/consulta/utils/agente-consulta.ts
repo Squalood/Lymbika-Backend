@@ -181,6 +181,6 @@ const SIMULADO = () => ({
 export async function pensarConsulta(mensaje: string, contexto: string, simular?: Simulacion | null, adjuntos: Adjunto[] = []) {
   const archivos = adjuntos.length ? `\n\nADJUNTÓ ${adjuntos.length} ARCHIVO${adjuntos.length === 1 ? "" : "S"} (arriba): transcríbelos en "lecturas".` : "";
   const usuario = `CONSULTA ABIERTA\n${contexto}\n\nLO QUE DICE EL MÉDICO\n${mensaje}${archivos}`;
-  const { datos, uso } = await pedirJsonOSimular(simular, SIMULADO, SISTEMA_AGENTE, usuario, ESQUEMA_AGENTE, adjuntos);
+  const { datos, uso } = await pedirJsonOSimular(simular, SIMULADO, SISTEMA_AGENTE, usuario, ESQUEMA_AGENTE, adjuntos, { interactivo: true });
   return { plan: limpiarPlan(datos), uso };
 }
