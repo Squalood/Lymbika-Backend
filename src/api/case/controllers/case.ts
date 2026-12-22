@@ -17,7 +17,11 @@ import {
   validarCita,
 } from "../utils/cita-web";
 
+import { MONTO_PRIMER_PAGO, TEXTO_POLITICA, pagoPublico } from "../utils/pago-caso";
+
 const { createCoreController } = require("@strapi/strapi").factories;
+//@ts-ignore
+const stripe = require("stripe")(process.env.STRIPE_KEY);
 
 /** Citas vigentes (no declinadas ni perdidas) de un doctor entre dos instantes. */
 async function citasDelDoctor(strapi: any, slug: string, desde: Date, hasta: Date): Promise<Date[]> {
@@ -731,7 +735,54 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
           title: t.title,
           done: Boolean(t.done),
         })),
+        pago: pagoPublico(caso),
       };
+    },
+
+    // POST /cases/by-token/:token/pago — abre Stripe Checkout por el primer pago del caso.
+    // El monto lo fija el servidor; el navegador solo manda el token.
+    async primerPago(ctx) {
+      if (excedeRateLimit(ctx.request.ip)) {
+        ctx.status = 429;
+        ctx.body = { error: { status: 429, message: "Recibimos varias solicitudes seguidas. Intenta de nuevo en unos minutos." } };
+        return;
+      }
+      const caso: any = await buscarPorToken(ctx.params.token);
+      if (!caso) return ctx.notFound("Caso no encontrado.");
+      if (caso.pagoEstado === "pagado") return ctx.badRequest("Este caso ya tiene su primer pago.");
+      const front = (process.env.CLIENT_URL ?? "").replace(/\/$/, "");
+      if (!process.env.STRIPE_KEY || !front) {
+        strapi.log.error("[case.primerPago] falta STRIPE_KEY o CLIENT_URL");
+        ctx.status = 503;
+        ctx.body = { error: { status: 503, message: "El pago en línea no está disponible ahora." } };
+        return;
+      }
+      const procedimiento = caso.medical_service?.name ?? "tu cirugía";
+      const metadata = { tipo: "caso", caso: caso.documentId, folio: caso.caseNumber };
+      const sesion = await stripe.checkout.sessions.create({
+        mode: "payment",
+        line_items: [
+          {
+            quantity: 1,
+            price_data: {
+              currency: "mxn",
+              unit_amount: MONTO_PRIMER_PAGO * 100,
+              product_data: { name: `Primer pago y valoración · ${procedimiento}`.slice(0, 250), description: TEXTO_POLITICA },
+            },
+          },
+        ],
+        client_reference_id: caso.caseNumber,
+        metadata,
+        payment_intent_data: { metadata, description: `Folio ${caso.caseNumber}` },
+        locale: "es-419",
+        success_url: `${front}/case/${ctx.params.token}?pago=ok`,
+        cancel_url: `${front}/case/${ctx.params.token}?pago=cancelado`,
+      });
+      await strapi.documents("api::case.case").update({
+        documentId: caso.documentId,
+        data: { pagoSesion: sesion.id, pagoEstado: "pendiente" } as any,
+      });
+      ctx.body = { url: sesion.url };
     },
 
     // POST /cases/by-token/:token/documents — estudios del paciente (multipart).
