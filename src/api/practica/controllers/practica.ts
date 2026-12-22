@@ -13,6 +13,7 @@ import { factories } from "@strapi/strapi";
 import { doctorDelUsuario } from "../../case/utils/alcance";
 import { miembroPorId } from "../../operacion/utils/equipo";
 import { diaLocal } from "../../case/utils/fechas";
+import { porCita } from "../utils/por-cita";
 import { HORAS_MAXIMAS, datosApertura, estadoPublico, evento, resumen, validarApertura, vencida, type Evento, type PracticaLeida } from "../utils/practica";
 
 // `as any` hasta que `strapi develop` regenere types/generated con la colección nueva.
@@ -72,6 +73,22 @@ async function tuDia(doctor: string, userId: number, ahora: Date) {
   }
 }
 
+/** Agenda de valoraciones y camino a la cirugía del doctor «por cita» (ver utils/por-cita). Nunca lanza. */
+async function agendaPorCita(doctor: string, ahora: Date) {
+  try {
+    const casos = await strapi.documents("api::case.case").findMany({
+      filters: { selected_doctor: { documentId: { $eq: doctor } }, estado: { $ne: "closed_lost" }, updatedAt: { $gte: new Date(ahora.getTime() - 400 * 86_400_000).toISOString() } },
+      fields: ["estado", "fullName", "phone", "caseNumber", "citaConsulta", "citaConfirmada", "surgeryDate", "quotePresented", "estadoContacto", "isTest"],
+      sort: ["updatedAt:desc"],
+      limit: 400,
+    } as any);
+    return porCita(casos as any, ahora);
+  } catch (e) {
+    strapi.log.warn(`[practica] por cita: ${(e as Error).message}`);
+    return { proximas: [], embudo: { valoracion: 0, decidiendo: 0, programadas: 0, operadosMes: 0 } };
+  }
+}
+
 /** Cierra la que pasó el tope de horas (el doctor olvidó cerrarla). Nunca lanza. */
 async function cerrarSiVencio(p: any, ahora: Date) {
   if (!p || !vencida(p, ahora)) return p;
@@ -107,10 +124,11 @@ export default factories.createCoreController(UID, () => ({
     if (!a) return;
     const ahora = new Date();
     const abierta = await abiertaDe(a.doctor.documentId, ahora);
-    const [ultimas, ficha, dia] = await Promise.all([
+    const [ultimas, ficha, dia, cita] = await Promise.all([
       strapi.documents(UID).findMany({ filters: { doctor: { documentId: a.doctor.documentId } } as any, sort: ["abiertaEn:desc"], populate: POPULATE as any, limit: 30 }),
       strapi.documents("api::doctor.doctor").findOne({ documentId: a.doctor.documentId, fields: ["doctorName", "slug"] as any }),
       tuDia(a.doctor.documentId, a.userId, ahora),
+      agendaPorCita(a.doctor.documentId, ahora),
     ]);
     ctx.body = {
       data: {
@@ -119,6 +137,7 @@ export default factories.createCoreController(UID, () => ({
         abierta: abierta ? resumen(abierta as PracticaLeida, ahora) : null,
         registro: ultimas.map((p: any) => resumen(p, ahora)),
         dia,
+        porCita: cita,
       },
     };
   },
