@@ -35,6 +35,8 @@ import { estructurarDictado } from "../utils/dictado";
 import { resumenPractica } from "../utils/resumen-practica";
 import { resumen as resumenDePractica } from "../../practica/utils/practica";
 import { contextoConsulta, pensarConsulta } from "../utils/agente-consulta";
+import { casosDelMedico } from "../utils/casos-medico";
+import { incluirCasosDePrueba } from "../../resumen/utils/datos";
 import type { Adjunto } from "../../operacion/utils/modelo";
 import { promises as fs } from "node:fs";
 
@@ -392,6 +394,55 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
       populate: POPULATE as any,
     });
     ctx.body = { data: r, tarea: alta?.documentId ?? null };
+  },
+
+  /**
+   * «Lo que Lymbika resuelve por ti»: los casos del médico (su ficha en `selected_doctor` o ligados
+   * a sus consultas) con cada encargo al equipo, cotización, cita y cirugía (`utils/casos-medico`).
+   * Solo lectura; sin notas internas ni tareas confidenciales. Dirección sin ficha ve los ligados
+   * a las consultas que escribió. En producción no salen los casos de prueba.
+   */
+  async casos(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const ligadas = await strapi.db.query(UID).findMany({
+      where: { $or: [{ autor: { id: a.userId } }, ...(a.doctor ? [{ doctor: { documentId: a.doctor.documentId } }] : [])], caso: { id: { $notNull: true } } },
+      select: ["id"],
+      populate: { caso: { select: ["documentId"] } },
+      orderBy: { id: "desc" },
+      limit: 300,
+    });
+    const ids = [...new Set(ligadas.map((c: any) => c.caso?.documentId).filter(Boolean))];
+    const alcance = [...(a.doctor ? [{ selected_doctor: { documentId: a.doctor.documentId } }] : []), ...(ids.length ? [{ documentId: { $in: ids } }] : [])];
+    if (!alcance.length) return (ctx.body = { data: [] });
+    const desde = new Date(Date.now() - 120 * 86_400_000).toISOString();
+    const filas = await strapi.db.query("api::case.case").findMany({
+      where: {
+        $or: alcance,
+        updatedAt: { $gte: desde },
+        // Como el resto de la operación; `$or` con null porque un caso viejo puede no tener el campo.
+        ...(incluirCasosDePrueba() ? {} : { $and: [{ $or: [{ isTest: false }, { isTest: { $null: true } }] }] }),
+      },
+      select: ["documentId", "caseNumber", "fullName", "estado", "source", "quoteAmount", "quotePresented", "quoteValidUntil", "citaConsulta", "citaConfirmada", "surgeryDate", "surgeryDateConfirmed", "updatedAt"],
+      orderBy: { updatedAt: "desc" },
+      limit: 80,
+    });
+    const tareas = filas.length
+      ? await strapi.db.query("api::tarea.tarea").findMany({
+          where: { caso: { documentId: { $in: filas.map((f: any) => f.documentId) } }, estado: { $ne: "cancelada" } },
+          select: ["titulo", "estado", "aceptacion", "vencimiento", "completadaEn", "confidencial", "origen"],
+          populate: { caso: { select: ["documentId"] }, responsable: { select: ["firstName", "username"] } },
+          orderBy: { id: "desc" },
+          limit: 600,
+        })
+      : [];
+    const porCaso = new Map<string, any[]>();
+    for (const t of tareas as any[]) {
+      const k = t.caso?.documentId;
+      if (k) porCaso.set(k, [...(porCaso.get(k) ?? []), t]);
+    }
+    const ahora = new Date();
+    ctx.body = { data: casosDelMedico(filas.map((f: any) => ({ ...f, tareas: porCaso.get(f.documentId) ?? [] })), hoyLocal(ahora), ahora).slice(0, 40) };
   },
 
   /**
