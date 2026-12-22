@@ -12,6 +12,7 @@
 import { factories } from "@strapi/strapi";
 import { doctorDelUsuario } from "../../case/utils/alcance";
 import { miembroPorId } from "../../operacion/utils/equipo";
+import { diaLocal } from "../../case/utils/fechas";
 import { HORAS_MAXIMAS, datosApertura, estadoPublico, evento, resumen, validarApertura, vencida, type Evento, type PracticaLeida } from "../utils/practica";
 
 // `as any` hasta que `strapi develop` regenere types/generated con la colección nueva.
@@ -31,6 +32,44 @@ async function doctorDe(ctx: any) {
     return null;
   }
   return { userId: user.id as number, doctor };
+}
+
+/**
+ * «Tu día» (Dr. Parra, 21-dic-2026: el botón de práctica «para algo más interesante, que no
+ * genere presión»): las citas de hoy de sus pacientes (los casos con su ficha y
+ * `citaConsulta` hoy en Juárez; sin las perdidas ni las declinadas, como la agenda de la
+ * página) y cuántas consultas lleva hoy. Son sus propios pacientes: el doctor ya los ve en
+ * «Mis pacientes». Nunca lanza: si algo falla, el día sale vacío.
+ */
+async function tuDia(doctor: string, userId: number, ahora: Date) {
+  const hoy = diaLocal(ahora);
+  const desde = new Date(ahora.getTime() - 26 * 3600_000).toISOString();
+  const hasta = new Date(ahora.getTime() + 26 * 3600_000).toISOString();
+  try {
+    const [casos, consultas] = await Promise.all([
+      strapi.documents("api::case.case").findMany({
+        filters: {
+          selected_doctor: { documentId: { $eq: doctor } },
+          citaConsulta: { $gte: desde, $lt: hasta },
+          estado: { $ne: "closed_lost" },
+          $or: [{ estadoContacto: { $null: true } }, { estadoContacto: { $ne: "declino" } }],
+        },
+        fields: ["citaConsulta", "fullName", "phone", "citaConfirmada", "caseNumber"],
+        sort: ["citaConsulta:asc"],
+        limit: 60,
+      } as any),
+      strapi.db.query("api::consulta.consulta").findMany({ where: { autor: { id: userId }, createdAt: { $gte: desde } }, select: ["createdAt"], limit: 200 }),
+    ]);
+    return {
+      citas: casos
+        .filter((c: any) => c.citaConsulta && diaLocal(c.citaConsulta) === hoy)
+        .map((c: any) => ({ caso: c.documentId, inicio: new Date(c.citaConsulta).toISOString(), paciente: String(c.fullName ?? "").trim() || null, telefono: c.phone ?? null, confirmada: Boolean(c.citaConfirmada), folio: c.caseNumber ?? null })),
+      consultas: consultas.filter((c: any) => diaLocal(c.createdAt) === hoy).length,
+    };
+  } catch (e) {
+    strapi.log.warn(`[practica] tu día: ${(e as Error).message}`);
+    return { citas: [], consultas: 0 };
+  }
 }
 
 /** Cierra la que pasó el tope de horas (el doctor olvidó cerrarla). Nunca lanza. */
@@ -68,9 +107,10 @@ export default factories.createCoreController(UID, () => ({
     if (!a) return;
     const ahora = new Date();
     const abierta = await abiertaDe(a.doctor.documentId, ahora);
-    const [ultimas, ficha] = await Promise.all([
+    const [ultimas, ficha, dia] = await Promise.all([
       strapi.documents(UID).findMany({ filters: { doctor: { documentId: a.doctor.documentId } } as any, sort: ["abiertaEn:desc"], populate: POPULATE as any, limit: 30 }),
       strapi.documents("api::doctor.doctor").findOne({ documentId: a.doctor.documentId, fields: ["doctorName", "slug"] as any }),
+      tuDia(a.doctor.documentId, a.userId, ahora),
     ]);
     ctx.body = {
       data: {
@@ -78,6 +118,7 @@ export default factories.createCoreController(UID, () => ({
         doctor: { documentId: a.doctor.documentId, nombre: (ficha as any)?.doctorName ?? a.doctor.doctorName ?? "", slug: (ficha as any)?.slug ?? null },
         abierta: abierta ? resumen(abierta as PracticaLeida, ahora) : null,
         registro: ultimas.map((p: any) => resumen(p, ahora)),
+        dia,
       },
     };
   },
