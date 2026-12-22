@@ -29,6 +29,8 @@ describe.skipIf(!(semilla() as any).fase2?.pos)("prueba 44: verdad operativa", (
     expect(hoy.fuente).toMatch(/una fila por documento/);
     const fila = r.json.data.ventas.farmacias.find((x: any) => x.farmacia === f.pos.farmacia);
     expect(fila.hoy).toEqual({ ventas: 2, monto: 350 });
+    // Fase 2: el panorama trae las contradicciones detectadas (lista, aunque esté vacía).
+    expect(Array.isArray(r.json.data.contradicciones)).toBe(true);
   });
 
   it("supervisión ve estado y operaciones, sin montos", async () => {

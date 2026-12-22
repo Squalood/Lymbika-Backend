@@ -58,6 +58,7 @@ import { quePedir } from "../utils/que-pedir";
 import { analizarAtrasadas } from "../utils/atrasadas";
 import { resolverSolas } from "../utils/deteccion";
 import { cargarCortes } from "../utils/cortes";
+import { cargarContradicciones } from "../utils/contradicciones";
 
 const PESO_PRIORIDAD: Record<string, number> = { urgente: 0, alta: 1, normal: 2 };
 const ESCALAMIENTOS: TipoEscalamiento[] = ["operativo", "clinico", "precio", "direccion", "urgencia", "contacto"];
@@ -462,10 +463,13 @@ export default {
     const listas = new Map<number, any>(filas.filter((f: any) => f.destinatario?.id).map((f: any) => [f.destinatario.id, f.contenido?.lista ?? null]));
     const supervision = m.nivel === "control";
     const puntos = leerPuntos(ajustes.puntos);
-    const [p, datos] = await Promise.all([
+    const [p0, datos, contradicciones] = await Promise.all([
       cargarPanorama(strapi, hoy, { snapshot, equipo, listas }),
       !supervision && puntos.length ? cargarDatosPuntos(strapi, hoy, snapshot) : null,
+      // Lo que el sistema cree y ya no es cierto (contradicciones.ts): solo se señala.
+      cargarContradicciones(strapi, snapshot.tareas, hoy, m.veConfidencial),
     ]);
+    const p = { ...p0, contradicciones };
     if (supervision) {
       // Supervisión ve qué se hizo y lo de farmacia (días sin venta, cajas), no el dinero.
       const sinMonto = (x: { ventas: number }) => ({ ventas: x.ventas });
