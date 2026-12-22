@@ -31,7 +31,7 @@ import type { Snapshot } from "./snapshot";
 import { ESTADOS_ABIERTOS } from "./tipos";
 import { diasAtraso } from "./vencidos";
 import { esAutomatica } from "./atrasadas";
-import { aCajaMetrica, leerCajasPOS, leerDevolucionesPOS, leerVentasPOS, metricaVentas } from "./metricas-pos";
+import { aCajaMetrica, deQueFue, leerCajasPOS, leerDevolucionesPOS, leerLineasPOS, leerVentasPOS, metricaVentas, utilidadDe, type VentaConLineas } from "./metricas-pos";
 
 export type VentaP = { fecha: string; total: number; operador: string | null; farmacia: string };
 export type CajaP = { fecha: string; estado: string; operador: string | null; cerro: string | null; farmacia: string };
@@ -50,6 +50,12 @@ export type EntradaPanorama = {
   sinPerfil: string[];
   listas: Map<number, Lista | null>;
   detalles: Map<string, DetalleTarea>;
+  /** Ventas con sus líneas (utilidad y «¿de qué fue?»). Sin ellas, esos datos no salen. */
+  lineas?: VentaConLineas[];
+  /** Fechas de pedidos dictados (`pedido_resurtido`) por farmacia de solo proveeduría. */
+  pedidos?: Map<string, string[]>;
+  /** Estudios pedidos (últimos días): tipo, laboratorio y si ya tienen resultado. */
+  estudios?: Array<{ fecha: string; tipo: string; laboratorio: string | null; conResultado: boolean }>;
 };
 
 type Suma = { ventas: number; monto: number };
@@ -75,6 +81,17 @@ export function armarPanorama(e: EntradaPanorama) {
     for (let d = desde7; d < hoy; d = sumarDias(d, 1)) if (habil(d) && !conVenta.has(d)) sinVenta.push(d);
     const cajas = e.cajas.filter((c) => c.farmacia === nombre);
     const s7 = sumar(semana);
+    // Días hábiles SEGUIDOS sin venta hasta ayer (0 si vendió hoy). La lista de
+    // arriba son días sueltos de la semana: «1 día sin venta» salía aunque
+    // hubiera vendido hoy (22-dic-2026, Consultorio 631).
+    let racha = 0;
+    if (!conVenta.has(hoy)) for (let d = sumarDias(hoy, -1); d >= desde7 && !conVenta.has(d); d = sumarDias(d, -1)) if (habil(d)) racha++;
+    // Solo proveeduría (Wiebe): pide una vez por semana; se mide desde su último pedido (POS o dictado).
+    const esProv = proveeduria.has(nombre);
+    const fechasPedido = [...conVenta, ...(e.pedidos?.get(nombre) ?? []).map(del)].sort();
+    const ultimoPedido = fechasPedido.length ? fechasPedido[fechasPedido.length - 1] : null;
+    const diasDesdePedido = ultimoPedido ? Math.round((Date.parse(`${hoy}T12:00:00Z`) - Date.parse(`${ultimoPedido}T12:00:00Z`)) / 86400000) : null;
+    const lineas = e.lineas?.filter((v) => v.farmacia === nombre);
     return {
       farmacia: nombre,
       soloProveeduria: proveeduria.has(nombre),
@@ -83,8 +100,22 @@ export function armarPanorama(e: EntradaPanorama) {
       semana: s7,
       ticketPromedio: s7.ventas ? Math.round(s7.monto / s7.ventas) : 0,
       diasSinVenta: sinVenta,
+      rachaSinVenta: esProv ? 0 : racha,
+      cadencia: esProv ? ("semanal" as const) : ("diaria" as const),
+      ultimoPedido: esProv ? ultimoPedido : null,
+      diasDesdePedido: esProv ? diasDesdePedido : null,
+      // Sin ningún pedido registrado en la ventana también es atraso: no hay con qué saber que sí pidió.
+      pedidoAtrasado: esProv ? diasDesdePedido == null || diasDesdePedido > 7 : false,
       cajaAbiertaHoy: cajas.some((c) => del(c.fecha) === hoy),
       cajasSinCorte: cajas.filter((c) => c.estado === "Abierta" && del(c.fecha) < hoy).length,
+      utilidad: lineas
+        ? {
+            hoy: utilidadDe(lineas.filter((v) => del(v.fecha) === hoy)),
+            ayer: utilidadDe(lineas.filter((v) => del(v.fecha) === ayer)),
+            semana: utilidadDe(lineas.filter((v) => del(v.fecha) >= desde7)),
+          }
+        : null,
+      deQueFue: lineas ? deQueFue(lineas.filter((v) => del(v.fecha) >= desde7)) : [],
     };
   });
   const totales = (xs: VentaP[]) => ({
@@ -93,6 +124,10 @@ export function armarPanorama(e: EntradaPanorama) {
     semana: sumar(xs.filter((v) => del(v.fecha) >= desde7)),
   });
   const total = totales(e.ventas.filter((v) => !proveeduria.has(v.farmacia)));
+  const lineasLymbika = e.lineas?.filter((v) => !proveeduria.has(v.farmacia));
+  const utilidadTotal = lineasLymbika
+    ? { hoy: utilidadDe(lineasLymbika.filter((v) => del(v.fecha) === hoy)), ayer: utilidadDe(lineasLymbika.filter((v) => del(v.fecha) === ayer)), semana: utilidadDe(lineasLymbika.filter((v) => del(v.fecha) >= desde7)) }
+    : null;
   // Lo que se vendió en farmacias que Lymbika solo surte: sirve para ver cuánto se mueve y cuánto surtir.
   const consumo = proveeduria.size ? totales(e.ventas.filter((v) => proveeduria.has(v.farmacia))) : null;
 
@@ -148,6 +183,7 @@ export function armarPanorama(e: EntradaPanorama) {
     casosSinSiguienteAccion: abiertos.filter((c) => !c.nextAction).length,
     cirugiasProximas7: abiertos.filter((c) => c.surgeryDate && c.surgeryDate >= hoy && c.surgeryDate <= sumarDias(hoy, 7)).length,
     registros7,
+    estudios7: resumirEstudios((e.estudios ?? []).filter((x) => del(x.fecha) >= desde7)),
   };
 
   // ── Equipo y lo no cumplido ──────────────────────────────────────────
@@ -180,7 +216,7 @@ export function armarPanorama(e: EntradaPanorama) {
 
   return {
     fecha: hoy,
-    ventas: { total, consumo, farmacias },
+    ventas: { total, consumo, farmacias, utilidad: utilidadTotal },
     personalCaja,
     pacientes,
     equipo,
@@ -190,12 +226,24 @@ export function armarPanorama(e: EntradaPanorama) {
   };
 }
 
+/** Estudios por tipo y por laboratorio (a quién le mandamos más), sin datos clínicos. */
+function resumirEstudios(xs: Array<{ tipo: string; laboratorio: string | null; conResultado: boolean }>) {
+  const porTipo: Record<string, number> = {};
+  const porLaboratorio: Record<string, number> = {};
+  for (const x of xs) {
+    porTipo[x.tipo] = (porTipo[x.tipo] ?? 0) + 1;
+    const lab = x.laboratorio ?? "Sin laboratorio";
+    porLaboratorio[lab] = (porLaboratorio[lab] ?? 0) + 1;
+  }
+  return { total: xs.length, conResultado: xs.filter((x) => x.conResultado).length, porTipo, porLaboratorio };
+}
+
 /** Lee lo que armarPanorama necesita, en paralelo (una sola ida a la base por colección). */
 export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot: Snapshot; equipo: Miembro[]; listas: Map<number, Lista | null> }) {
   const desde = `${sumarDias(hoy, -8)}T00:00:00.000Z`;
   const vencidas = base.snapshot.tareas.filter((t) => abierta(t.estado) && diasAtraso(t, hoy) > 0).map((t) => t.documentId);
   const enEquipo = new Set(base.equipo.map((m) => m.id));
-  const [farmacias, lecturaVentas, lecturaCajas, consultas, detalles, cuentas, lecturaDevs] = await Promise.all([
+  const [farmacias, lecturaVentas, lecturaCajas, consultas, detalles, cuentas, lecturaDevs, lineas, pedidosDictados, estudios] = await Promise.all([
     strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { estado: "activo" }, select: ["nombre", "soloProveeduria"], limit: 200 }),
     // Una fila por documento (metricas-pos.ts): draft & publish dejaba cada venta y caja al doble.
     leerVentasPOS(strapi, desde),
@@ -207,6 +255,9 @@ export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot:
     // sin horas de jornada o con rol solo de POS (cajeros).
     strapi.db.query("plugin::users-permissions.user").findMany({ where: { blocked: { $ne: true }, role: { type: { $notIn: ["authenticated", "public"] } } }, select: [...CAMPOS_USUARIO, "nivelEquipo"], populate: { role: { select: ["name"] }, doctor: { select: ["id"] } }, limit: 500 }).catch(() => []),
     leerDevolucionesPOS(strapi, desde),
+    leerLineasPOS(strapi, desde),
+    strapi.db.query("api::actividad.actividad").findMany({ where: { tipoRegistro: "pedido_resurtido", fecha: { $gte: `${sumarDias(hoy, -30)}T00:00:00.000Z` } }, select: ["fecha", "datos"], limit: 2000 }).catch(() => []),
+    strapi.db.query("api::estudio.estudio").findMany({ where: { createdAt: { $gte: desde } }, select: ["createdAt", "tipo", "proveedor", "estado"], populate: { laboratorio: { select: ["name"] } }, limit: 2000 }).catch(() => []),
   ]);
   const iso = (v: any) => new Date(v).toISOString();
   const doctores = new Set<number>(cuentas.filter((u: any) => u.doctor).map((u: any) => u.id));
@@ -221,6 +272,13 @@ export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot:
     ayer: metricaVentas({ ...entradaVerdad, desde: sumarDias(hoy, -1), hasta: sumarDias(hoy, -1) }),
     semana: metricaVentas({ ...entradaVerdad, desde: sumarDias(hoy, -6), hasta: hoy }),
   };
+  // Pedidos dictados por farmacia de solo proveeduría: el registro trae el punto como lo dijo quien lo registró.
+  const sinAcento = (t: string) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const pedidos = new Map<string, string[]>();
+  for (const nombre of proveeduriaNombres) {
+    const clave = sinAcento(nombre).split(/\s+/).filter((w: string) => w.length > 3 && !["farmacia", "healthcare", "lymbika"].includes(w));
+    pedidos.set(nombre, pedidosDictados.filter((r: any) => clave.some((w: string) => sinAcento(String(r.datos?.punto ?? "")).includes(w))).map((r: any) => iso(r.fecha)));
+  }
   return { ...armarPanorama({
     hoy,
     farmacias: farmacias.map((f: any) => f.nombre ?? "Farmacia"),
@@ -235,5 +293,8 @@ export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot:
     sinPerfil: cuentas.filter((u: any) => !enEquipo.has(u.id) && u.nivelEquipo !== "direccion" && !u.doctor).map((u: any) => `${nombreDeUsuario(u)}${u.role?.name ? ` (${u.role.name})` : ""}`),
     listas: base.listas,
     detalles: new Map(detalles.map((d: any) => [d.documentId, { motivo: d.motivo ?? null, criterio: d.criterio ?? null }])),
+    lineas,
+    pedidos,
+    estudios: estudios.map((x: any) => ({ fecha: iso(x.createdAt), tipo: String(x.tipo ?? "Estudio"), laboratorio: x.laboratorio?.name ?? x.proveedor ?? null, conResultado: x.estado === "resultado_recibido" })),
   }), verdad };
 }
