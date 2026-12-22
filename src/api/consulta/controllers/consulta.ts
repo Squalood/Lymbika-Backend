@@ -31,6 +31,8 @@ import {
   recetasPorDiagnostico,
 } from "../utils/consulta";
 import { estructurarDictado } from "../utils/dictado";
+import { resumenPractica } from "../utils/resumen-practica";
+import { resumen as resumenDePractica } from "../../practica/utils/practica";
 import { contextoConsulta, pensarConsulta } from "../utils/agente-consulta";
 import type { Adjunto } from "../../operacion/utils/modelo";
 import { promises as fs } from "node:fs";
@@ -219,6 +221,33 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
         cobros: consultas.map((s: any) => ({ documentId: s.documentId, nombre: s.medical_service?.name ?? "Consulta", precio: s.price })),
       },
     };
+  },
+
+  /**
+   * «Tu clínica virtual»: cifras del doctor (consultas, pacientes, recetas, envíos a farmacia,
+   * citas que llegaron por la página y horas de práctica), este mes contra el anterior, y sus
+   * consultas por semana (8). Solo lo suyo; dirección sin ficha ve las consultas que escribió.
+   */
+  async resumen(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const ahora = new Date();
+    const desde = new Date(ahora.getTime() - 120 * 86_400_000).toISOString();
+    const [consultas, citas, practicas] = await Promise.all([
+      strapi.db.query(UID).findMany({
+        where: { $or: [{ autor: { id: a.userId } }, ...(a.doctor ? [{ doctor: { documentId: a.doctor.documentId } }] : [])], createdAt: { $gte: desde } },
+        select: ["fecha", "createdAt", "pacienteNombre", "pacienteTelefono", "pedidoEstado", "receta"],
+        limit: 3000,
+      }),
+      a.doctor
+        ? strapi.db.query("api::case.case").findMany({ where: { selected_doctor: { documentId: a.doctor.documentId }, source: "farmacia_cita", createdAt: { $gte: desde } }, select: ["createdAt"], limit: 2000 })
+        : Promise.resolve([]),
+      a.doctor
+        ? strapi.documents("api::practica.practica").findMany({ filters: { doctor: { documentId: a.doctor.documentId }, abiertaEn: { $gte: desde } } as any, limit: 500 })
+        : Promise.resolve([]),
+    ]);
+    const conMinutos = (practicas as any[]).map((p) => ({ abiertaEn: p.abiertaEn, minutos: resumenDePractica(p, ahora).minutos }));
+    ctx.body = { data: resumenPractica(consultas as any[], citas as any[], conMinutos, ahora) };
   },
 
   async crear(ctx) {
