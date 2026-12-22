@@ -3,6 +3,7 @@
 import { manejarOrden, EVENTOS_DE_ORDEN } from '../handlers/orders';
 import { manejarSuscripcion, EVENTOS_DE_SUSCRIPCION } from '../handlers/subscriptions';
 import type { Resultado } from '../handlers/orders';
+import { manejarPagoCaso, EVENTOS_DE_CASO, esPagoDeCaso } from '../handlers/casos';
 
 //@ts-ignore
 const stripe = require('stripe')(process.env.STRIPE_KEY);
@@ -25,7 +26,7 @@ const EVENTO_UID = 'api::stripe-event.stripe-event' as any;
  * órdenes se quedarán en `pending` para siempre: con esos métodos el evento
  * `completed` llega cuando el cliente imprime el voucher, no cuando paga.
  */
-const EVENTOS = new Set<string>([...EVENTOS_DE_ORDEN, ...EVENTOS_DE_SUSCRIPCION]);
+const EVENTOS = new Set<string>([...EVENTOS_DE_ORDEN, ...EVENTOS_DE_SUSCRIPCION, ...EVENTOS_DE_CASO]);
 
 // ── Idempotencia ─────────────────────────────────────────────────────────────
 
@@ -146,6 +147,11 @@ export default {
  * cuenta — así ninguno procesa lo que no es suyo si se le llama por error.
  */
 async function despachar(evento: any): Promise<Resultado> {
+  // Primer pago de un caso (metadata.tipo = 'caso'): va antes que las órdenes, que tratan toda
+  // sesión `payment` sin metadata como compra.
+  if (EVENTOS_DE_CASO.has(evento.type) && esPagoDeCaso(evento.data?.object)) {
+    return manejarPagoCaso(evento);
+  }
   if (evento.type === 'checkout.session.completed') {
     const modo = evento.data?.object?.mode;
     return modo === 'subscription' ? manejarSuscripcion(evento) : manejarOrden(evento);

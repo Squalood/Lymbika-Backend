@@ -266,6 +266,24 @@
     },
     "citaConsulta": {
       "type": "datetime"
+    },
+    "pagoEstado": {
+      "type": "enumeration",
+      "enum": [
+        "pendiente",
+        "pagado",
+        "reembolsado"
+      ]
+    },
+    "pagoMonto": {
+      "type": "decimal"
+    },
+    "pagoFecha": {
+      "type": "datetime"
+    },
+    "pagoSesion": {
+      "type": "string",
+      "private": true
     }
   }
 }

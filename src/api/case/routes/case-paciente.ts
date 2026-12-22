@@ -33,6 +33,13 @@ export default {
       handler: 'case.porToken',
       config: { auth: false, policies: [], middlewares: [] },
     },
+    // Primer pago ($899, incluye la valoración) con Stripe Checkout. Autoriza el token del caso.
+    {
+      method: 'POST',
+      path: '/cases/by-token/:token/pago',
+      handler: 'case.primerPago',
+      config: { auth: false, policies: [], middlewares: [] },
+    },
     {
       method: 'POST',
       path: '/cases/by-token/:token/documents',
