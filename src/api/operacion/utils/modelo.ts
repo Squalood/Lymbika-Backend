@@ -71,19 +71,38 @@ function contenidoUsuario(usuario: string, adjuntos: Adjunto[]) {
   ];
 }
 
-export async function pedirJson(sistema: string, usuario: string, esquema: Record<string, unknown>, adjuntos: Adjunto[] = []): Promise<{ datos: unknown; uso: UsoModelo }> {
+/**
+ * Para lo que el médico espera con la pantalla abierta (consulta, dictado): `interactivo` usa
+ * esfuerzo bajo (CONSULTA_ESFUERZO, por omisión "low"), un tope de CONSULTA_TIMEOUT_MS (35 s)
+ * sin reintento, y con CONSULTA_RAPIDO=1 el modo rápido (cuesta el doble). 22-dic-2026, Dr. Parra:
+ * «tarda más en pensar que lo que yo escribo la nota»: con "medium" y un reintento podía pasar
+ * de 90 s y la pantalla se rendía sin llenar nada.
+ */
+export type OpcionesPedido = { interactivo?: boolean };
+const NIVELES = ["low", "medium", "high", "xhigh", "max"];
+const esfuerzoConsulta = () => {
+  const e = process.env.CONSULTA_ESFUERZO?.trim();
+  return (NIVELES.includes(e ?? "") ? e : "low") as "low" | "medium" | "high" | "xhigh" | "max";
+};
+const timeoutConsulta = () => Math.max(5_000, Number(process.env.CONSULTA_TIMEOUT_MS) || 35_000);
+
+export async function pedirJson(sistema: string, usuario: string, esquema: Record<string, unknown>, adjuntos: Adjunto[] = [], op: OpcionesPedido = {}): Promise<{ datos: unknown; uso: UsoModelo }> {
   const client = clienteAnthropic();
   const modelo = modeloPlaneador();
   const inicio = Date.now();
-  const r = await client.beta.messages.create({
-    model: modelo,
-    max_tokens: 16_000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    system: [{ type: "text", text: sistema, cache_control: { type: "ephemeral" } }],
-    output_config: { effort: esfuerzo(), format: { type: "json_schema", schema: esquema } },
-    messages: [{ role: "user", content: contenidoUsuario(usuario, adjuntos) }],
-  });
+  const r = await client.beta.messages.create(
+    {
+      model: modelo,
+      max_tokens: 16_000,
+      betas: ["server-side-fallback-2026-07-01"],
+      fallbacks: "default",
+      system: [{ type: "text", text: sistema, cache_control: { type: "ephemeral" } }],
+      output_config: { effort: op.interactivo ? esfuerzoConsulta() : esfuerzo(), format: { type: "json_schema", schema: esquema } },
+      messages: [{ role: "user", content: contenidoUsuario(usuario, adjuntos) }],
+      ...(op.interactivo && process.env.CONSULTA_RAPIDO === "1" ? { speed: "fast" as const } : {}),
+    },
+    op.interactivo ? { timeout: timeoutConsulta(), maxRetries: 0 } : undefined,
+  );
   const uso: UsoModelo = {
     modelo,
     entrada: r.usage.input_tokens,
@@ -121,6 +140,7 @@ export async function pedirJsonOSimular(
   usuario: string,
   esquema: Record<string, unknown>,
   adjuntos: Adjunto[] = [],
+  op: OpcionesPedido = {},
 ): Promise<{ datos: unknown; uso: UsoModelo | null }> {
   const s = process.env.NODE_ENV === "production" ? null : (simular ?? null);
   if (s === "falla") throw new ModeloNoDisponible("Falla simulada del modelo.");
@@ -129,5 +149,5 @@ export async function pedirJsonOSimular(
     throw new ModeloNoDisponible("El modelo tardó demasiado (simulado).");
   }
   if (s === "ok") return { datos: simulado(), uso: null };
-  return pedirJson(sistema, usuario, esquema, adjuntos);
+  return pedirJson(sistema, usuario, esquema, adjuntos, op);
 }
