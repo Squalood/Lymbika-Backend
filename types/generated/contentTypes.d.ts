@@ -896,10 +896,6 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
       'plugin::users-permissions.user'
     >;
     nextReviewDate: Schema.Attribute.Date;
-    pagoEstado: Schema.Attribute.Enumeration<['pendiente', 'pagado', 'reembolsado']>;
-    pagoFecha: Schema.Attribute.DateTime;
-    pagoMonto: Schema.Attribute.Decimal;
-    pagoSesion: Schema.Attribute.String & Schema.Attribute.Private;
     originDetail: Schema.Attribute.String;
     originType: Schema.Attribute.Enumeration<
       [
@@ -913,6 +909,12 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
         'pending',
       ]
     >;
+    pagoEstado: Schema.Attribute.Enumeration<
+      ['pendiente', 'pagado', 'reembolsado']
+    >;
+    pagoFecha: Schema.Attribute.DateTime;
+    pagoMonto: Schema.Attribute.Decimal;
+    pagoSesion: Schema.Attribute.String & Schema.Attribute.Private;
     patientLink: Schema.Attribute.String;
     patientNextStep: Schema.Attribute.Text;
     phone: Schema.Attribute.String & Schema.Attribute.Required;
@@ -2200,6 +2202,7 @@ export interface ApiOperacionAjusteOperacion extends Struct.SingleTypeSchema {
     draftAndPublish: false;
   };
   attributes: {
+    acuerdos: Schema.Attribute.JSON;
     correoRutinas: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &

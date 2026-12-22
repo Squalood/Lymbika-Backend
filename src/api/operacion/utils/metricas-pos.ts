@@ -274,7 +274,19 @@ export const aCajaMetrica = (c: any): CajaMetrica => ({
 
 // ── Líneas de venta (utilidad y «¿de qué fue?») ─────────────────────────────
 
-export type LineaPOS = { nombre: string; tipo: string; cantidad: number; precio: number; costo: number | null; totalLinea: number };
+export type LineaPOS = {
+  nombre: string;
+  tipo: string;
+  cantidad: number;
+  precio: number;
+  costo: number | null;
+  totalLinea: number;
+  /** Médico de la tarifa (service-rate) si la línea es su consulta o procedimiento: ese cobro es suyo. */
+  doctorId?: string | null;
+  doctorNombre?: string | null;
+  /** Tipo del servicio médico de la tarifa: consultation, procedure o study. */
+  servicioTipo?: string | null;
+};
 export type VentaConLineas = { fecha: string; farmacia: string; total: number; esProveedor: boolean; managementFee: number | null; lineas: LineaPOS[] };
 
 /**
@@ -289,7 +301,10 @@ export async function leerLineasPOS(strapi: any, desdeIso: string): Promise<Vent
     .findMany({
       where: { fecha: { $gte: desdeIso } },
       select: ["id", ...CAMPOS_VERSION, "fecha", "total", "estado", "esProveedor", "managementFee"],
-      populate: { pharmacies: { select: ["nombre"] }, venta: true },
+      populate: {
+        pharmacies: { select: ["nombre"] },
+        venta: { populate: { service_rate: { select: ["id"], populate: { doctor: { select: ["documentId", "doctorName"] }, medical_service: { select: ["type"] } } } } },
+      },
       limit: 20000,
     })
     .catch(() => []);
@@ -308,47 +323,67 @@ export async function leerLineasPOS(strapi: any, desdeIso: string): Promise<Vent
         precio: num(l.unitPrice),
         costo: l.unitCost == null || l.unitCost === "" ? null : num(l.unitCost),
         totalLinea: l.totalLine == null ? num(l.unitPrice) * (num(l.quantity) || 1) : num(l.totalLine),
+        doctorId: l.service_rate?.doctor?.documentId ?? null,
+        doctorNombre: l.service_rate?.doctor?.doctorName ?? null,
+        servicioTipo: l.service_rate?.medical_service?.type ?? null,
       })),
     }));
 }
 
-export type Utilidad = { venta: number; utilidad: number; margen: number | null; sinCosto: number };
+export type Utilidad = { venta: number; utilidad: number; margen: number | null; sinCosto: number; administrado: number; sinAcuerdo: number };
+
+/** Cuota de Lymbika por una línea de médico (acuerdos.ts); se inyecta para no acoplar este archivo a los acuerdos. */
+export type CuotaMedico = (l: LineaPOS) => number | null;
 
 /**
- * Utilidad estimada de un grupo de ventas:
- * - venta de proveedor (consulta o servicio de un médico): lo de Lymbika es su
- *   comisión (`managementFee`), no el cobro completo; sin comisión, va a «sin costo»;
- * - producto: (precio − costo) × cantidad; sin costo capturado, a «sin costo».
+ * Utilidad estimada de Lymbika en un grupo de ventas (22-dic-2026, Dr. Parra:
+ * «no nos quedamos con lo del doc»; Lymbika administra su cobro):
+ * - línea de un médico (consulta o procedimiento con su tarifa): el cobro es
+ *   suyo y va a «administrado»; lo de Lymbika es la cuota del acuerdo
+ *   (`cuota`); sin acuerdo capturado, va a «sinAcuerdo»;
+ * - venta de proveedor sin línea de médico: lo de Lymbika es `managementFee`;
+ *   el resto es administrado;
+ * - producto: (precio − costo) × cantidad; sin costo capturado, a «sinCosto».
  * Es estimada: el POS guarda el precio con IVA y el costo como se capturó.
  */
-export function utilidadDe(ventas: VentaConLineas[]): Utilidad {
+export function utilidadDe(ventas: VentaConLineas[], cuota?: CuotaMedico): Utilidad {
   let venta = 0;
   let utilidad = 0;
   let sinCosto = 0;
+  let administrado = 0;
+  let sinAcuerdo = 0;
   let base = 0;
+  let deProductos = 0;
   for (const v of ventas) {
     venta += v.total;
-    if (v.esProveedor) {
-      if (v.managementFee == null) sinCosto += v.total;
-      else {
-        utilidad += v.managementFee;
-        base += v.total;
-      }
+    const delMedico = v.lineas.filter((l) => l.doctorId || l.doctorNombre);
+    if (v.esProveedor && !delMedico.length) {
+      administrado += v.total;
+      if (v.managementFee != null) utilidad += v.managementFee;
       continue;
     }
     for (const l of v.lineas) {
+      if (l.doctorId || l.doctorNombre) {
+        administrado += l.totalLinea;
+        const c = cuota ? cuota(l) : null;
+        if (c == null) sinAcuerdo += l.totalLinea;
+        else utilidad += c;
+        continue;
+      }
       if (l.costo == null) sinCosto += l.totalLinea;
       else {
         utilidad += (l.precio - l.costo) * l.cantidad;
+        deProductos += (l.precio - l.costo) * l.cantidad;
         base += l.totalLinea;
       }
     }
   }
-  return { venta: r2(venta), utilidad: r2(utilidad), margen: base > 0 ? Math.round((utilidad / base) * 1000) / 10 : null, sinCosto: r2(sinCosto) };
+  // Margen de farmacia: solo productos con costo. Lo administrado no es venta propia y las cuotas no tienen costo.
+  return { venta: r2(venta), utilidad: r2(utilidad), margen: base > 0 ? Math.round((deProductos / base) * 1000) / 10 : null, sinCosto: r2(sinCosto), administrado: r2(administrado), sinAcuerdo: r2(sinAcuerdo) };
 }
 
-/** Las `n` líneas que más vendieron (por nombre), con su utilidad si hay costo. */
-export function deQueFue(ventas: VentaConLineas[], n = 5) {
+/** Las `n` líneas que más vendieron (por nombre), con lo que le queda a Lymbika si se sabe. */
+export function deQueFue(ventas: VentaConLineas[], n = 5, cuota?: CuotaMedico) {
   const por = new Map<string, { nombre: string; cantidad: number; venta: number; utilidad: number | null }>();
   for (const v of ventas) {
     for (const l of v.lineas) {
@@ -356,8 +391,18 @@ export function deQueFue(ventas: VentaConLineas[], n = 5) {
       const f = por.get(k) ?? { nombre: l.nombre, cantidad: 0, venta: 0, utilidad: 0 };
       f.cantidad += l.cantidad;
       f.venta += l.totalLinea;
-      // En venta de proveedor la línea no tiene costo: la utilidad es la comisión de toda la venta.
-      const u = v.esProveedor ? (v.managementFee != null && v.lineas.length === 1 ? v.managementFee : null) : l.costo != null ? (l.precio - l.costo) * l.cantidad : null;
+      const u =
+        l.doctorId || l.doctorNombre
+          ? cuota
+            ? cuota(l)
+            : null
+          : v.esProveedor
+            ? v.managementFee != null && v.lineas.length === 1
+              ? v.managementFee
+              : null
+            : l.costo != null
+              ? (l.precio - l.costo) * l.cantidad
+              : null;
       f.utilidad = f.utilidad == null || u == null ? null : f.utilidad + u;
       por.set(k, f);
     }

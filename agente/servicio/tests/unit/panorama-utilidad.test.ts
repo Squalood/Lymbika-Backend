@@ -63,7 +63,8 @@ describe("utilidad", () => {
     expect(u.venta).toBe(1500);
     expect(u.utilidad).toBe(240 + 80);
     expect(u.sinCosto).toBe(100);
-    expect(u.margen).toBe(22.9); // 320 / (1200 + 200)
+    expect(u.margen).toBe(40); // margen de farmacia: 80 / 200 (la consulta es dinero administrado)
+    expect(u.administrado).toBe(1200);
   });
   it("«¿de qué fue?» ordena por venta y da la utilidad de la consulta", () => {
     const top = deQueFue(lineas);
@@ -89,5 +90,43 @@ describe("estudios", () => {
       }),
     );
     expect(p.pacientes.estudios7).toEqual({ total: 2, conResultado: 1, porTipo: { "Biometría hemática": 2 }, porLaboratorio: { "Lab A": 1, "Lab B": 1 } });
+  });
+});
+
+import { ACUERDOS_INICIALES, cuotaDeLinea, liquidar, normalizarAcuerdos } from "../../../../src/api/operacion/utils/acuerdos.ts";
+
+describe("acuerdos con los médicos del 631", () => {
+  const consulta = (doctor: string, fecha = "2026-12-17T17:00:00.000Z"): VentaConLineas => ({
+    fecha,
+    farmacia: "Consultorio 631",
+    total: 1200,
+    esProveedor: false,
+    managementFee: null,
+    lineas: [{ nombre: `Consulta ${doctor}`, tipo: "service", cantidad: 1, precio: 1200, costo: null, totalLinea: 1200, doctorId: null, doctorNombre: doctor, servicioTipo: "consultation" }],
+  });
+  const cuota = (l: any) => cuotaDeLinea(ACUERDOS_INICIALES, l);
+
+  it("$200 por consulta a cada médico; la consulta es suya (administrada)", () => {
+    const u = utilidadDe([consulta("Dr. Uno"), consulta("Dr. Uno")], cuota);
+    expect(u).toMatchObject({ venta: 2400, utilidad: 400, administrado: 2400, sinAcuerdo: 0, sinCosto: 0 });
+  });
+
+  it("la Dra. Iracheta tiene otro acuerdo: sin capturar, no se inventa", () => {
+    const u = utilidadDe([consulta("Dra. Karen Iracheta")], cuota);
+    expect(u).toMatchObject({ utilidad: 0, administrado: 1200, sinAcuerdo: 1200 });
+  });
+
+  it("liquidación por médico: cobrado, cuota de Lymbika y lo que le toca", () => {
+    const l = liquidar(ACUERDOS_INICIALES, [consulta("Dr. Uno"), consulta("Dr. Uno"), consulta("Dra. Karen Iracheta"), { ...consulta("Dr. Fuera"), farmacia: "Otra farmacia" }]);
+    expect(l).toEqual([
+      { doctor: "Dr. Uno", consultas: 2, procedimientos: 0, cobrado: 2400, cuotaLymbika: 400, aLiquidar: 2000, falta: null },
+      { doctor: "Dra. Karen Iracheta", consultas: 1, procedimientos: 0, cobrado: 1200, cuotaLymbika: null, aLiquidar: null, falta: "Falta capturar su cuota por consulta" },
+    ]);
+  });
+
+  it("un acuerdo capturado para la Dra. Iracheta se respeta y los montos se validan", () => {
+    const a = normalizarAcuerdos({ ...ACUERDOS_INICIALES, medicos: [{ nombre: "Iracheta", cuotaConsulta: 100 }] });
+    expect(liquidar(a, [consulta("Dra. Karen Iracheta")])[0]).toMatchObject({ cuotaLymbika: 100, aLiquidar: 1100 });
+    expect(() => normalizarAcuerdos({ cuotaConsulta: -5 })).toThrow();
   });
 });

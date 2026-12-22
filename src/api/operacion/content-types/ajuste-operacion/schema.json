@@ -27,6 +27,9 @@
     },
     "puntos": {
       "type": "json"
+    },
+    "acuerdos": {
+      "type": "json"
     }
   }
 }

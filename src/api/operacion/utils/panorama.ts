@@ -31,6 +31,7 @@ import type { Snapshot } from "./snapshot";
 import { ESTADOS_ABIERTOS } from "./tipos";
 import { diasAtraso } from "./vencidos";
 import { esAutomatica } from "./atrasadas";
+import { ACUERDOS_INICIALES, cuotaDeLinea, liquidar, normalizarAcuerdos, type Acuerdos } from "./acuerdos";
 import { aCajaMetrica, deQueFue, leerCajasPOS, leerDevolucionesPOS, leerLineasPOS, leerVentasPOS, metricaVentas, utilidadDe, type VentaConLineas } from "./metricas-pos";
 
 export type VentaP = { fecha: string; total: number; operador: string | null; farmacia: string };
@@ -54,6 +55,8 @@ export type EntradaPanorama = {
   lineas?: VentaConLineas[];
   /** Fechas de pedidos dictados (`pedido_resurtido`) por farmacia de solo proveeduría. */
   pedidos?: Map<string, string[]>;
+  /** Acuerdos con los médicos que Lymbika administra (cuota por consulta/procedimiento). */
+  acuerdos?: Acuerdos;
   /** Estudios pedidos (últimos días): tipo, laboratorio y si ya tienen resultado. */
   estudios?: Array<{ fecha: string; tipo: string; laboratorio: string | null; conResultado: boolean }>;
 };
@@ -67,6 +70,9 @@ const nombreCaja = (s: string | null) => (s ?? "").trim().replace(/\s+/g, " ") |
 
 export function armarPanorama(e: EntradaPanorama) {
   const { hoy, snapshot: s } = e;
+  const acuerdos = e.acuerdos ?? ACUERDOS_INICIALES;
+  const cuota = (l: Parameters<typeof cuotaDeLinea>[1]) => cuotaDeLinea(acuerdos, l);
+  const inicioMes = `${hoy.slice(0, 8)}01`;
   const ayer = sumarDias(hoy, -1);
   const desde7 = sumarDias(hoy, -6);
   const del = (fecha: string) => diaLocal(fecha);
@@ -110,12 +116,12 @@ export function armarPanorama(e: EntradaPanorama) {
       cajasSinCorte: cajas.filter((c) => c.estado === "Abierta" && del(c.fecha) < hoy).length,
       utilidad: lineas
         ? {
-            hoy: utilidadDe(lineas.filter((v) => del(v.fecha) === hoy)),
-            ayer: utilidadDe(lineas.filter((v) => del(v.fecha) === ayer)),
-            semana: utilidadDe(lineas.filter((v) => del(v.fecha) >= desde7)),
+            hoy: utilidadDe(lineas.filter((v) => del(v.fecha) === hoy), cuota),
+            ayer: utilidadDe(lineas.filter((v) => del(v.fecha) === ayer), cuota),
+            semana: utilidadDe(lineas.filter((v) => del(v.fecha) >= desde7), cuota),
           }
         : null,
-      deQueFue: lineas ? deQueFue(lineas.filter((v) => del(v.fecha) >= desde7)) : [],
+      deQueFue: lineas ? deQueFue(lineas.filter((v) => del(v.fecha) >= desde7), 5, cuota) : [],
     };
   });
   const totales = (xs: VentaP[]) => ({
@@ -126,7 +132,11 @@ export function armarPanorama(e: EntradaPanorama) {
   const total = totales(e.ventas.filter((v) => !proveeduria.has(v.farmacia)));
   const lineasLymbika = e.lineas?.filter((v) => !proveeduria.has(v.farmacia));
   const utilidadTotal = lineasLymbika
-    ? { hoy: utilidadDe(lineasLymbika.filter((v) => del(v.fecha) === hoy)), ayer: utilidadDe(lineasLymbika.filter((v) => del(v.fecha) === ayer)), semana: utilidadDe(lineasLymbika.filter((v) => del(v.fecha) >= desde7)) }
+    ? { hoy: utilidadDe(lineasLymbika.filter((v) => del(v.fecha) === hoy), cuota), ayer: utilidadDe(lineasLymbika.filter((v) => del(v.fecha) === ayer), cuota), semana: utilidadDe(lineasLymbika.filter((v) => del(v.fecha) >= desde7), cuota) }
+    : null;
+  // Liquidación por médico (honorarios: el controller la quita a supervisión).
+  const liquidacion = e.lineas
+    ? { farmacia: acuerdos.farmacia, semana: liquidar(acuerdos, e.lineas.filter((v) => del(v.fecha) >= desde7)), mes: liquidar(acuerdos, e.lineas.filter((v) => del(v.fecha) >= inicioMes)) }
     : null;
   // Lo que se vendió en farmacias que Lymbika solo surte: sirve para ver cuánto se mueve y cuánto surtir.
   const consumo = proveeduria.size ? totales(e.ventas.filter((v) => proveeduria.has(v.farmacia))) : null;
@@ -216,7 +226,7 @@ export function armarPanorama(e: EntradaPanorama) {
 
   return {
     fecha: hoy,
-    ventas: { total, consumo, farmacias, utilidad: utilidadTotal },
+    ventas: { total, consumo, farmacias, utilidad: utilidadTotal, liquidacion },
     personalCaja,
     pacientes,
     equipo,
@@ -243,7 +253,7 @@ export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot:
   const desde = `${sumarDias(hoy, -8)}T00:00:00.000Z`;
   const vencidas = base.snapshot.tareas.filter((t) => abierta(t.estado) && diasAtraso(t, hoy) > 0).map((t) => t.documentId);
   const enEquipo = new Set(base.equipo.map((m) => m.id));
-  const [farmacias, lecturaVentas, lecturaCajas, consultas, detalles, cuentas, lecturaDevs, lineas, pedidosDictados, estudios] = await Promise.all([
+  const [farmacias, lecturaVentas, lecturaCajas, consultas, detalles, cuentas, lecturaDevs, lineas, acuerdosGuardados, pedidosDictados, estudios] = await Promise.all([
     strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { estado: "activo" }, select: ["nombre", "soloProveeduria"], limit: 200 }),
     // Una fila por documento (metricas-pos.ts): draft & publish dejaba cada venta y caja al doble.
     leerVentasPOS(strapi, desde),
@@ -255,7 +265,9 @@ export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot:
     // sin horas de jornada o con rol solo de POS (cajeros).
     strapi.db.query("plugin::users-permissions.user").findMany({ where: { blocked: { $ne: true }, role: { type: { $notIn: ["authenticated", "public"] } } }, select: [...CAMPOS_USUARIO, "nivelEquipo"], populate: { role: { select: ["name"] }, doctor: { select: ["id"] } }, limit: 500 }).catch(() => []),
     leerDevolucionesPOS(strapi, desde),
-    leerLineasPOS(strapi, desde),
+    // Desde el inicio del mes (o 8 días atrás, lo que sea antes): la liquidación del mes las necesita.
+    leerLineasPOS(strapi, `${[sumarDias(hoy, -8), `${hoy.slice(0, 8)}01`].sort()[0]}T06:00:00.000Z`),
+    strapi.documents("api::operacion.ajuste-operacion").findFirst().then((a: any) => a?.acuerdos ?? null).catch(() => null),
     strapi.db.query("api::actividad.actividad").findMany({ where: { tipoRegistro: "pedido_resurtido", fecha: { $gte: `${sumarDias(hoy, -30)}T00:00:00.000Z` } }, select: ["fecha", "datos"], limit: 2000 }).catch(() => []),
     strapi.db.query("api::estudio.estudio").findMany({ where: { createdAt: { $gte: desde } }, select: ["createdAt", "tipo", "proveedor", "estado"], populate: { laboratorio: { select: ["name"] } }, limit: 2000 }).catch(() => []),
   ]);
@@ -295,6 +307,13 @@ export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot:
     detalles: new Map(detalles.map((d: any) => [d.documentId, { motivo: d.motivo ?? null, criterio: d.criterio ?? null }])),
     lineas,
     pedidos,
+    acuerdos: (() => {
+      try {
+        return normalizarAcuerdos(acuerdosGuardados);
+      } catch {
+        return ACUERDOS_INICIALES;
+      }
+    })(),
     estudios: estudios.map((x: any) => ({ fecha: iso(x.createdAt), tipo: String(x.tipo ?? "Estudio"), laboratorio: x.laboratorio?.name ?? x.proveedor ?? null, conResultado: x.estado === "resultado_recibido" })),
   }), verdad };
 }
