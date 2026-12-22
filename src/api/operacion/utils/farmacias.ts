@@ -11,6 +11,7 @@
  * facturación; sin ventas registradas → farmacia («¿se cobra fuera del POS?»).
  */
 
+import { leerCajasPOS, leerVentasPOS } from "./metricas-pos";
 import { diaLocal, hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { contextoDeAsignacion, crearTareaServidor, hayTareaAbierta, type NuevaTarea } from "./tareas";
 
@@ -112,8 +113,9 @@ export async function cargarFarmacias(strapi: any, hoy: string): Promise<DatosFa
   for (const f of farmacias) {
     const porFarmacia = { pharmacy: { documentId: f.documentId } };
     const [ventas, cajas, facturas, stocks, lotes] = await Promise.all([
-      strapi.db.query("api::venta-pos.venta-pos").findMany({ where: { pharmacies: { documentId: f.documentId }, fecha: { $gte: desde } }, select: ["fecha", "total"], limit: 20000 }),
-      strapi.db.query("api::caja-pos.caja-pos").findMany({ where: { ...porFarmacia, fecha: { $gte: `${sumarDias(hoy, -30)}T00:00:00.000Z` } }, select: ["documentId", "fecha", "estado", "diffMXN"], limit: 500 }),
+      // Una fila por documento (metricas-pos.ts); sin canceladas.
+      leerVentasPOS(strapi, desde, { pharmacies: { documentId: f.documentId } }).then((r) => r.ventas.filter((v) => v.estado !== "cancelada")),
+      leerCajasPOS(strapi, `${sumarDias(hoy, -30)}T00:00:00.000Z`, porFarmacia).then((r) => r.cajas),
       strapi.db.query("api::factura.factura").findMany({ where: { ...porFarmacia, estado: "emitida" }, select: ["estado", "estadoPago", "total", "montoPagado", "fecha", "fechaVencimiento", "cliente"], limit: 5000 }),
       strapi.db.query("api::pharmacy-stock.pharmacy-stock").findMany({ where: porFarmacia, select: ["stock", "min_stock"], limit: 20000 }),
       strapi.db.query("api::inventory-lot.inventory-lot").count({ where: { ...porFarmacia, state: "activo", currentAmount: { $gt: 0 }, expirationDate: { $null: true } } }),
@@ -121,7 +123,7 @@ export async function cargarFarmacias(strapi: any, hoy: string): Promise<DatosFa
     out.push({
       documentId: f.documentId,
       nombre: f.nombre ?? "Farmacia",
-      ventas: ventas.map((v: any) => ({ fecha: new Date(v.fecha).toISOString(), total: Number(v.total ?? 0) })),
+      ventas: ventas.map((v) => ({ fecha: v.fecha, total: v.total })),
       cajas: cajas.map((c: any) => ({ documentId: c.documentId, fecha: new Date(c.fecha).toISOString(), estado: c.estado, diffMXN: c.diffMXN == null ? null : Number(c.diffMXN) })),
       facturas: facturas.map((x: any) => ({ estado: x.estado, estadoPago: x.estadoPago ?? null, total: Number(x.total ?? 0), montoPagado: Number(x.montoPagado ?? 0), fecha: x.fecha ? new Date(x.fecha).toISOString() : null, vence: x.fechaVencimiento ?? null, cliente: x.cliente ?? null })),
       bajoMinimo: stocks.filter((s: any) => s.min_stock != null && Number(s.stock ?? 0) < Number(s.min_stock)).length,

@@ -306,7 +306,20 @@ await procedimiento("incidencia", {
   escalamiento: "operativo",
 });
 
-semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC };
+// ── POS sintético (verdad operativa, prueba 44) ────────────────────────────
+// Como el POS: cada venta y caja se crea publicada, y Strapi 5 guarda dos filas
+// (borrador y publicada). Hoy: 2 ventas válidas ($100 + $250), 1 cancelada
+// ($999) y la caja abierta. Al doble saldría 4 ventas y $700.
+const farmaciaVerdad = await strapi.documents("api::pharmacy.pharmacy").create({ data: { nombre: "Farmacia Sintética Verdad", clave: "farmacia-sintetica-verdad", estado: "activo" } });
+const ahoraPos = new Date();
+for (const [total, estado] of [[100, "completada"], [250, "completada"], [999, "cancelada"]]) {
+  await strapi.documents("api::venta-pos.venta-pos").create({ data: { fecha: ahoraPos.toISOString(), total, subtotal: total, iva: 0, metodoPago: "efectivo", estado, operador: "Cajero sintético", pharmacies: [farmaciaVerdad.documentId] }, status: "published" });
+}
+await strapi.documents("api::caja-pos.caja-pos").create({ data: { fecha: ahoraPos.toISOString(), fondoInicial: 500, estado: "Abierta", operador: "Cajero sintético", pharmacy: farmaciaVerdad.documentId }, status: "published" });
+const filasVentas = await strapi.db.query("api::venta-pos.venta-pos").count({ where: { pharmacies: { documentId: farmaciaVerdad.documentId } } });
+const pos = { farmacia: "Farmacia Sintética Verdad", farmaciaId: farmaciaVerdad.documentId, filasVentas };
+
+semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC, pos };
 fs.writeFileSync(archivoSemilla, JSON.stringify(semilla, null, 2));
 console.log(`[sembrar-fase2] listo: ${Object.keys(equipo).length} personas, ${Object.keys(casos).length} casos, ${Object.keys(tareas).length} tareas, 3 estudios, ${Object.keys(procedimientos).length} procedimientos (hoy ${hoy}).`);
 await strapi.destroy();
