@@ -14,6 +14,7 @@ export default {
     { method: 'GET', path: '/consultas', handler: 'consulta.listar', config: leer },
     { method: 'GET', path: '/consultas/doctor/membrete', handler: 'consulta.membrete', config: leer },
     { method: 'GET', path: '/consultas/doctor/productos', handler: 'consulta.productos', config: leer },
+    { method: 'GET', path: '/consultas/doctor/casos', handler: 'consulta.casos', config: leer },
     { method: 'GET', path: '/consultas/doctor/resumen', handler: 'consulta.resumen', config: leer },
     { method: 'POST', path: '/consultas/doctor/dictado', handler: 'consulta.dictado', config: escribir },
     { method: 'GET', path: '/consultas/pos/pedidos', handler: 'consulta.pedidosFarmacia', config: pos },
