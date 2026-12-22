@@ -62,10 +62,12 @@ describe("prueba 39: consulta del doctor", () => {
     expect(r.json.tarea).toBeTruthy();
   });
 
-  it("datos del consultorio traen la farmacia por omisión (sin farmacias en la semilla: null)", async () => {
+  it("datos del consultorio traen la farmacia por omisión (con una sola farmacia activa en la semilla, esa)", async () => {
     const r = await api(s.usuarios.esp1.jwt, "GET", "/consultas/doctor/membrete");
     expect(r.status).toBe(200);
-    expect(r.json.data).toHaveProperty("farmaciaPorOmision", null);
+    // La semilla de fase 2 crea una sola farmacia (POS sintético, prueba 44): es la de por omisión.
+    const unica = (s as any).fase2?.pos?.farmaciaId ?? null;
+    expect(r.json.data).toHaveProperty("farmaciaPorOmision", unica);
     expect(Array.isArray(r.json.data.frecuentes)).toBe(true);
   });
 

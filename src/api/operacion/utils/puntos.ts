@@ -27,6 +27,7 @@
  * - estudios: los de esos casos.
  */
 
+import { leerCajasPOS, leerVentasPOS } from "./metricas-pos";
 import { cargarConsultas } from "./consultas-agendadas";
 import { diaLocal, sumarDias } from "../../case/utils/fechas";
 import type { CasoOp, EstudioOp } from "./snapshot";
@@ -208,8 +209,9 @@ export async function cargarDatosPuntos(strapi: any, hoy: string, base: { casos:
   const desde = `${sumarDias(hoy, -14)}T00:00:00.000Z`;
   const iso = (v: any) => new Date(v).toISOString();
   const [ventas, cajas, consultas, origenes, proveeduria, envios, dictados] = await Promise.all([
-    strapi.db.query("api::venta-pos.venta-pos").findMany({ where: { fecha: { $gte: desde }, estado: { $ne: "cancelada" } }, select: ["fecha", "total"], populate: { pharmacies: { select: ["documentId"] } }, limit: 50000 }),
-    strapi.db.query("api::caja-pos.caja-pos").findMany({ where: { fecha: { $gte: `${sumarDias(hoy, -30)}T00:00:00.000Z` } }, select: ["fecha", "estado"], populate: { pharmacy: { select: ["documentId"] } }, limit: 2000 }),
+    // Una fila por documento (metricas-pos.ts): draft & publish dejaba todo al doble.
+    leerVentasPOS(strapi, desde).then((r) => r.ventas.filter((x) => x.estado !== "cancelada")),
+    leerCajasPOS(strapi, `${sumarDias(hoy, -30)}T00:00:00.000Z`).then((r) => r.cajas),
     // Hojas del Consultorio + citas agendadas sin hoja (consultas-agendadas.ts).
     cargarConsultas(strapi, desde, `${sumarDias(hoy, 1)}T06:00:00.000Z`, { farmacia: true, detalle: true }),
     strapi.db.query("api::case.case").findMany({ where: { originType: "node" }, select: ["documentId", "originDetail"], limit: 10000 }).catch(() => []),
@@ -218,7 +220,7 @@ export async function cargarDatosPuntos(strapi: any, hoy: string, base: { casos:
     strapi.db.query("api::actividad.actividad").findMany({ where: { tipoRegistro: "pedido_resurtido", fecha: { $gte: desde } }, select: ["fecha", "datos", "cantidad"], limit: 2000 }).catch(() => []),
   ]);
   return {
-    ventas: ventas.map((v: any) => ({ fecha: iso(v.fecha), total: Number(v.total ?? 0), farmacia: v.pharmacies?.[0]?.documentId ?? "" })),
+    ventas: ventas.map((v) => ({ fecha: v.fecha, total: v.total, farmacia: v.farmaciaId ?? "" })),
     cajas: cajas.map((c: any) => ({ fecha: iso(c.fecha), estado: c.estado, farmacia: c.pharmacy?.documentId ?? "" })),
     // Las primeras de `unidas` son las hojas, en el mismo orden; las demás, citas agendadas.
     consultas: consultas.unidas.map((u, i) => {

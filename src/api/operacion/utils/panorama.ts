@@ -31,6 +31,7 @@ import type { Snapshot } from "./snapshot";
 import { ESTADOS_ABIERTOS } from "./tipos";
 import { diasAtraso } from "./vencidos";
 import { esAutomatica } from "./atrasadas";
+import { aCajaMetrica, leerCajasPOS, leerDevolucionesPOS, leerVentasPOS, metricaVentas } from "./metricas-pos";
 
 export type VentaP = { fecha: string; total: number; operador: string | null; farmacia: string };
 export type CajaP = { fecha: string; estado: string; operador: string | null; cerro: string | null; farmacia: string };
@@ -194,27 +195,38 @@ export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot:
   const desde = `${sumarDias(hoy, -8)}T00:00:00.000Z`;
   const vencidas = base.snapshot.tareas.filter((t) => abierta(t.estado) && diasAtraso(t, hoy) > 0).map((t) => t.documentId);
   const enEquipo = new Set(base.equipo.map((m) => m.id));
-  const [farmacias, ventas, cajas, consultas, detalles, cuentas] = await Promise.all([
+  const [farmacias, lecturaVentas, lecturaCajas, consultas, detalles, cuentas, lecturaDevs] = await Promise.all([
     strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { estado: "activo" }, select: ["nombre", "soloProveeduria"], limit: 200 }),
-    strapi.db.query("api::venta-pos.venta-pos").findMany({ where: { fecha: { $gte: desde } }, select: ["fecha", "total", "operador", "estado"], populate: { pharmacies: { select: ["nombre"] } }, limit: 50000 }),
-    strapi.db.query("api::caja-pos.caja-pos").findMany({ where: { fecha: { $gte: `${sumarDias(hoy, -30)}T00:00:00.000Z` } }, select: ["fecha", "estado", "operador", "closedBy"], populate: { pharmacy: { select: ["nombre"] } }, limit: 2000 }),
+    // Una fila por documento (metricas-pos.ts): draft & publish dejaba cada venta y caja al doble.
+    leerVentasPOS(strapi, desde),
+    leerCajasPOS(strapi, `${sumarDias(hoy, -30)}T00:00:00.000Z`),
     // Hojas del Consultorio + citas agendadas (página o asistente) sin hoja: consultas-agendadas.ts.
     cargarConsultas(strapi, desde, `${sumarDias(hoy, 1)}T06:00:00.000Z`).then((r) => r.unidas),
     vencidas.length ? strapi.db.query("api::tarea.tarea").findMany({ where: { documentId: { $in: vencidas.slice(0, 200) } }, select: ["documentId", "motivo", "criterio"] }) : [],
     // Cuentas del personal (rol que no es de cliente) que no salen en «equipo»:
     // sin horas de jornada o con rol solo de POS (cajeros).
     strapi.db.query("plugin::users-permissions.user").findMany({ where: { blocked: { $ne: true }, role: { type: { $notIn: ["authenticated", "public"] } } }, select: [...CAMPOS_USUARIO, "nivelEquipo"], populate: { role: { select: ["name"] }, doctor: { select: ["id"] } }, limit: 500 }).catch(() => []),
+    leerDevolucionesPOS(strapi, desde),
   ]);
   const iso = (v: any) => new Date(v).toISOString();
   const doctores = new Set<number>(cuentas.filter((u: any) => u.doctor).map((u: any) => u.id));
-  return armarPanorama({
+  const ventas = lecturaVentas.ventas;
+  const cajas = lecturaCajas.cajas;
+  const proveeduriaNombres = farmacias.filter((f: any) => f.soloProveeduria === true).map((f: any) => f.nombre ?? "Farmacia");
+  const activas = farmacias.map((f: any) => f.nombre ?? "Farmacia");
+  // Cifras con evidencia y estado: el asistente las da tal cual (regla 60).
+  const entradaVerdad = { ventas, devoluciones: lecturaDevs.devoluciones, cajas: cajas.map(aCajaMetrica), hoy, farmaciasActivas: activas, excluir: proveeduriaNombres, duplicadasDescartadas: lecturaVentas.calidad.duplicadasDescartadas + lecturaCajas.calidad.duplicadasDescartadas + lecturaDevs.calidad.duplicadasDescartadas };
+  const verdad = {
+    hoy: metricaVentas({ ...entradaVerdad, desde: hoy, hasta: hoy }),
+    ayer: metricaVentas({ ...entradaVerdad, desde: sumarDias(hoy, -1), hasta: sumarDias(hoy, -1) }),
+    semana: metricaVentas({ ...entradaVerdad, desde: sumarDias(hoy, -6), hasta: hoy }),
+  };
+  return { ...armarPanorama({
     hoy,
     farmacias: farmacias.map((f: any) => f.nombre ?? "Farmacia"),
-    proveeduria: farmacias.filter((f: any) => f.soloProveeduria === true).map((f: any) => f.nombre ?? "Farmacia"),
+    proveeduria: proveeduriaNombres,
     // Las canceladas no cuentan como venta.
-    ventas: ventas
-      .filter((v: any) => v.estado !== "cancelada")
-      .map((v: any) => ({ fecha: iso(v.fecha), total: Number(v.total ?? 0), operador: v.operador ?? null, farmacia: v.pharmacies?.[0]?.nombre ?? "Sin farmacia" })),
+    ventas: ventas.filter((v) => v.estado !== "cancelada").map((v) => ({ fecha: v.fecha, total: v.total, operador: v.operador, farmacia: v.farmacia })),
     cajas: cajas.map((c: any) => ({ fecha: iso(c.fecha), estado: c.estado, operador: c.operador ?? null, cerro: c.closedBy ?? null, farmacia: c.pharmacy?.nombre ?? "Sin farmacia" })),
     consultas: consultas.map((c) => ({ fecha: c.fecha, doctor: c.doctorNombre })),
     snapshot: base.snapshot,
@@ -223,5 +235,5 @@ export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot:
     sinPerfil: cuentas.filter((u: any) => !enEquipo.has(u.id) && u.nivelEquipo !== "direccion" && !u.doctor).map((u: any) => `${nombreDeUsuario(u)}${u.role?.name ? ` (${u.role.name})` : ""}`),
     listas: base.listas,
     detalles: new Map(detalles.map((d: any) => [d.documentId, { motivo: d.motivo ?? null, criterio: d.criterio ?? null }])),
-  });
+  }), verdad };
 }
