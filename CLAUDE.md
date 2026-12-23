@@ -158,3 +158,6 @@ En este repo trabajan Adrián (con Claude Code) y el agente del asistente, que e
 
 ## Consulta rápida (22-dic-2026, rama `fix/consulta-rapida`)
 - El agente de la consulta y el dictado (`pedirJson(..., { interactivo: true })` en `operacion/utils/modelo.ts`) ya no usan el esfuerzo del planeador: `CONSULTA_ESFUERZO` (por omisión `low`), tope `CONSULTA_TIMEOUT_MS` (35 s) sin reintento, y `CONSULTA_RAPIDO=1` activa el modo rápido de Opus 5.5 (cuesta el doble; apagado por omisión). Antes, con `medium` y un reintento, podía pasar de 90 s y la pantalla se rendía sin llenar nada. El planeador y lo demás no cambian.
+
+## Datos de receta del médico guardados en su usuario (23-dic-2026)
+- `user.membreteMedico` (json, `private`): los datos del membrete que el médico guarda en «Mis datos» (`/dashboard/asistente/mis-datos`). `PUT /consultas/doctor/membrete` (scope `case.update`, mismo `acceso()` que la consulta) solo acepta los ocho campos del membrete en texto ≤200 (`limpiarMembrete`). `GET /consultas/doctor/membrete` los usa primero; si no hay, el de su última consulta y luego su ficha. Antes, editarlos sin consulta abierta se perdía al recargar. Campo nuevo y nulo: no toca datos existentes.
