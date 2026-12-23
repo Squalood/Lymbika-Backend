@@ -178,11 +178,25 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     ctx.body = { data: c };
   },
 
-  /** Datos para la hoja: el último membrete que usó este doctor o, si no hay, su ficha. */
+  /**
+   * Guarda los datos de receta del médico en su usuario (`membreteMedico`, privado), para que
+   * valgan aunque no tenga consulta abierta (22-dic-2026: editarlos desde el menú se perdía al
+   * recargar). Solo los campos del membrete, en texto corto.
+   */
+  async guardarMembrete(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const m = limpiarMembrete(ctx.request.body?.data ?? ctx.request.body);
+    if (!m) return ctx.badRequest("Datos del membrete inválidos.");
+    await strapi.db.query("plugin::users-permissions.user").update({ where: { id: a.userId }, data: { membreteMedico: m } });
+    ctx.body = { data: m };
+  },
+
+  /** Datos para la hoja: los guardados en su configuración, el último membrete que usó o su ficha. */
   async membrete(ctx) {
     const a = await acceso(ctx);
     if (!a) return;
-    // En paralelo: son cuatro lecturas independientes y la pantalla espera a todas.
+    // En paralelo: son lecturas independientes y la pantalla espera a todas.
     const [[ultima], doctor, farmacias, consultas, [conFarmacia], recientes] = await Promise.all([
       strapi.documents(UID).findMany({
         filters: { autor: { id: a.userId }, membrete: { $notNull: true } } as any,
@@ -213,10 +227,11 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
       // Sus recetas recientes: de ahí salen sus medicamentos frecuentes (receta en un toque).
       strapi.db.query(UID).findMany({ where: { autor: { id: a.userId }, receta: { $notNull: true } }, select: ["receta", "diagnostico"], orderBy: { id: "desc" }, limit: 150 }),
     ]);
+    const guardado = await strapi.db.query("plugin::users-permissions.user").findOne({ where: { id: a.userId }, select: ["membreteMedico"] });
     const activa = (id?: string) => (id && farmacias.some((f: any) => f.documentId === id) ? id : null);
     ctx.body = {
       data: {
-        membrete: ultima?.membrete ?? { nombre: doctor?.doctorName ?? a.nombre, especialidad: doctor?.credentials ?? null, direccion: doctor?.location ?? null },
+        membrete: limpiarMembrete(guardado?.membreteMedico) ?? ultima?.membrete ?? { nombre: doctor?.doctorName ?? a.nombre, especialidad: doctor?.credentials ?? null, direccion: doctor?.location ?? null },
         farmacias: farmacias.map((f: any) => ({ documentId: f.documentId, nombre: f.nombre, color: f.marca?.colorPrincipal ?? null })),
         frecuentes: frecuentesDeRecetas(recientes.map((c: any) => c.receta)),
         porDiagnostico: recetasPorDiagnostico(recientes),
@@ -629,3 +644,16 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     ctx.body = { data: { folio: c.folio, pedidoEstado: "surtido" } };
   },
 }));
+
+const CAMPOS_MEMBRETE = ["nombre", "especialidad", "cedula", "cedulaEspecialidad", "universidad", "telefono", "direccion", "correo"] as const;
+
+/** Solo los campos del membrete, recortados; null si no es un objeto o queda vacío. */
+function limpiarMembrete(v: unknown): Record<string, string> | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const fuera: Record<string, string> = {};
+  for (const k of CAMPOS_MEMBRETE) {
+    const x = (v as Record<string, unknown>)[k];
+    if (typeof x === "string" && x.trim()) fuera[k] = x.trim().slice(0, 200);
+  }
+  return Object.keys(fuera).length ? fuera : null;
+}
