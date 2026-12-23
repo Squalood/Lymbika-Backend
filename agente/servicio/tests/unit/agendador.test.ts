@@ -9,6 +9,7 @@ import {
   instante,
   reloj,
   siguienteFolio,
+  unirOcupados,
   validarSolicitud,
   type Agenda,
 } from "../../../../src/api/cita/utils/agendador.ts";
@@ -58,6 +59,16 @@ describe("agendador: agenda desde Strapi", () => {
 });
 
 describe("agendador: horas libres", () => {
+  it("no ofrece la hora de una cita que está en un caso", () => {
+    const caso = { inicio: instante("2026-12-22", "16:00", "America/Ciudad_Juarez").toISOString() };
+    const cita = { inicio: instante("2026-12-22", "17:00", "America/Ciudad_Juarez").toISOString(), duracionMin: 30 };
+    const ocupados = unirOcupados([cita], [caso, { inicio: "sin fecha" }], 30);
+    expect(ocupados).toHaveLength(2);
+    const [dia] = horasLibres(agenda(), ocupados, "2026-12-22", 1, AHORA);
+    expect(dia.horas).toEqual(["15:00", "15:30", "16:30", "17:30", "18:00", "18:30", "19:00", "19:30"]);
+    expect(estaLibre(agenda(), ocupados, "2026-12-22", "16:00", AHORA)).toBe(false);
+  });
+
   it("parte cada bloque en consultas que caben completas", () => {
     const dias = horasLibres(agenda(), [], "2026-12-22", 1, AHORA);
     expect(dias).toEqual([

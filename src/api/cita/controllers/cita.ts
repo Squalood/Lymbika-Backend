@@ -9,10 +9,11 @@
  *
  * Confirmar no es público: lo hace el equipo en el admin (Content Manager → Cita → estado).
  * El horario de cada médico vive en `agenda-cita`; la lógica pura, en `utils/agendador.ts`.
- * No usa `case` ni `agenda-medico` (ver CLAUDE.md, «Agendador de citas»).
+ * De `case` solo lee las horas ya ocupadas (`citaConsulta`); no usa `agenda-medico` (ver CLAUDE.md, «Agendador de citas»).
  */
 
 import { factories } from "@strapi/strapi";
+import { citasApartadas } from "../../operacion/utils/citas-apartadas";
 import {
   FORMATO_TOKEN,
   agendaDesdeRegistro,
@@ -25,6 +26,7 @@ import {
   reloj,
   siguienteFolio,
   sumarDias,
+  unirOcupados,
   validarSolicitud,
   type Ocupado,
 } from "../utils/agendador";
@@ -59,20 +61,25 @@ async function cargarAgenda(strapi: any, slug: string) {
   return { agenda, doctor: { ...d, doctorName: String(d.doctorName ?? "").trim() } };
 }
 
-/** Citas vigentes del médico que empiezan entre `desde` y `hasta` (con margen para las que cruzan). */
-async function ocupadosDelMedico(strapi: any, slug: string, desde: Date, hasta: Date): Promise<Ocupado[]> {
-  const citas = await strapi.documents(CITA).findMany({
-    filters: {
-      doctor: { slug: { $eq: slug } },
-      estado: { $in: VIGENTES },
-      inicio: { $gte: new Date(desde.getTime() - 864e5).toISOString(), $lt: hasta.toISOString() },
-    },
-    fields: ["inicio", "duracionMin"],
-    limit: 1000,
-  });
-  return citas
-    .map((c: any) => ({ inicio: new Date(c.inicio), duracion: c.duracionMin }))
-    .filter((o: Ocupado) => !Number.isNaN(o.inicio.getTime()) && Number.isInteger(o.duracion));
+/**
+ * Lo que ya ocupa al médico entre `desde` y `hasta` (con margen para lo que cruza): sus citas
+ * vigentes y las que están en un caso (`citaConsulta`), para no dar dos veces la misma hora.
+ */
+async function ocupadosDelMedico(strapi: any, doctor: string, duracion: number, desde: Date, hasta: Date): Promise<Ocupado[]> {
+  const conMargen = new Date(desde.getTime() - 864e5);
+  const [citas, enCasos] = await Promise.all([
+    strapi.documents(CITA).findMany({
+      filters: {
+        doctor: { documentId: { $eq: doctor } },
+        estado: { $in: VIGENTES },
+        inicio: { $gte: conMargen.toISOString(), $lt: hasta.toISOString() },
+      },
+      fields: ["inicio", "duracionMin"],
+      limit: 1000,
+    }),
+    citasApartadas(strapi, doctor, conMargen, hasta),
+  ]);
+  return unirOcupados(citas, enCasos, duracion);
 }
 
 async function citaPorToken(strapi: any, token: unknown) {
@@ -131,13 +138,13 @@ export default factories.createCoreController(CITA, ({ strapi }) => ({
       ctx.body = { enLinea: false };
       return;
     }
-    const { agenda } = cargada;
+    const { agenda, doctor } = cargada;
     const hoy = reloj(new Date(), agenda.zona).fecha;
     const desde = typeof q.desde === "string" && /^\d{4}-\d{2}-\d{2}$/.test(q.desde) && q.desde >= hoy ? q.desde : hoy;
     const dias = Math.min(Math.max(Number(q.dias) || 14, 1), agenda.diasAdelante + 1);
     const inicio = instante(desde, "00:00", agenda.zona);
     const fin = instante(sumarDias(desde, dias), "00:00", agenda.zona);
-    const ocupados = await ocupadosDelMedico(strapi, slug, inicio, fin);
+    const ocupados = await ocupadosDelMedico(strapi, doctor.documentId, agenda.duracion, inicio, fin);
     ctx.body = {
       enLinea: true,
       zona: agenda.zona,
@@ -163,7 +170,7 @@ export default factories.createCoreController(CITA, ({ strapi }) => ({
     // Candado por médico: se vuelve a revisar que la hora siga libre justo antes de guardar.
     return enFila(s.doctor, async () => {
       const inicio = instante(s.fecha, s.hora, agenda.zona);
-      const ocupados = await ocupadosDelMedico(strapi, s.doctor, inicio, new Date(inicio.getTime() + 864e5));
+      const ocupados = await ocupadosDelMedico(strapi, doctor.documentId, agenda.duracion, inicio, new Date(inicio.getTime() + 864e5));
       if (!estaLibre(agenda, ocupados, s.fecha, s.hora)) {
         ctx.status = 409;
         ctx.body = { error: { status: 409, message: "Esa hora ya no está disponible. Elige otra." } };
