@@ -187,6 +187,8 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
   async guardarMembrete(ctx) {
     const a = await acceso(ctx);
     if (!a) return;
+    // Cédula y especialidad son del doctor: quien le asiste las usa, no las cambia.
+    if (a.doctor?.asistente) return ctx.forbidden("Los datos de receta los guarda el doctor.");
     const m = limpiarMembrete(ctx.request.body?.data ?? ctx.request.body);
     if (!m) return ctx.badRequest("Datos del membrete inválidos.");
     await strapi.db.query("plugin::users-permissions.user").update({ where: { id: a.userId }, data: { membreteMedico: m } });
@@ -228,7 +230,11 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
       // Sus recetas recientes: de ahí salen sus medicamentos frecuentes (receta en un toque).
       strapi.db.query(UID).findMany({ where: { autor: { id: a.userId }, receta: { $notNull: true } }, select: ["receta", "diagnostico"], orderBy: { id: "desc" }, limit: 150 }),
     ]);
-    const guardado = await strapi.db.query("plugin::users-permissions.user").findOne({ where: { id: a.userId }, select: ["membreteMedico"] });
+    // Quien asiste al doctor imprime con los datos de receta que guardó el doctor en su cuenta.
+    const guardado = await strapi.db.query("plugin::users-permissions.user").findOne({
+      where: a.doctor?.asistente ? { doctor: { documentId: a.doctor.documentId } } : { id: a.userId },
+      select: ["membreteMedico"],
+    });
     const activa = (id?: string) => (id && farmacias.some((f: any) => f.documentId === id) ? id : null);
     ctx.body = {
       data: {
