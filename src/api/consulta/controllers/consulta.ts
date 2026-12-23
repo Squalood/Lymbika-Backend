@@ -11,7 +11,7 @@
  */
 
 import { factories } from "@strapi/strapi";
-import { doctorDelUsuario } from "../../case/utils/alcance";
+import { casoVisible, doctorDelUsuario, esDoctor, type DoctorAsignado } from "../../case/utils/alcance";
 import { hoyLocal } from "../../case/utils/fechas";
 import { miembroPorId } from "../../operacion/utils/equipo";
 import { contextoDeAsignacion, crearTareaServidor } from "../../operacion/utils/tareas";
@@ -52,7 +52,7 @@ const POPULATE = {
   archivos: { fields: ["id", "name", "url", "mime", "size", "createdAt"] },
 };
 
-type Acceso = { userId: number; doctor: { documentId: string; doctorName?: string } | null; todas: boolean; nombre: string };
+type Acceso = { userId: number; doctor: DoctorAsignado | null; todas: boolean; nombre: string };
 
 async function acceso(ctx: any): Promise<Acceso | null> {
   const user = ctx.state.user;
@@ -66,7 +66,8 @@ async function acceso(ctx: any): Promise<Acceso | null> {
     ctx.forbidden("Solo médicos o dirección médica.");
     return null;
   }
-  return { userId: user.id, doctor, todas, nombre: doctor?.doctorName ?? m?.nombre ?? user.username };
+  // Quien asiste al doctor (user.asisteA) captura sus consultas: quedan del doctor y con ella de autora.
+  return { userId: user.id, doctor, todas, nombre: esDoctor(doctor) ? doctor!.doctorName : doctor?.asistente ? `${m?.nombre ?? user.username} (asiste a ${doctor.doctorName})` : (m?.nombre ?? user.username) };
 }
 
 function filtroAcceso(a: Acceso) {
@@ -186,6 +187,8 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
   async guardarMembrete(ctx) {
     const a = await acceso(ctx);
     if (!a) return;
+    // Cédula y especialidad son del doctor: quien le asiste las usa, no las cambia.
+    if (a.doctor?.asistente) return ctx.forbidden("Los datos de receta los guarda el doctor.");
     const m = limpiarMembrete(ctx.request.body?.data ?? ctx.request.body);
     if (!m) return ctx.badRequest("Datos del membrete inválidos.");
     await strapi.db.query("plugin::users-permissions.user").update({ where: { id: a.userId }, data: { membreteMedico: m } });
@@ -227,7 +230,11 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
       // Sus recetas recientes: de ahí salen sus medicamentos frecuentes (receta en un toque).
       strapi.db.query(UID).findMany({ where: { autor: { id: a.userId }, receta: { $notNull: true } }, select: ["receta", "diagnostico"], orderBy: { id: "desc" }, limit: 150 }),
     ]);
-    const guardado = await strapi.db.query("plugin::users-permissions.user").findOne({ where: { id: a.userId }, select: ["membreteMedico"] });
+    // Quien asiste al doctor imprime con los datos de receta que guardó el doctor en su cuenta.
+    const guardado = await strapi.db.query("plugin::users-permissions.user").findOne({
+      where: a.doctor?.asistente ? { doctor: { documentId: a.doctor.documentId } } : { id: a.userId },
+      select: ["membreteMedico"],
+    });
     const activa = (id?: string) => (id && farmacias.some((f: any) => f.documentId === id) ? id : null);
     ctx.body = {
       data: {
@@ -275,7 +282,8 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     const ahora = new Date();
     const datos: any = { ...datosDeConsulta(body, ahora), fecha: ahora.toISOString(), autor: a.userId, estado: "borrador", pedidoEstado: "sin_pedido" };
     if (a.doctor) datos.doctor = a.doctor.documentId;
-    const caso = await documentoPorId("api::case.case", body.caso);
+    // Un doctor (o quien le asiste) solo liga la consulta a un caso suyo.
+    const caso = a.todas ? await documentoPorId("api::case.case", body.caso) : await casoVisible(strapi, body.caso, a.doctor);
     if (caso) datos.caso = caso.documentId;
     for (let intento = 0; intento < 3; intento++) {
       datos.folio = await siguienteFolio(Number(hoyLocal(ahora).slice(0, 4)));
@@ -297,7 +305,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     if (!c) return ctx.notFound("Consulta no encontrada.");
     const body = ctx.request.body?.data ?? {};
     const datos: any = datosDeConsulta(body, new Date());
-    if ("caso" in body) datos.caso = (await documentoPorId("api::case.case", body.caso))?.documentId ?? null;
+    if ("caso" in body) datos.caso = (a.todas ? await documentoPorId("api::case.case", body.caso) : await casoVisible(strapi, body.caso, a.doctor))?.documentId ?? null;
     if ("cobroConsulta" in body) datos.cobroConsulta = (await documentoPorId("api::service-rate.service-rate", body.cobroConsulta))?.documentId ?? null;
     const r = await strapi.documents(UID).update({ documentId: c.documentId, data: datos, populate: POPULATE as any });
     ctx.body = { data: r };

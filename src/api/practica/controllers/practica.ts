@@ -21,7 +21,7 @@ const UID = "api::practica.practica" as any;
 const SLUG = /^[a-z0-9-]{3,120}$/;
 const POPULATE = { doctor: { fields: ["documentId", "doctorName", "slug"] } };
 
-async function doctorDe(ctx: any) {
+async function doctorDe(ctx: any, escribe = true) {
   const user = ctx.state.user;
   if (!user) {
     ctx.unauthorized();
@@ -30,6 +30,12 @@ async function doctorDe(ctx: any) {
   const doctor = await doctorDelUsuario(strapi, user.id);
   if (!doctor) {
     ctx.forbidden("El modo práctica es para médicos: pide que liguen tu usuario a tu ficha de doctor.");
+    return null;
+  }
+  // Quien asiste al doctor ve su día (citas, consultas) pero no abre ni cierra su práctica:
+  // la presencia que ve el paciente en la página es la del doctor.
+  if (escribe && doctor.asistente) {
+    ctx.forbidden("La práctica la abre y la cierra el doctor; tú ves su día.");
     return null;
   }
   return { userId: user.id as number, doctor };
@@ -120,7 +126,7 @@ function agregar(p: any, e: Evento) {
 export default factories.createCoreController(UID, () => ({
   /** La práctica abierta del doctor y sus últimas 30 (su registro). */
   async mia(ctx: any) {
-    const a = await doctorDe(ctx);
+    const a = await doctorDe(ctx, false);
     if (!a) return;
     const ahora = new Date();
     const abierta = await abiertaDe(a.doctor.documentId, ahora);

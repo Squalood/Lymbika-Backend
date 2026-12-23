@@ -3908,6 +3908,7 @@ export interface PluginUsersPermissionsUser
   };
   attributes: {
     areasTrabajo: Schema.Attribute.JSON;
+    asisteA: Schema.Attribute.Relation<'manyToOne', 'api::doctor.doctor'>;
     bio: Schema.Attribute.Text;
     blocked: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
     bloqueFin: Schema.Attribute.String;

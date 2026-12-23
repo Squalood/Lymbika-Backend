@@ -1,5 +1,6 @@
 "use strict";
 
+import { alcanceDe } from "../utils/alcance";
 import {
   enlacePaciente,
   generarToken,
@@ -229,9 +230,10 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
     if (!userId) return null;
     const usuario = await strapi.db.query("plugin::users-permissions.user").findOne({
       where: { id: userId },
-      populate: { doctor: { select: ["documentId", "doctorName"] } },
+      populate: { doctor: { select: ["documentId", "doctorName"] }, asisteA: { select: ["documentId", "doctorName"] } },
     });
-    return usuario?.doctor ?? null;
+    // Quien asiste a un doctor (user.asisteA) queda en el alcance de ese doctor: ver alcance.ts.
+    return alcanceDe(usuario);
   }
 
   // Por documentId y no por id: doctor tiene borrador y publicado, y la

@@ -36,6 +36,7 @@ import {
   doctorDelUsuario,
   esFechaValida,
   filtroCasoDeDoctor,
+  filtroTareaDeAlcance,
   miembro,
   miembrosDelEquipo,
   paginacion,
@@ -178,7 +179,7 @@ export default factories.createCoreController(UID, ({ strapi }) => {
 
   function filtrosDeAlcance(a: { doctor; veConfidencial: boolean }) {
     const f: any[] = [];
-    if (a.doctor) f.push({ caso: filtroCasoDeDoctor(a.doctor) });
+    if (a.doctor) f.push(filtroTareaDeAlcance(a.doctor));
     if (!a.veConfidencial) f.push({ confidencial: { $ne: true } });
     return f;
   }

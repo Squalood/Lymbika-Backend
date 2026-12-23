@@ -131,6 +131,11 @@
       "relation": "oneToOne",
       "target": "api::doctor.doctor"
     },
+    "asisteA": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::doctor.doctor"
+    },
     "horasJornada": {
       "type": "decimal",
       "min": 0,

@@ -9,7 +9,7 @@
 
 import { factories } from "@strapi/strapi";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
-import { doctorDelUsuario } from "../../case/utils/alcance";
+import { doctorDelUsuario, esDoctor } from "../../case/utils/alcance";
 import { miembroPorId } from "../../operacion/utils/equipo";
 import { ipDe } from "../../recomendador/utils/limite";
 import { MAX_DIAS_RESUMEN, MAX_EVENTOS_DIA, MAX_PAGINAS_DIA, PAGINA, resumir, validarEnvio, type Fila } from "../utils/conteo";
@@ -80,7 +80,7 @@ export default factories.createCoreController(UID, () => ({
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();
     const [doctor, m] = await Promise.all([doctorDelUsuario(strapi, user.id), miembroPorId(strapi, user.id)]);
-    if (doctor && !(m && ["direccion", "direccion_medica", "control"].includes(m.nivel))) return ctx.forbidden("Los conteos de las páginas son del equipo de Lymbika.");
+    if (esDoctor(doctor) && !(m && ["direccion", "direccion_medica", "control"].includes(m.nivel))) return ctx.forbidden("Los conteos de las páginas son del equipo de Lymbika.");
     const hoy = hoyLocal();
     const q = ctx.query ?? {};
     const hasta = DIA.test(String(q.hasta ?? "")) ? String(q.hasta) : hoy;

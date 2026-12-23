@@ -17,7 +17,7 @@
  * Ninguna respuesta pensada para mostrarse lleva folio.
  */
 
-import { CAMPOS_USUARIO, FORMATO_OPKEY, casoVisible, doctorDelUsuario, filtroCasoDeDoctor, nombreDeUsuario } from "../../case/utils/alcance";
+import { CAMPOS_USUARIO, FORMATO_OPKEY, casoVisible, doctorDelUsuario, filtroCasoDeDoctor, filtroTareaDeAlcance, nombreDeUsuario } from "../../case/utils/alcance";
 import { ConflictoOpKey } from "../../actividad/services/actividad";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { cargarEquipo, miembroPorId, type Miembro } from "../utils/equipo";
@@ -136,7 +136,7 @@ export default ({ strapi }) => ({
 
     const filtros: any[] = [{ responsable: { id: { $eq: user.id } } }, { estado: { $in: [...ESTADOS_ABIERTOS] } }];
     if (!ve) filtros.push({ confidencial: { $ne: true } });
-    if (alcance) filtros.push({ caso: filtroCasoDeDoctor(alcance) });
+    if (alcance) filtros.push(filtroTareaDeAlcance(alcance));
     const mias = await strapi.db.query(TAREA).findMany({ where: { $and: filtros }, select: SELECT_TAREA, populate: POPULATE_TAREA, orderBy: [{ vencimiento: "asc" }, { id: "asc" }], limit: 100 });
 
     // Nuevos de especialistas: lo que pidieron los consultorios y nadie ha tomado (todo el equipo lo ve).

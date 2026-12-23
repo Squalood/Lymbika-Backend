@@ -407,6 +407,9 @@ export default ({ strapi }) => {
             .map((c: any) => ({ documentId: c.documentId, email: c.email ?? null, activo: !c.blocked, rol: c.role?.name ?? null, doctor: { documentId: c.doctor.documentId, nombre: c.doctor.doctorName } }))
             .sort((a: any, b: any) => String(a.doctor.nombre).localeCompare(String(b.doctor.nombre), "es")),
           rolDoctor: rolDeDoctores(cuentas, roles),
+          asistentes: (
+            await strapi.db.query(USER).findMany({ where: { asisteA: { id: { $notNull: true } } }, select: ["documentId", "email", "blocked", "firstName", "lastName"], populate: { role: { select: ["name"] }, asisteA: { select: ["documentId", "doctorName"] } }, limit: 500 })
+          ).map((c: any) => ({ documentId: c.documentId, email: c.email ?? null, nombre: nombreDeUsuario(c), activo: !c.blocked, rol: c.role?.name ?? null, asisteA: { documentId: c.asisteA.documentId, nombre: c.asisteA.doctorName } })),
           triage: { responsable: proc?.responsable?.documentId ?? null, respaldo: proc?.respaldo?.documentId ?? null, configurado: Boolean(proc) },
           citas: await (async () => {
             const c = await strapi.db.query(PROC).findOne({ where: { clave: CLAVE_CITAS }, populate: { responsable: { select: ["documentId"] }, respaldo: { select: ["documentId"] } } });
@@ -548,6 +551,61 @@ export default ({ strapi }) => {
         const cambios = soloCambios({ doctor: u.doctor?.documentId, rol: u.role?.name }, { doctor: ficha.documentId, rol: rol.nombre });
         if (Object.keys(cambios).length) await registrar(ctx.state.user.id, "Doctores", u.documentId, `${String(ficha.doctorName).trim()} activado (${u.email})`, cambios);
         return { documentId: u.documentId, email: u.email, doctor: { documentId: ficha.documentId, nombre: ficha.doctorName }, rol: rol.nombre };
+      });
+    },
+
+    /**
+     * «Asiste a» (23-dic-2026, Dr. Parra: la enfermera de RC Farma, operadora del POS, asiste al
+     * Dr. Rodríguez y captura sus consultas, sin enterarse de otros casos). Liga la cuenta a la
+     * ficha del doctor en `user.asisteA` (o la desliga con `doctor: null`): desde ahí ve y opera
+     * solo los casos y consultas de ese doctor y sigue siendo del equipo (alcance.ts). No le
+     * cambia el rol salvo que se pida uno del equipo; un rol del POS sin acceso a casos se
+     * conserva y se avisa, porque cambiarlo le quitaría el POS.
+     */
+    async asisteA(ctx) {
+      return conDireccion(ctx, async () => {
+        const d = ctx.request.body?.data ?? {};
+        const email = texto(d.email, 120).toLowerCase();
+        if (!CORREO.test(email)) throw new Invalido("Correo inválido.");
+        const quitar = d.doctor === null || d.doctor === "";
+        const ficha = quitar ? null : await strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: String(d.doctor ?? ""), publishedAt: { $notNull: true } }, select: ["documentId", "doctorName"] });
+        if (!quitar && !ficha) throw new Invalido("Elige un médico publicado.");
+
+        const halladas = await strapi.db.query(USER).findMany({
+          where: { email: { $eqi: email } },
+          select: ["id", "documentId", "email", "blocked", "confirmed", "nivelEquipo"],
+          populate: { role: { select: ["id", "name", "type"] }, doctor: { select: ["documentId"] }, asisteA: { select: ["documentId", "doctorName"] } },
+          limit: 2,
+        });
+        if (!halladas.length) throw new Invalido("No hay ninguna cuenta con ese correo.");
+        if (halladas.length > 1) throw new Invalido("Hay más de una cuenta con ese correo; revísalas en el admin de Strapi.");
+        const u = halladas[0];
+        if (u.blocked) throw new Invalido("Esa cuenta está desactivada; actívala primero.");
+        if (!quitar && !u.confirmed) throw new Invalido("Esa cuenta no ha confirmado su correo.");
+        if (u.doctor) throw new Invalido("Esa cuenta es de un doctor: un doctor no asiste a otro.");
+        if (!quitar && ["direccion", "direccion_medica", "control"].includes(u.nivelEquipo)) throw new Invalido("Esa cuenta es de dirección o supervisión: ligarla a un doctor le quitaría la vista de los demás casos.");
+
+        const roles = await rolesDelEquipo(strapi);
+        let rol = u.role ? { id: u.role.id, nombre: u.role.name } : null;
+        if (!quitar && d.rol != null && d.rol !== "") {
+          const pedido = roles.find((r) => r.id === Number(d.rol));
+          if (!pedido) throw new Invalido("Elige un rol del equipo.");
+          if (u.role && !["authenticated", "public"].includes(u.role.type) && !roles.some((r) => r.id === u.role.id))
+            throw new Invalido(`Esa cuenta tiene el rol ${u.role.name}; cambiarlo le quitaría lo que ese rol le da (p. ej. el POS). En el admin de Strapi dale a ese rol Case → find y update, o crea uno con las dos cosas.`);
+          rol = pedido;
+        }
+
+        await strapi.documents(USER).update({ documentId: u.documentId, data: { asisteA: ficha ? ficha.documentId : null, ...(rol && rol.id !== u.role?.id ? { role: rol.id } : {}) } as any });
+        const cambios = soloCambios({ asisteA: u.asisteA?.documentId ?? null, rol: u.role?.name ?? null }, { asisteA: ficha?.documentId ?? null, rol: rol?.nombre ?? null });
+        if (Object.keys(cambios).length) await registrar(ctx.state.user.id, "Doctores", u.documentId, ficha ? `${u.email} asiste a ${String(ficha.doctorName).trim()}` : `${u.email} ya no asiste a ${String(u.asisteA?.doctorName ?? "su doctor").trim()}`, cambios);
+        const veCasos = Boolean(rol && roles.some((r) => r.id === rol!.id));
+        return {
+          documentId: u.documentId,
+          email: u.email,
+          asisteA: ficha ? { documentId: ficha.documentId, nombre: ficha.doctorName } : null,
+          rol: rol?.nombre ?? null,
+          aviso: ficha && !veCasos ? `Su rol (${rol?.nombre ?? "sin rol"}) no tiene acceso a casos: hasta que tenga Case → find y update no verá las consultas de ${String(ficha.doctorName).trim()}.` : null,
+        };
       });
     },
 
