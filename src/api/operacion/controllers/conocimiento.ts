@@ -21,7 +21,7 @@
  */
 
 import crypto from "node:crypto";
-import { CAMPOS_USUARIO, doctorDelUsuario, nombreDeUsuario } from "../../case/utils/alcance";
+import { CAMPOS_USUARIO, doctorDelUsuario, esDoctor, nombreDeUsuario } from "../../case/utils/alcance";
 import { contextoVigente, seccionesPara, textoContexto } from "../../contexto-empresa/utils/contexto";
 
 const ACT = "api::actividad.actividad";
@@ -50,7 +50,7 @@ export default ({ strapi }) => ({
       strapi.db.query(USER).findOne({ where: { id: user.id }, select: ["nivelEquipo", "blocked", "veConfidencial"] }),
       doctorDelUsuario(strapi, user.id),
     ]);
-    const motivo = motivoSinAcceso(perfil, Boolean(doctor));
+    const motivo = motivoSinAcceso(perfil, esDoctor(doctor));
     const fecha = new Date();
 
     // Primero se registra; si esto falla, lanza y no se responde "permitido".

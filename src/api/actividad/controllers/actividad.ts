@@ -46,7 +46,8 @@ export default factories.createCoreController(UID, ({ strapi }) => ({
     // aquí; los registros del equipo se consultan en GET /registros, con su alcance.
     const filtros: any[] = [{ $or: [{ caso: { id: { $notNull: true } } }, { autor: { id: { $eq: user.id } } }] }];
     const casoDoctor = filtroCasoDeDoctor(doctor);
-    if (doctor) filtros.push({ caso: casoDoctor });
+    // Quien asiste a un doctor conserva sus registros sin caso (el primer filtro ya los limita a su autor).
+    if (doctor) filtros.push(doctor.asistente ? { $or: [{ caso: casoDoctor }, { caso: { id: { $null: true } } }] } : { caso: casoDoctor });
     if (typeof ctx.query.caso === "string") filtros.push({ caso: { documentId: { $eq: ctx.query.caso } } });
     if (typeof ctx.query.tipo === "string") filtros.push({ tipo: { $eq: ctx.query.tipo } });
     // Para que un cliente que reintenta sepa si su operación ya quedó registrada.

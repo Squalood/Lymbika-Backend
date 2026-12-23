@@ -8,7 +8,13 @@
  * unifican, este archivo es el que debe quedar.
  */
 
-export type DoctorAsignado = { documentId: string; doctorName: string };
+/**
+ * `asistente: true` = la cuenta no es del doctor sino de quien le asiste (`user.asisteA`,
+ * 23-dic-2026: la enfermera de RC Farma con el Dr. Rodríguez). Ve y opera solo los casos y
+ * consultas de ese doctor, pero sigue siendo del equipo: sus tareas sin caso, su correo de las
+ * 8:00 y su rutina no cambian, y no abre la práctica del doctor ni firma por él.
+ */
+export type DoctorAsignado = { documentId: string; doctorName: string; asistente?: boolean };
 export type MiembroEquipo = { documentId: string; nombre: string };
 
 export const CAMPOS_USUARIO = ["id", "documentId", "firstName", "lastName", "username"];
@@ -27,9 +33,27 @@ export async function doctorDelUsuario(strapi: any, userId: unknown): Promise<Do
   if (!userId) return null;
   const usuario = await strapi.db.query("plugin::users-permissions.user").findOne({
     where: { id: userId },
-    populate: { doctor: { select: ["documentId", "doctorName"] } },
+    populate: { doctor: { select: ["documentId", "doctorName"] }, asisteA: { select: ["documentId", "doctorName"] } },
   });
-  return usuario?.doctor ?? null;
+  return alcanceDe(usuario);
+}
+
+/** Doctor propio primero; si no tiene, el doctor al que asiste (marcado como asistente). */
+export function alcanceDe(usuario: any): DoctorAsignado | null {
+  if (usuario?.doctor) return usuario.doctor;
+  const a = usuario?.asisteA;
+  return a?.documentId ? { documentId: a.documentId, doctorName: a.doctorName, asistente: true } : null;
+}
+
+/** Es la cuenta de un doctor (no de quien le asiste). */
+export const esDoctor = (d: DoctorAsignado | null) => Boolean(d && !d.asistente);
+
+/**
+ * Alcance de tareas y registros: el doctor ve solo lo de sus casos; quien le asiste, lo de
+ * esos casos más lo que no es de ningún caso (su trabajo del equipo, p. ej. la farmacia).
+ */
+export function filtroTareaDeAlcance(d: DoctorAsignado) {
+  return d.asistente ? { $or: [{ caso: filtroCasoDeDoctor(d) }, { caso: { id: { $null: true } } }] } : { caso: filtroCasoDeDoctor(d) };
 }
 
 /**

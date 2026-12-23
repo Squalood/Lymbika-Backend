@@ -6,7 +6,7 @@
  * del JWT; nunca de un argumento del modelo.
  */
 
-import { doctorDelUsuario } from "../../case/utils/alcance";
+import { doctorDelUsuario, esDoctor } from "../../case/utils/alcance";
 import { hoyLocal } from "../../case/utils/fechas";
 import { leerFunciones } from "./ajustes";
 import { dentroDeHorario, miembroPorId } from "./equipo";
@@ -67,7 +67,7 @@ export async function miRutina(strapi: any, userId: number, ahora = new Date()) 
       nivel: perfil.nivel,
       horario: m && m.horasJornada > 0 ? `${m.inicio}–${m.fin}` : null,
       enJornada: Boolean(m && m.horasJornada > 0 && dentroDeHorario(m, ahora)),
-      especialista: Boolean(doctor),
+      especialista: esDoctor(doctor),
     },
     rutina: r
       ? {

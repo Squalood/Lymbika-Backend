@@ -18,7 +18,7 @@
 import { estadoEquipo } from "../utils/estado-equipo";
 import { cargarPanorama } from "../utils/panorama";
 import { cargarDatosPuntos, claveDe, leerPuntos, puntosDe, resolverNombres, resumenPunto, type Punto } from "../utils/puntos";
-import { CAMPOS_USUARIO, FORMATO_OPKEY, casoVisible, nombreDeUsuario, doctorDelUsuario, esFechaValida, filtroCasoDeDoctor } from "../../case/utils/alcance";
+import { CAMPOS_USUARIO, FORMATO_OPKEY, casoVisible, nombreDeUsuario, doctorDelUsuario, esDoctor, esFechaValida, filtroCasoDeDoctor, filtroTareaDeAlcance } from "../../case/utils/alcance";
 import { nombrePaciente } from "../utils/pacientes";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { alertarUrgencia, escalar, type TipoEscalamiento } from "../utils/alertas";
@@ -214,7 +214,7 @@ export default {
     // Ritmo y captura: con menos de 5 pendientes en su jornada, se completa su
     // día con tareas de captura (idempotente: una por tipo y día) antes de leer.
     const s = await cargarSnapshot(strapi, hoy);
-    if (m && !doctor && (await completarConCaptura(strapi, m, s, hoy, ahora))) {
+    if (m && !esDoctor(doctor) && (await completarConCaptura(strapi, m, s, hoy, ahora))) {
       s.tareas = (await cargarSnapshot(strapi, hoy)).tareas;
     }
 
@@ -224,7 +224,7 @@ export default {
       { $or: [{ vencimiento: { $lte: hoy } }, { vencimiento: { $null: true } }, { aceptacion: "pendiente_aceptacion" }] },
     ];
     if (!ve) filtros.push({ confidencial: { $ne: true } });
-    if (doctor) filtros.push({ caso: filtroCasoDeDoctor(doctor) });
+    if (doctor) filtros.push(filtroTareaDeAlcance(doctor));
     const [tareas, entregas] = await Promise.all([
       strapi.db.query("api::tarea.tarea").findMany({
         where: { $and: filtros },
@@ -359,7 +359,7 @@ export default {
     const desde = !Number.isNaN(Date.parse(desdeCrudo)) ? new Date(desdeCrudo) : new Date(ahora.getTime() - 2 * 3600_000);
     const base: any[] = [{ responsable: { id: { $eq: user.id } } }, { estado: { $in: ["pendiente", "en_curso", "bloqueada"] } }];
     if (!ve) base.push({ confidencial: { $ne: true } });
-    if (doctor) base.push({ caso: filtroCasoDeDoctor(doctor) });
+    if (doctor) base.push(filtroTareaDeAlcance(doctor));
     const [pendientes, nuevas, preguntas, alertas] = await Promise.all([
       strapi.db.query("api::tarea.tarea").count({
         where: { $and: [...base, { $or: [{ vencimiento: { $lte: hoy } }, { vencimiento: { $null: true } }, { aceptacion: "pendiente_aceptacion" }] }] },
