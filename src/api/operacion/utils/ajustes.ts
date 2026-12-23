@@ -13,14 +13,14 @@ import { leerGuardadas, type Guardadas } from "./funciones";
 
 const UID = "api::operacion.ajuste-operacion";
 
-export type Ajustes = { correoRutinas: boolean; ultimasCorridas: Record<string, string>; rutinas?: unknown; proyectos?: unknown; puntos?: unknown };
+export type Ajustes = { correoRutinas: boolean; ultimasCorridas: Record<string, string>; rutinas?: unknown; proyectos?: unknown; puntos?: unknown; acuerdos?: unknown };
 
 export const correoApagadoEnServidor = (valor = process.env.OPERACION_CORREO) => (valor ?? "true").trim().toLowerCase() === "false";
 
 export async function leerAjustes(strapi: any): Promise<Ajustes> {
   try {
     const a = await strapi.documents(UID).findFirst();
-    return { correoRutinas: a?.correoRutinas !== false, ultimasCorridas: (a?.ultimasCorridas as Record<string, string>) ?? {}, rutinas: a?.rutinas ?? null, proyectos: a?.proyectos ?? null, puntos: a?.puntos ?? null };
+    return { correoRutinas: a?.correoRutinas !== false, ultimasCorridas: (a?.ultimasCorridas as Record<string, string>) ?? {}, rutinas: a?.rutinas ?? null, proyectos: a?.proyectos ?? null, puntos: a?.puntos ?? null, acuerdos: a?.acuerdos ?? null };
   } catch (error: any) {
     strapi.log.error(`[operacion] no se pudieron leer los ajustes: ${error.message}`);
     return { correoRutinas: true, ultimasCorridas: {} };

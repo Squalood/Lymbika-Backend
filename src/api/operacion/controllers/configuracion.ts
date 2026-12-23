@@ -36,6 +36,9 @@ import { horaManana, recibeCorreoManana } from "../utils/manana";
 import { hoyLocal } from "../../case/utils/fechas";
 import { ABIERTAS, fechaValida, leerMotivo, motivoArchivo, nuevoLote, resumen, seleccionar } from "../utils/archivar";
 import { AREAS } from "../utils/tipos";
+import { AcuerdoInvalido, normalizarAcuerdos } from "../utils/acuerdos";
+import { leerLineasPOS } from "../utils/metricas-pos";
+import { sumarDias } from "../../case/utils/fechas";
 
 const USER = "plugin::users-permissions.user";
 const AGENDA = "api::agenda-medico.agenda-medico";
@@ -212,7 +215,7 @@ export default ({ strapi }) => {
     try {
       ctx.body = { data: await fn() };
     } catch (e: any) {
-      if (e instanceof Invalido || e instanceof EstructuraInvalida || e instanceof DocxInvalido) return ctx.badRequest(e.message);
+      if (e instanceof Invalido || e instanceof EstructuraInvalida || e instanceof DocxInvalido || e instanceof AcuerdoInvalido) return ctx.badRequest(e.message);
       throw e;
     }
   }
@@ -641,6 +644,39 @@ export default ({ strapi }) => {
     },
 
     /** Quién coordina las citas de especialidad: toda tarea `cita_especialidad` le llega (utils/citas.ts). */
+    /**
+     * Acuerdos con los médicos que Lymbika administra (acuerdos.ts): cuota por
+     * consulta y por procedimiento. GET da los guardados (o los de arranque) y
+     * los médicos que cobraron en esa farmacia en 60 días; PUT los guarda.
+     * Honorarios: solo dirección (conDireccion).
+     */
+    async leerAcuerdos(ctx) {
+      return conDireccion(ctx, async () => {
+        const a = normalizarAcuerdos((await leerAjustes(strapi)).acuerdos);
+        const ventas = await leerLineasPOS(strapi, `${sumarDias(hoyLocal(), -60)}T06:00:00.000Z`);
+        const objetivo = a.farmacia.toLowerCase();
+        const medicos = new Map<string, { doctor: string; nombre: string; lineas: number }>();
+        for (const v of ventas) {
+          if (!v.farmacia.toLowerCase().includes(objetivo) && !objetivo.includes(v.farmacia.toLowerCase())) continue;
+          for (const l of v.lineas) {
+            if (!l.doctorNombre) continue;
+            const m = medicos.get(l.doctorNombre) ?? { doctor: l.doctorId ?? "", nombre: l.doctorNombre, lineas: 0 };
+            m.lineas += l.cantidad;
+            medicos.set(l.doctorNombre, m);
+          }
+        }
+        return { acuerdos: a, medicosConCobros: [...medicos.values()].sort((x, y) => y.lineas - x.lineas) };
+      });
+    },
+
+    async guardarAcuerdos(ctx) {
+      return conDireccion(ctx, async () => {
+        const a = normalizarAcuerdos(ctx.request.body?.data ?? {});
+        await guardarAjustes(strapi, { acuerdos: a });
+        return { acuerdos: a };
+      });
+    },
+
     async guardarCitas(ctx) {
       return conDireccion(ctx, async () => {
         const d = ctx.request.body?.data ?? {};

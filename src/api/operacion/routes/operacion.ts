@@ -68,6 +68,9 @@ export default {
     { method: 'PUT', path: '/operacion/configuracion/agendas/:documentId', handler: 'configuracion.guardarAgenda', config: escribir },
     { method: 'PUT', path: '/operacion/configuracion/triage', handler: 'configuracion.guardarTriage', config: escribir },
     { method: 'PUT', path: '/operacion/configuracion/citas', handler: 'configuracion.guardarCitas', config: escribir },
+    // Acuerdos con los médicos administrados (cuota por consulta/procedimiento): solo dirección.
+    { method: 'GET', path: '/operacion/configuracion/acuerdos', handler: 'configuracion.leerAcuerdos', config: leer },
+    { method: 'PUT', path: '/operacion/configuracion/acuerdos', handler: 'configuracion.guardarAcuerdos', config: escribir },
     // Correo de las rutinas ({ correoRutinas }) o funciones y horarios del equipo ({ personas: [...] }).
     { method: 'PUT', path: '/operacion/configuracion/rutinas', handler: 'configuracion.guardarRutinas', config: escribir },
     { method: 'POST', path: '/operacion/configuracion/archivar', handler: 'configuracion.archivarTareas', config: escribir },
