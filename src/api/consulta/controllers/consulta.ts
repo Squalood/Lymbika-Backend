@@ -12,7 +12,17 @@
 
 import { factories } from "@strapi/strapi";
 import { casoVisible, doctorDelUsuario, esDoctor, type DoctorAsignado } from "../../case/utils/alcance";
-import { hoyLocal } from "../../case/utils/fechas";
+import { hoyLocal, sumarDias } from "../../case/utils/fechas";
+import { createHash } from "node:crypto";
+import {
+  CAMPOS_PERFIL,
+  duracionesQueCambian,
+  limpiarPerfil,
+  limpiarPrecioConsulta,
+  limpiarTarifas,
+  solicitudesDePrecio,
+  type TarifaPropia,
+} from "../utils/clinica-medico";
 import { miembroPorId } from "../../operacion/utils/equipo";
 import { contextoDeAsignacion, crearTareaServidor } from "../../operacion/utils/tareas";
 import { NECESIDADES, pedirAlEquipo } from "../../operacion/utils/coordinar";
@@ -155,6 +165,57 @@ async function leerAdjuntos(valor: any, guardar?: (archivos: any[]) => Promise<v
   }
 }
 
+// ── Clínica digital del médico ────────────────────────────────────────────────
+const PERFIL_CAMPOS = [...Object.keys(CAMPOS_PERFIL), "startAvailability", "closedAvailability", "priceCon", "doctorName", "slug"];
+
+/** Lo que el médico ve y edita de su perfil, con sus tarifas y las solicitudes de precio abiertas. */
+async function clinicaDe(docId: string) {
+  const [doctor, filas, abiertas] = await Promise.all([
+    strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: docId, publishedAt: { $notNull: true } }, select: PERFIL_CAMPOS })
+      .then((d: any) => d ?? strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: docId }, select: PERFIL_CAMPOS })),
+    strapi.db.query("api::service-rate.service-rate").findMany({
+      where: { doctor: { documentId: docId } },
+      select: ["documentId", "price", "duration_min", "package_label", "tituloTarjeta"],
+      populate: { medical_service: { select: ["name"] }, clinic: { select: ["title"] } },
+      limit: 60,
+    }),
+    strapi.db.query("api::tarea.tarea").findMany({
+      where: { opKey: { $startsWith: `tarifa:${docId}:` }, estado: { $in: ["pendiente", "en_curso", "bloqueada"] } },
+      select: ["documentId", "motivo", "createdAt"],
+      orderBy: { id: "desc" },
+      limit: 5,
+    }),
+  ]);
+  const vistos = new Set<string>();
+  const tarifas: (TarifaPropia & { lugar: string | null })[] = filas
+    .filter((t: any) => !vistos.has(t.documentId) && vistos.add(t.documentId))
+    .map((t: any) => ({
+      documentId: t.documentId,
+      nombre: t.tituloTarjeta || t.medical_service?.name || t.package_label || "Servicio",
+      precio: t.price == null ? null : Number(t.price),
+      duracion: t.duration_min ?? null,
+      lugar: t.clinic?.title ?? null,
+    }))
+    .sort((x, y) => x.nombre.localeCompare(y.nombre, "es"));
+  const perfil: Record<string, string | null> = {};
+  for (const k of [...Object.keys(CAMPOS_PERFIL), "startAvailability", "closedAvailability"]) {
+    const v = doctor?.[k];
+    perfil[k] = v == null ? null : k.endsWith("Availability") ? String(v).slice(0, 5) : String(v);
+  }
+  return {
+    nombre: doctor?.doctorName ?? null,
+    slug: doctor?.slug ?? null,
+    precioConsulta: doctor?.priceCon == null ? null : Number(doctor.priceCon),
+    perfil,
+    tarifas,
+    solicitudes: abiertas.map((t: any) => ({
+      documentId: t.documentId,
+      lineas: String(t.motivo ?? "").split("\n").filter((l: string) => l.startsWith("• ")).map((l: string) => l.slice(2)),
+      fecha: t.createdAt,
+    })),
+  };
+}
+
 export default factories.createCoreController("api::consulta.consulta" as any, () => ({
   async listar(ctx) {
     const a = await acceso(ctx);
@@ -193,6 +254,74 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     if (!m) return ctx.badRequest("Datos del membrete inválidos.");
     await strapi.db.query("plugin::users-permissions.user").update({ where: { id: a.userId }, data: { membreteMedico: m } });
     ctx.body = { data: m };
+  },
+
+  /**
+   * Servicios, horario y tarifas de su clínica digital (Mi práctica → Servicios y tarifas). Lo que
+   * ve el paciente en su perfil más las solicitudes de precio que siguen abiertas.
+   */
+  async clinica(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    if (!a.doctor) return ctx.forbidden("Tu usuario aún no está ligado a un perfil de médico.");
+    ctx.body = { data: { ...(await clinicaDe(a.doctor.documentId)), puedeEditar: esDoctor(a.doctor) } };
+  },
+
+  /**
+   * Guarda lo suyo: texto del perfil y duraciones se publican; los precios se vuelven una
+   * solicitud para coordinación (ver `utils/clinica-medico.ts`). Solo el doctor: quien le asiste ve.
+   */
+  async guardarClinica(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    if (!a.doctor) return ctx.forbidden("Tu usuario aún no está ligado a un perfil de médico.");
+    if (!esDoctor(a.doctor)) return ctx.forbidden("Los servicios y tarifas los cambia el doctor.");
+    const body = ctx.request.body?.data ?? ctx.request.body ?? {};
+    const docId = a.doctor.documentId;
+    const actual = await clinicaDe(docId);
+    const perfil = limpiarPerfil(body.perfil);
+    if (typeof perfil === "string") return ctx.badRequest(perfil);
+    const precioConsulta = limpiarPrecioConsulta(body.precioConsulta);
+    if (typeof precioConsulta === "string") return ctx.badRequest(precioConsulta);
+    const cambios = limpiarTarifas(body.tarifas, actual.tarifas);
+    if (typeof cambios === "string") return ctx.badRequest(cambios);
+    const nota = texto(body.nota, 500);
+
+    // Perfil: en el borrador y en la versión publicada a la vez (por documentId), sin publicar
+    // otros cambios del borrador que coordinación tenga a medias en el admin.
+    if (Object.keys(perfil).length) {
+      await strapi.db.query("api::doctor.doctor").updateMany({ where: { documentId: docId }, data: perfil });
+    }
+    const duraciones = duracionesQueCambian(actual.tarifas, cambios);
+    for (const d of duraciones) {
+      await strapi.db.query("api::service-rate.service-rate").update({ where: { documentId: d.documentId }, data: { duration_min: d.duracion } });
+    }
+
+    const pedidos = solicitudesDePrecio(actual.precioConsulta, precioConsulta, actual.tarifas, cambios);
+    let solicitud: string | null = null;
+    if (pedidos.length) {
+      const hoy = hoyLocal();
+      const huella = createHash("sha1").update(pedidos.map((p) => p.clave).sort().join("|")).digest("hex").slice(0, 10);
+      const alta = await crearTareaServidor(strapi, {
+        titulo: `Cambio de tarifas que pide ${a.doctor.doctorName}`.slice(0, 250),
+        tipo: "comercial",
+        vencimiento: sumarDias(hoy, 2),
+        origen: "medico",
+        motivo: [
+          "Lo pidió desde Mi práctica → Servicios y tarifas. Revisar que cuadre con las páginas de la red, los paquetes y el POS, y aplicarlo en el admin (Doctor → priceCon / Service rate → price).",
+          ...pedidos.map((p) => `• ${p.texto}`),
+          nota ? `Nota del médico: «${nota}»` : null,
+        ].filter(Boolean).join("\n").slice(0, 1000),
+        opKey: `tarifa:${docId}:${huella}`,
+        autorId: a.userId,
+      });
+      solicitud = alta.documentId;
+    }
+    strapi.log.info(`[clinica-medico] ${docId}: perfil ${Object.keys(perfil).join(",") || "-"}, duraciones ${duraciones.length}, precios pedidos ${pedidos.length}`);
+    ctx.body = {
+      data: { ...(await clinicaDe(docId)), puedeEditar: true },
+      meta: { guardado: Object.keys(perfil).length + duraciones.length, preciosPedidos: pedidos.length, solicitud },
+    };
   },
 
   /** Datos para la hoja: los guardados en su configuración, el último membrete que usó o su ficha. */
