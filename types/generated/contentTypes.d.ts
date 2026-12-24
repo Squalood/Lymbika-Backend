@@ -1957,6 +1957,7 @@ export interface ApiInventoryLotInventoryLot
       'api::inventory-lot.inventory-lot'
     >;
     state: Schema.Attribute.Enumeration<['activo', 'agotado', 'vencido']>;
+    unitCost: Schema.Attribute.Decimal;
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -2719,6 +2720,7 @@ export interface ApiProductProduct extends Struct.CollectionTypeSchema {
         'otro',
       ]
     >;
+    ultimoCosto: Schema.Attribute.Decimal & Schema.Attribute.Private;
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -3947,6 +3949,7 @@ export interface PluginUsersPermissionsUser
       Schema.Attribute.DefaultTo<false>;
     membershipManual: Schema.Attribute.Boolean &
       Schema.Attribute.DefaultTo<false>;
+    membreteMedico: Schema.Attribute.JSON & Schema.Attribute.Private;
     nivelEquipo: Schema.Attribute.Enumeration<
       ['operativo', 'control', 'tecnico', 'direccion_medica', 'direccion']
     >;

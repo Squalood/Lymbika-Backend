@@ -97,6 +97,7 @@ Casi todos usan controller/service/router de fábrica (`factories.createCore*`, 
 - `caja-pos` ★ — casilla `cambiarSucursal` (`GET /caja-pos/cambiar-sucursal`, en singular para no chocar con `/cajas-pos/:id`): con ella el rol ve el botón "Cambiar sucursal" del POS para pasar a otra farmacia con la caja abierta (Operador sí, Cajero no). Al abrir caja siempre se puede elegir farmacia.
 
 ## Patrones a respetar
+- **Costo real por lote** (dic-2026): `purchase()` guarda `inventory-lot.unitCost` y `product.ultimoCosto` (privado: la tienda lee productos sin sesión; nunca hacerlo público). `sale()` escribe en `venta-item.unitCost` el promedio de los lotes que salieron; respaldo: `ultimoCosto` y luego lo que mandó el POS (`priceMember`). Traspaso y devolución copian el costo y no juntan lotes de costo distinto. `priceMember` es solo precio de venta. Lotes anteriores: `scripts/llenar-costo-lotes.js` (simula por defecto).
 - **Stock** (leer el encabezado de `src/api/pos-stock/services/stock-core.ts` antes de tocarlo):
   - `product.stock_central` = total; cada farmacia en `pharmacy-stock`; **bodega = total − Σ farmacias** (no se guarda). Ubicación `null`/`"bodega"` = bodega.
   - Todo movimiento dentro de `strapi.db.transaction` con `FOR UPDATE`; orden de bloqueo producto → farmacias. El cliente manda el documento (venta/compra/devolución) o el delta, nunca el valor final.

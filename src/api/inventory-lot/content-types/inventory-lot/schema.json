@@ -29,6 +29,9 @@
     "currentAmount": {
       "type": "integer"
     },
+    "unitCost": {
+      "type": "decimal"
+    },
     "compra": {
       "type": "relation",
       "relation": "manyToOne",

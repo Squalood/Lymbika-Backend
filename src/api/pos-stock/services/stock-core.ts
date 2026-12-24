@@ -68,6 +68,8 @@ interface Lot {
   currentAmount: number;
   state: string;
   compraDocumentId: string | null;
+  /** Lo que costó cada pieza, sin IVA. `null` = no se sabe (lote sin compra o anterior al campo). */
+  unitCost: number | null;
   changed?: boolean;
 }
 
@@ -93,6 +95,8 @@ interface DispensedLot {
   expirationDate: string | null;
   quantity: number;
   fromLotDocumentId?: string | null;
+  /** Solo en ventas: costo del lote por pieza, sin IVA. `null` = el lote no lo tiene. */
+  unitCost?: number | null;
 }
 
 const unlotted = (quantity: number): DispensedLot => ({
@@ -101,6 +105,24 @@ const unlotted = (quantity: number): DispensedLot => ({
   expirationDate: null,
   quantity,
 });
+
+/** Costo capturado o `null`. Un 0 es "sin capturar", no "costó cero". */
+function costo(v: unknown): number | null {
+  const n = Number(v);
+  return v != null && v !== '' && Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Promedio por pieza, a centavos, de las porciones con costo. `null` si ninguna lo tiene. */
+export function costoPromedio(parts: { quantity: number; unitCost: number | null }[]): number | null {
+  let piezas = 0;
+  let suma = 0;
+  for (const p of parts) {
+    if (p.unitCost == null || p.quantity <= 0) continue;
+    piezas += p.quantity;
+    suma += p.quantity * p.unitCost;
+  }
+  return piezas > 0 ? Math.round((suma / piezas) * 100) / 100 : null;
+}
 
 interface Warning {
   code: string;
@@ -266,7 +288,7 @@ export default ({ strapi }: { strapi: any }) => {
         product: { documentId: productDocId },
         pharmacy: loc ? { documentId: loc } : { id: { $null: true } },
       },
-      select: ['id', 'documentId', 'lotNumber', 'expirationDate', 'currentAmount', 'state'],
+      select: ['id', 'documentId', 'lotNumber', 'expirationDate', 'currentAmount', 'state', 'unitCost'],
       populate: { compra: { select: ['documentId'] } },
     });
     const byId = new Map<number, any>();
@@ -293,6 +315,7 @@ export default ({ strapi }: { strapi: any }) => {
         currentAmount: Number(r.amount ?? 0),
         state: r.state ?? 'activo',
         compraDocumentId: l.compra?.documentId ?? null,
+        unitCost: costo(l.unitCost),
       };
     });
   }
@@ -477,6 +500,15 @@ export default ({ strapi }: { strapi: any }) => {
     }
   }
 
+  /** Último costo de compra del producto: respaldo de las piezas que salen sin costo de lote. */
+  async function lastCost(productDocId: string): Promise<number | null> {
+    const rows = await strapi.db.query(UID.product).findMany({
+      where: { documentId: productDocId },
+      select: ['ultimoCosto', 'publishedAt'],
+    });
+    return costo((rows.find((r: any) => r.publishedAt) ?? rows[0])?.ultimoCosto);
+  }
+
   // ── Operaciones ───────────────────────────────────────────────────────────────────
 
   /** Descuenta una venta ya registrada. Lee líneas y farmacia del servidor, no del cliente. */
@@ -507,6 +539,10 @@ export default ({ strapi }: { strapi: any }) => {
     // eligió el cajero; si no alcanzaba, `consume` completa por caducidad o vende sin lote.
     const dispensed: (DispensedLot[] | null)[] = lines.map(() => null);
 
+    // Costo real de cada línea: el de los lotes de los que salió; lo que no lo tiene va al último
+    // costo de compra. `null` = no se sabe y la línea conserva el que mandó el POS (`priceMember`).
+    const costs: (number | null)[] = lines.map(() => null);
+
     const res = await runOperation(
       { opKey: `sale:${ventaDocumentId}`, kind: 'sale', refType: 'venta-pos', refDocumentId: ventaDocumentId, location: label(loc), user },
       async (tx) => {
@@ -524,10 +560,14 @@ export default ({ strapi }: { strapi: any }) => {
             });
           }
 
+          const backup = await lastCost(pid);
           const lots = await lotsAt(tx, pid, loc);
           if (!lots.length) {
             // Producto sin lotes: se vende solo por stock, como siempre.
-            for (const line of g.lines) dispensed[line.idx] = [unlotted(line.qty)];
+            for (const line of g.lines) {
+              dispensed[line.idx] = [unlotted(line.qty)];
+              costs[line.idx] = backup;
+            }
             continue;
           }
           let uncovered = 0;
@@ -540,9 +580,15 @@ export default ({ strapi }: { strapi: any }) => {
                 lotNumber: p.lot.lotNumber,
                 expirationDate: p.lot.expirationDate,
                 quantity: p.qty,
+                unitCost: p.lot.unitCost,
               })),
               ...(remaining > 0 ? [unlotted(remaining)] : []),
             ];
+            // Sin lote con costo ni compra registrada no hay nada mejor que lo que mandó el POS.
+            const sent = costo(lines[line.idx].unitCost);
+            costs[line.idx] = costoPromedio(
+              dispensed[line.idx]!.map((d) => ({ quantity: d.quantity, unitCost: d.unitCost ?? backup ?? sent }))
+            );
             uncovered += remaining;
             if (preferredMissing) {
               tx.warnings.push({
@@ -570,7 +616,7 @@ export default ({ strapi }: { strapi: any }) => {
     // Un reintento (duplicate) no recalcula nada: el reparto ya se guardó la primera vez.
     if (!res.duplicate) {
       try {
-        await writeDispensed(UID.venta, 'venta', ventaDocumentId, lines, dispensed);
+        await writeDispensed(UID.venta, 'venta', ventaDocumentId, lines, dispensed, costs);
       } catch (e) {
         // Fuera de la transacción a propósito: el stock ya quedó descontado y no debe revertirse
         // por esto. La venta se queda sin reparto (el POS cae al lote elegido) y la bitácora
@@ -590,13 +636,18 @@ export default ({ strapi }: { strapi: any }) => {
    * Las dos tienen borrador y publicada, cada una con su copia del componente, y se escriben las
    * dos. Se empata por posición y se confirma con producto y cantidad: si una versión no coincide
    * se lanza error en vez de escribir el reparto en la línea equivocada.
+   *
+   * `costs` (solo ventas) reemplaza el `unitCost` que mandó el POS, que es el `priceMember` del
+   * catálogo —un precio de venta—, por lo que costaron las piezas. Lo leen el CSV de ventas por
+   * producto y la utilidad del panorama.
    */
   async function writeDispensed(
     uid: string,
     field: string,
     documentId: string,
     lines: any[],
-    dispensed: (DispensedLot[] | null)[]
+    dispensed: (DispensedLot[] | null)[],
+    costs?: (number | null)[]
   ) {
     if (!dispensed.some(Boolean)) return;
     const versions = await strapi.db.query(uid).findMany({
@@ -616,7 +667,11 @@ export default ({ strapi }: { strapi: any }) => {
       if (!aligned) throw new Error(`las líneas de la versión ${v.id} no coinciden con el documento`);
       for (let i = 0; i < rows.length; i++) {
         if (!dispensed[i]) continue;
-        await strapi.db.query(UID.ventaItem).update({ where: { id: rows[i].id }, data: { dispensedLots: dispensed[i] } });
+        const unitCost = costs?.[i] ?? null;
+        await strapi.db.query(UID.ventaItem).update({
+          where: { id: rows[i].id },
+          data: { dispensedLots: dispensed[i], ...(unitCost != null ? { unitCost } : {}) },
+        });
       }
     }
   }
@@ -706,7 +761,7 @@ export default ({ strapi }: { strapi: any }) => {
         ? (
             await strapi.db.query(UID.lot).findMany({
               where: { documentId: { $in: soldIds } },
-              select: ['documentId', 'lotNumber', 'expirationDate', 'state'],
+              select: ['documentId', 'lotNumber', 'expirationDate', 'state', 'unitCost'],
               populate: { pharmacy: { select: ['documentId'] }, compra: { select: ['documentId'] } },
             })
           ).map((l: any) => [l.documentId, l])
@@ -755,13 +810,18 @@ export default ({ strapi }: { strapi: any }) => {
               }
 
               const soldLoc: Loc = sold.pharmacy?.documentId ?? null;
-              // Mismo registro si el lote está donde se recibe; si no, el de mismo número y
-              // caducidad en esa ubicación (= mismo lote físico), o uno nuevo.
+              const soldCost = costo(sold.unitCost);
+              // Mismo registro si el lote está donde se recibe; si no, el de mismo número,
+              // caducidad y costo en esa ubicación (= mismo lote físico), o uno nuevo.
               let target =
                 soldLoc === loc
                   ? destLots.find((d) => d.documentId === soldId)
                   : destLots.find(
-                      (d) => d.state !== 'vencido' && d.lotNumber === sold.lotNumber && d.expirationDate === sold.expirationDate
+                      (d) =>
+                        d.state !== 'vencido' &&
+                        d.lotNumber === sold.lotNumber &&
+                        d.expirationDate === sold.expirationDate &&
+                        d.unitCost === soldCost
                     );
               if (target) {
                 target.currentAmount += n;
@@ -775,6 +835,7 @@ export default ({ strapi }: { strapi: any }) => {
                     source_lot: soldId,
                     lotNumber: sold.lotNumber,
                     ...(sold.expirationDate ? { expirationDate: sold.expirationDate } : {}),
+                    ...(soldCost != null ? { unitCost: soldCost } : {}),
                     initialQuantity: n,
                     currentAmount: n,
                     state: 'activo',
@@ -788,6 +849,7 @@ export default ({ strapi }: { strapi: any }) => {
                   currentAmount: n,
                   state: 'activo',
                   compraDocumentId: sold.compra?.documentId ?? null,
+                  unitCost: soldCost,
                 };
                 destLots.push(target);
               }
@@ -853,15 +915,24 @@ export default ({ strapi }: { strapi: any }) => {
 
     const loc: Loc = compra.destination_pharmacy?.documentId ?? null;
 
-    const byProduct = new Map<string, { qty: number; lots: { number: string; qty: number; exp: string | null }[] }>();
+    const byProduct = new Map<
+      string,
+      {
+        qty: number;
+        lots: { number: string; qty: number; exp: string | null; unitCost: number | null }[];
+        costs: { quantity: number; unitCost: number | null }[];
+      }
+    >();
     for (const item of compra.items ?? []) {
       const pid = item.product?.documentId;
       const qty = Number(item.quantity ?? 0);
       if (!pid || qty <= 0) continue;
-      const g = byProduct.get(pid) ?? { qty: 0, lots: [] };
+      const g = byProduct.get(pid) ?? { qty: 0, lots: [], costs: [] };
+      const unitCost = costo(item.costoUnitario);
       g.qty += qty;
+      g.costs.push({ quantity: qty, unitCost });
       const number = String(item.numeroLote ?? '').trim();
-      if (number) g.lots.push({ number, qty, exp: item.fechaCaducidad || null });
+      if (number) g.lots.push({ number, qty, exp: item.fechaCaducidad || null, unitCost });
       byProduct.set(pid, g);
     }
 
@@ -871,6 +942,15 @@ export default ({ strapi }: { strapi: any }) => {
         let lotsCreated = 0;
         for (const [pid, g] of [...byProduct].sort(([a], [b]) => a.localeCompare(b))) {
           await mutateStock(tx, pid, loc, (b) => b + g.qty);
+          // Respaldo para lo que se venda sin lote. Directo a la tabla, en borrador y publicada,
+          // igual que `stock_central`: por el Document Service se publicarían borradores a medias.
+          const ultimoCosto = costoPromedio(g.costs);
+          if (ultimoCosto != null) {
+            await tx
+              .trx(table(UID.product))
+              .where(col(UID.product, 'documentId'), pid)
+              .update({ [col(UID.product, 'ultimoCosto')]: ultimoCosto });
+          }
           for (const lot of g.lots) {
             const created = await strapi.documents(UID.lot).create({
               data: {
@@ -879,6 +959,7 @@ export default ({ strapi }: { strapi: any }) => {
                 compra: compraDocumentId,
                 lotNumber: lot.number,
                 ...(lot.exp ? { expirationDate: lot.exp } : {}),
+                ...(lot.unitCost != null ? { unitCost: lot.unitCost } : {}),
                 initialQuantity: lot.qty,
                 currentAmount: lot.qty,
                 state: 'activo',
@@ -964,9 +1045,14 @@ export default ({ strapi }: { strapi: any }) => {
             for (const p of portions) {
               recordLot(tx, pid, from, p.lot, -p.qty);
 
-              // Mismo número y caducidad en destino = mismo lote físico: se suma ahí.
+              // Mismo número, caducidad y costo en destino = mismo lote físico: se suma ahí. Con
+              // otro costo va aparte, para no perder cuánto costó cada pieza.
               let dest = destLots.find(
-                (d) => d.state !== 'vencido' && d.lotNumber === p.lot.lotNumber && d.expirationDate === p.lot.expirationDate
+                (d) =>
+                  d.state !== 'vencido' &&
+                  d.lotNumber === p.lot.lotNumber &&
+                  d.expirationDate === p.lot.expirationDate &&
+                  d.unitCost === p.lot.unitCost
               );
               if (dest) {
                 dest.currentAmount += p.qty;
@@ -981,6 +1067,7 @@ export default ({ strapi }: { strapi: any }) => {
                     source_lot: p.lot.documentId,
                     lotNumber: p.lot.lotNumber,
                     ...(p.lot.expirationDate ? { expirationDate: p.lot.expirationDate } : {}),
+                    ...(p.lot.unitCost != null ? { unitCost: p.lot.unitCost } : {}),
                     initialQuantity: p.qty,
                     currentAmount: p.qty,
                     state: 'activo',
@@ -994,6 +1081,7 @@ export default ({ strapi }: { strapi: any }) => {
                   currentAmount: p.qty,
                   state: 'activo',
                   compraDocumentId: p.lot.compraDocumentId,
+                  unitCost: p.lot.unitCost,
                 };
                 destLots.push(dest);
                 recordLot(tx, pid, to, dest, p.qty);
@@ -1459,8 +1547,11 @@ export default ({ strapi }: { strapi: any }) => {
         lot.lotNumber && productDocId
           ? { lotNumber: lot.lotNumber, product: { documentId: productDocId } }
           : { documentId: lotDocumentId },
-      select: ['documentId', 'lotNumber', 'expirationDate', 'initialQuantity', 'currentAmount', 'state', 'discardedQuantity'],
-      populate: { pharmacy: { select: ['documentId', 'nombre'] } },
+      select: ['documentId', 'lotNumber', 'expirationDate', 'initialQuantity', 'currentAmount', 'state', 'discardedQuantity', 'unitCost'],
+      populate: {
+        pharmacy: { select: ['documentId', 'nombre'] },
+        compra: { select: ['documentId'], populate: { proveedor: { select: ['name'] } } },
+      },
       orderBy: { id: 'asc' },
     });
     const ids: string[] = siblings.map((l) => l.documentId);
@@ -1642,6 +1733,8 @@ export default ({ strapi }: { strapi: any }) => {
           initialQuantity: l.initialQuantity ?? null,
           discardedQuantity: l.discardedQuantity ?? null,
           state: l.state,
+          unitCost: costo(l.unitCost),
+          supplierName: (l.compra?.proveedor?.name ?? null) as string | null,
         };
       }),
       sales,

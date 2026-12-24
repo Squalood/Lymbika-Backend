@@ -70,6 +70,10 @@
     "priceMember": {
       "type": "decimal"
     },
+    "ultimoCosto": {
+      "type": "decimal",
+      "private": true
+    },
     "descriptionPro": {
       "type": "blocks"
     },
