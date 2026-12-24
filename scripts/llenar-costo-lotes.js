@@ -57,11 +57,15 @@ const PRODUCTOS = `
   ultimo as (select distinct on (producto) producto, costo from por_compra order by producto, fecha desc, compra_id desc)`;
 
 (async () => {
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error('Falta DATABASE_URL.');
-  console.log(`Base: ${new URL(url).hostname} · ${APLICAR ? 'APLICAR' : 'simulación'}`);
+  // Igual que config/database.ts: con DATABASE_URL o con los campos sueltos.
+  const { DATABASE_URL: url, DATABASE_HOST, DATABASE_PORT, DATABASE_NAME, DATABASE_USERNAME, DATABASE_PASSWORD } = process.env;
+  if (!url && !DATABASE_HOST) throw new Error('Falta DATABASE_URL o DATABASE_HOST.');
+  const conexion = url
+    ? { connectionString: url }
+    : { host: DATABASE_HOST, port: Number(DATABASE_PORT || 5432), database: DATABASE_NAME, user: DATABASE_USERNAME, password: DATABASE_PASSWORD };
+  console.log(`Base: ${url ? new URL(url).hostname : DATABASE_HOST} · ${APLICAR ? 'APLICAR' : 'simulación'}`);
 
-  const db = new Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
+  const db = new Client({ ...conexion, ssl: { rejectUnauthorized: false } });
   await db.connect();
   try {
     // La simulación va en solo lectura: ni siquiera bloquea filas en producción.
