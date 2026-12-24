@@ -45,6 +45,20 @@ describe("catálogo y validación de registros", () => {
     expect(() => validarRegistro("compromiso", { fecha: "mañana" })).toThrow(/AAAA-MM-DD/);
   });
 
+  it("tolera el lenguaje natural: sinónimos, datos extra a la nota y estados dichos a su manera", () => {
+    const c = validarRegistro("consulta", { doctor: "Dr. Prueba", especialidad: "Ortopedia", canal: "Doctoralia", estado: "agendó", hora: "10:00" });
+    expect(c.faltan).toEqual([]);
+    expect(c.datos).toMatchObject({ medico: "Dr. Prueba", origen: "Doctoralia", estado: "agendada" });
+    expect(c.datos.nota).toBe("hora: 10:00");
+    expect(validarRegistro("consulta", { estado: "Agendadas" }).datos.estado).toBe("agendada");
+    expect(validarRegistro("consulta", { estado: "no vino" }).datos.estado).toBe("no_asistio");
+    expect(validarRegistro("consulta", { estado: "atendida" }).datos.estado).toBe("realizada");
+    expect(validarRegistro("mensajes", { canal: "Facebook", especialidad: "x", resultado: "3 agendaron" }).datos.campana).toBe("Facebook");
+    expect(validarRegistro("cotizacion", { hospital: "Star Médica", estado: "entregué" }).datos).toMatchObject({ proveedor: "Star Médica", estado: "entregada" });
+    expect(() => validarRegistro("consulta", { telefono: "6561234567" })).toThrow(/datos de paciente/);
+    expect(() => validarRegistro("consulta", { nombre_paciente: "Juan" })).toThrow(/datos de paciente/);
+  });
+
   it("cada tipo trae sus campos y los comunes; los textos se recortan", () => {
     for (const d of CATALOGO_REGISTROS) {
       expect(d.campos.some((c) => c.requerido)).toBe(true);

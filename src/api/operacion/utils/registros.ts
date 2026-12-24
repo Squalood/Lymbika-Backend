@@ -121,9 +121,113 @@ export class RegistroInvalido extends Error {}
 
 export type Validacion = { datos: Record<string, string | boolean>; faltan: Array<{ clave: string; etiqueta: string }> };
 
+// ── Tolerancia al lenguaje natural (24-dic-2026, Marco: «le añado datos y dice
+// que no captó nada») ──────────────────────────────────────────────────────
+// El asistente arma `campos` a partir de lo que la persona dicta. Antes, una
+// sola clave fuera del catálogo («canal», «hora») o un estado dicho a su manera
+// («agendó», «no vino») rechazaba el registro completo y no se guardaba nada.
+// Ahora: los sinónimos van a su campo, lo demás se conserva en la nota, y los
+// estados se reconocen por su raíz. Los datos de paciente se siguen rechazando.
+
+/** Claves que nunca se guardan en un registro (datos de paciente o clínicos). */
+const CLAVES_PROHIBIDAS = /^(paciente|nombre(paciente|completo|del?paciente)?|telefono|tel|celular|cel|whatsapp|correo|email|curp|diagnostico|dx|edad|sintomas?|expediente)$/;
+
+/** Sinónimos frecuentes → clave del catálogo (solo si el tipo la tiene). */
+const SINONIMOS: Record<string, string[]> = {
+  medico: ["doctor", "doctora", "dr", "dra", "especialista", "medica"],
+  especialidad: ["area", "servicio"],
+  origen: ["canal", "fuente", "via", "medio", "campana", "plataforma"],
+  campana: ["campaña", "origen", "canal", "fuente", "anuncio"],
+  proveedor: ["hospital", "laboratorio", "lab", "clinica", "gabinete"],
+  procedimiento: ["cirugia", "operacion"],
+  estudio: ["examen", "prueba"],
+  asunto: ["tema", "motivo", "que", "actividad", "descripcion", "detalle"],
+  resultado: ["resultados", "respuesta", "como_quedo", "quedo"],
+  siguienteAccion: ["siguiente", "siguiente_accion", "proximo_paso", "pendiente", "accion"],
+  fechaSiguiente: ["fecha_siguiente", "proxima_fecha"],
+  nota: ["notas", "comentario", "comentarios", "observacion", "observaciones"],
+  contraparte: ["empresa", "con_quien"],
+  responsable: ["quien", "encargado"],
+};
+
+const claveNormal = (k: string) => normal(k).replace(/[\s-]+/g, "_");
+
+function acomodarCampos(def: DefRegistro, entrada: Record<string, unknown>) {
+  const validas = new Set(def.campos.map((c) => c.clave));
+  const salida: Record<string, unknown> = {};
+  const extras: string[] = [];
+  const prohibidas: string[] = [];
+  for (const [k, v] of Object.entries(entrada)) {
+    if (v == null || v === "") continue;
+    if (validas.has(k)) {
+      salida[k] = v;
+      continue;
+    }
+    const kn = claveNormal(k);
+    if (CLAVES_PROHIBIDAS.test(kn.replace(/_/g, ""))) {
+      prohibidas.push(k);
+      continue;
+    }
+    const exacta = def.campos.find((c) => claveNormal(c.clave) === kn);
+    const destino = exacta?.clave ?? Object.keys(SINONIMOS).find((d) => validas.has(d) && SINONIMOS[d].some((s) => claveNormal(s) === kn));
+    if (destino && entrada[destino] == null && salida[destino] == null) salida[destino] = v;
+    else extras.push(`${k}: ${typeof v === "object" ? JSON.stringify(v) : String(v)}`);
+  }
+  if (prohibidas.length) {
+    throw new RegistroInvalido(
+      `Campos no válidos para "${def.etiqueta}": ${prohibidas.join(", ")} (datos de paciente: no se guardan en registros; usa el folio en caso). Quítalos y vuelve a registrar. Válidos: ${def.campos.map((c) => c.clave).join(", ")}.`,
+    );
+  }
+  // Lo que no tiene campo no se pierde: va a la nota.
+  if (extras.length && validas.has("nota")) {
+    salida.nota = [salida.nota, ...extras].filter((x) => x != null && x !== "").map(String).join("; ");
+  }
+  return salida;
+}
+
+/** Palabras con que se dice cada estado. */
+const ALIAS_OPCION: Record<string, string[]> = {
+  agendada: ["agendo", "agende", "agendamos", "agendadas", "agendado", "cita", "programo"],
+  confirmada: ["confirmo", "confirme", "confirmadas", "confirmado"],
+  realizada: ["realizo", "realizadas", "realizado", "atendida", "atendidas", "atendio", "atendi", "hecha", "hecho", "vino", "asistio", "se_atendio", "completada", "lista"],
+  no_asistio: ["no_vino", "falto", "no_llego", "no_se_presento", "no_asistieron", "inasistencia", "plantado"],
+  solicitado: ["solicite", "solicito", "pedido", "pedi", "solicitada"],
+  agendado: ["agende", "agendo", "agendada", "programado", "cita"],
+  realizado: ["realizo", "realizada", "hecho", "hecha", "tomado", "tomada"],
+  resultado_entregado: ["entregado", "entregue", "resultados_entregados", "entregados", "resultado"],
+  cancelado: ["cancelo", "cancelada", "cancelamos", "cancele"],
+  solicitada: ["solicite", "solicito", "pedi", "pedida", "solicitado"],
+  entregada: ["entregue", "entrego", "entregado", "enviada", "envie", "mande"],
+  aceptada: ["acepto", "aceptado", "autorizada", "autorizo"],
+  programada: ["programo", "programado", "agendada", "agendo", "fecha"],
+  perdida: ["perdio", "perdido", "no_acepto", "rechazo", "rechazada", "se_fue"],
+  cumplido: ["cumplio", "cumplida", "hecho", "listo", "terminado"],
+  vencido: ["vencio", "vencida", "atrasado", "atrasada"],
+  bloqueado: ["bloqueada", "detenido", "atorado"],
+  reprogramado: ["reprogramo", "reprogramada", "movido", "cambio_fecha"],
+  si: ["sí", "s", "yes", "claro", "entregado", "entregue"],
+  no: ["n", "nel", "pendiente"],
+};
+
+/** La opción del catálogo que corresponde a lo dicho, o null si no hay una clara. */
+export function opcionParecida(opciones: string[], texto: string): string | null {
+  const v = claveNormal(texto);
+  const exacta = opciones.find((o) => o === v);
+  if (exacta) return exacta;
+  const porAlias = opciones.filter((o) => (ALIAS_OPCION[o] ?? []).some((a) => claveNormal(a) === v));
+  if (porAlias.length === 1) return porAlias[0];
+  // Raíz común («agendadas», «realizadas»): una sola opción que empiece igual.
+  if (v.length >= 4 && !v.startsWith("no_")) {
+    const raiz = v.slice(0, Math.min(6, v.length));
+    const porRaiz = opciones.filter((o) => !o.startsWith("no_") && o.startsWith(raiz));
+    if (porRaiz.length === 1) return porRaiz[0];
+  }
+  return null;
+}
+
 /**
  * Valida y normaliza los campos de un registro. Lanza RegistroInvalido si el
- * tipo no existe, si trae una clave fuera del catálogo o si un valor no es
+ * tipo no existe, si trae datos de paciente o si un valor no es
  * válido (opción, fecha). Los requeridos que falten van en `faltan`: no es un
  * error, es lo que el asistente tiene que preguntar.
  */
@@ -131,11 +235,7 @@ export function validarRegistro(tipo: unknown, campos: unknown): Validacion {
   const def = defRegistro(tipo);
   if (!def) throw new RegistroInvalido(`Tipo de registro inválido. Usa uno de: ${TIPOS_REGISTRO.join(", ")}.`);
   if (campos != null && (typeof campos !== "object" || Array.isArray(campos))) throw new RegistroInvalido("campos debe ser un objeto.");
-  const entrada = (campos ?? {}) as Record<string, unknown>;
-  const ajenas = Object.keys(entrada).filter((k) => !def.campos.some((c) => c.clave === k));
-  if (ajenas.length) {
-    throw new RegistroInvalido(`Campos no válidos para "${def.etiqueta}": ${ajenas.join(", ")}. Válidos: ${def.campos.map((c) => c.clave).join(", ")}.`);
-  }
+  const entrada = acomodarCampos(def, (campos ?? {}) as Record<string, unknown>);
   const datos: Record<string, string | boolean> = {};
   for (const c of def.campos) {
     const v = entrada[c.clave];
@@ -151,8 +251,7 @@ export function validarRegistro(tipo: unknown, campos: unknown): Validacion {
     if (!texto) continue;
     if (c.formato === "fecha" && !FECHA.test(texto)) throw new RegistroInvalido(`${c.etiqueta}: usa la fecha como AAAA-MM-DD.`);
     if (c.opciones) {
-      const clave = normal(texto).replace(/[\s-]+/g, "_");
-      const opcion = c.opciones.find((o) => o === clave);
+      const opcion = opcionParecida(c.opciones, texto);
       if (!opcion) throw new RegistroInvalido(`${c.etiqueta}: debe ser una de ${c.opciones.join(", ")}.`);
       texto = opcion;
     }
