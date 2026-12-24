@@ -73,3 +73,18 @@ describe("contexto de rutina del primer mensaje", () => {
     expect(await contextoDeRutina(ctxCon({ "/operacion/mi-rutina": { data: {} } }).ctx)).toBeNull();
   });
 });
+
+describe("registrar_trabajo con un dato mal puesto", () => {
+  it("un error de validación se devuelve para corregir, no se pierde", async () => {
+    const { ErrorDeNegocio } = await import("../../src/errores.ts");
+    const strapi = {
+      get: async () => ({}),
+      post: async () => {
+        throw new ErrorDeNegocio("VALIDATION", "Estado: debe ser una de agendada, confirmada, realizada, no_asistio.");
+      },
+    };
+    const r: any = await registrarTrabajo({ strapi, usuario: { id: 1 }, ahora: () => new Date() } as any, { tipo: "consulta", campos: { estado: "xyz" } });
+    expect(r.guardado).toBe(false);
+    expect(r.corregir).toMatch(/debe ser una de/);
+  });
+});

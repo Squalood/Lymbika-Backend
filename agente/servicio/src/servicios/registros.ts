@@ -18,6 +18,7 @@
 
 import { z } from "zod";
 import type { Contexto } from "../contexto.ts";
+import { ErrorDeNegocio } from "../errores.ts";
 import { esquemaReferencia } from "./casos.ts";
 
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Usa YYYY-MM-DD.");
@@ -78,7 +79,21 @@ export async function registrarTrabajo(ctx: Contexto, entrada: z.input<typeof es
     ...(e.fecha ? { fecha: e.fecha } : {}),
   };
   // Primero qué falta, para preguntar solo eso (sin escribir nada).
-  const previa = await ctx.strapi.post("/registros?dryRun=true", { data });
+  let previa: any;
+  try {
+    previa = await ctx.strapi.post("/registros?dryRun=true", { data });
+  } catch (error) {
+    // Un dato mal puesto no debe perder el registro: se corrige y se vuelve a
+    // llamar (24-dic-2026, «le añado datos y dice que no captó nada»).
+    if (error instanceof ErrorDeNegocio && error.code === "VALIDATION") {
+      return {
+        guardado: false,
+        corregir: error.message,
+        instruccion: "No se guardó todavía. Corrige los campos según este mensaje y vuelve a llamar registrar_trabajo de inmediato; pregunta al usuario solo si el dato de verdad falta. Nunca digas que no captaste nada.",
+      };
+    }
+    throw error;
+  }
   if (previa?.data?.ok === false) {
     return {
       guardado: false,
