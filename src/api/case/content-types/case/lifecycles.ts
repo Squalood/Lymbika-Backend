@@ -23,6 +23,7 @@ export default {
     if (!data.patientLink) data.patientLink = enlacePaciente(data.accessToken);
     if (!data.caseNumber) data.caseNumber = await siguienteNumeroDeCaso(strapi);
     if (!data.source) data.source = "coordinacion";
+    if (data.quotePresented === true && !data.cotizacionPresentadaEn) data.cotizacionPresentadaEn = new Date().toISOString();
   },
 
   // ── Urgencia clínica (encargo LOS 8): alerta inmediata a dirección médica ──
@@ -42,6 +43,7 @@ export default {
   // en `event.state` (Strapi la comparte entre before y after del mismo evento).
   async beforeUpdate(event) {
     const data = event.params?.data;
+    await marcarCotizacionPresentada(event);
     if (!data || !("estado" in data || "estadoContacto" in data)) return;
     try {
       const anterior = await strapi.db.query("api::case.case").findOne({
@@ -107,5 +109,27 @@ async function registrarCambioDeContacto(event) {
     });
   } catch (error) {
     strapi.log.error(`[case.contacto] ${caso.caseNumber}: no se registró el cambio de contacto: ${error.message}`);
+  }
+}
+
+/**
+ * `cotizacionPresentadaEn` (25-dic-2026): cuándo se le presentó la cotización al paciente.
+ * De ahí cuenta el seguimiento automático (deteccion.ts). Solo se marca cuando
+ * `quotePresented` pasa de no a sí: un formulario que vuelve a mandar `true` no la mueve,
+ * y los casos que ya estaban presentados antes de este campo se quedan sin fecha (no
+ * generan seguimientos atrasados). Si se desmarca, se borra. Nunca lanza.
+ */
+async function marcarCotizacionPresentada(event) {
+  const data = event.params?.data;
+  if (!data || !("quotePresented" in data) || "cotizacionPresentadaEn" in data) return;
+  try {
+    if (data.quotePresented !== true) {
+      data.cotizacionPresentadaEn = null;
+      return;
+    }
+    const anterior = await strapi.db.query("api::case.case").findOne({ where: event.params.where, select: ["quotePresented"] });
+    if (anterior && !anterior.quotePresented) data.cotizacionPresentadaEn = new Date().toISOString();
+  } catch (error) {
+    strapi.log.error(`[case.cotizacion] no se pudo marcar la fecha de la cotización: ${error.message}`);
   }
 }

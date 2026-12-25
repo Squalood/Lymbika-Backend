@@ -9,6 +9,8 @@
  * - Cirugía en 7 días con pendientes: al área que le toca (no a una persona fija).
  * - Seguimiento postoperatorio días 1, 7 y 30: a coordinación médica.
  * - Estudio requerido sin resultado 3 días antes de la cirugía (riesgo).
+ * - Cotización presentada sin decisión: seguimiento a los 2 y 5 días hábiles (antes si
+ *   la vigencia vence primero) y aviso cuando venció (`seguimientosDeCotizacion`).
  *
  * Lymbika IA resuelve sola lo que ya no aplica: cierra las tareas de detección
  * abiertas cuya condición desapareció (p. ej. alguien ya tomó el caso) y las de
@@ -17,7 +19,7 @@
  * Idempotente: la opKey lleva la condición y el caso. Mientras haya una tarea
  * abierta con la misma condición no se crea otra.
  */
-import { sumarDias } from "../../case/utils/fechas";
+import { diaLocal, sumarDias } from "../../case/utils/fechas";
 import { coordinacionMedica } from "./equipo";
 import { abierta } from "./jornada";
 import { cirugiasConPendientes, cirugiasEnRiesgo } from "./rutinas";
@@ -86,6 +88,63 @@ export function hallazgos(s: Snapshot, hoy: string, ahora: Date, coordinadorId: 
       res.push({ prefijo, opKey: prefijo, casoDocumentId: c.documentId, titulo: `Seguimiento postoperatorio día ${n} de ${c.folio}`, tipo: "seguimiento", origen: "seguimiento_paciente", vencimiento: objetivo, prioridad: n === 1 ? "alta" : "normal", responsableFijoId: coordinadorId, minutos: 15 });
     }
   }
+  res.push(...seguimientosDeCotizacion(s, hoy));
+  return res;
+}
+
+// ── Seguimiento de cotizaciones (25-dic-2026) ───────────────────────────────
+// Cuenta desde `cotizacionPresentadaEn`; sin esa fecha (cotizaciones de antes) no hay
+// seguimiento automático. Solo mientras el caso siga sin decidir: al programarse,
+// operarse o cerrarse, las tareas abiertas se cancelan solas (resolverSolas).
+
+/** Etapas en las que el paciente todavía no decide. */
+export const SIN_DECIDIR = ["new", "in_coordination", "in_assessment", "in_decision"];
+
+/** Suma días hábiles (lunes a viernes). */
+export function sumarHabiles(dia: string, n: number): string {
+  let d = dia;
+  let faltan = n;
+  while (faltan > 0) {
+    d = sumarDias(d, 1);
+    const semana = new Date(`${d}T12:00:00Z`).getUTCDay();
+    if (semana !== 0 && semana !== 6) faltan--;
+  }
+  return d;
+}
+
+/** Días del seguimiento: 2 y 5 hábiles, recorridos si la cotización vence antes. */
+export function diasDeSeguimiento(presentada: string, vence: string | null) {
+  let primero = sumarHabiles(presentada, 2);
+  let segundo: string | null = sumarHabiles(presentada, 5);
+  if (vence) {
+    // Vence pronto: el primer contacto un día antes de que venza (si todavía da tiempo).
+    const antes = sumarDias(vence, -1);
+    if (antes < primero && antes > presentada) primero = antes;
+    if (segundo >= vence) segundo = vence;
+    if (segundo <= primero) segundo = null;
+  }
+  return { primero, segundo };
+}
+
+export function seguimientosDeCotizacion(s: Snapshot, hoy: string): Hallazgo[] {
+  const res: Hallazgo[] = [];
+  for (const c of s.casos) {
+    if (!c.abierto || !c.quotePresented || !c.cotizacionPresentadaEn || !SIN_DECIDIR.includes(c.estado)) continue;
+    const presentada = diaLocal(c.cotizacionPresentadaEn);
+    const vence = c.quoteValidUntil ?? null;
+    const { primero, segundo } = diasDeSeguimiento(presentada, vence);
+    const base = { casoDocumentId: c.documentId, tipo: "seguimiento" as const, origen: "deteccion" as const, minutos: 10 };
+    if (vence && hoy > vence) {
+      const prefijo = `cot:vencida:${c.documentId}`;
+      res.push({ ...base, prefijo, opKey: prefijo, titulo: `Cotización de ${c.folio} vencida (${vence}): renovarla o cerrar el caso con su motivo`, vencimiento: hoy, prioridad: "alta" });
+    } else if (segundo && hoy >= segundo) {
+      const prefijo = `cot:seg2:${c.documentId}`;
+      res.push({ ...base, prefijo, opKey: prefijo, titulo: `Segundo seguimiento a la cotización de ${c.folio}: resolver dudas y opciones de pago${vence ? ` (vence ${vence})` : ""}`, vencimiento: segundo, prioridad: "alta" });
+    } else if (hoy >= primero) {
+      const prefijo = `cot:seg1:${c.documentId}`;
+      res.push({ ...base, prefijo, opKey: prefijo, titulo: `Seguimiento a la cotización de ${c.folio}: ¿la revisó el paciente? ¿tiene dudas?${vence ? ` (vence ${vence})` : ""}`, vencimiento: primero, prioridad: "normal" });
+    }
+  }
   return res;
 }
 
@@ -151,6 +210,7 @@ export async function ejecutarDeteccion(strapi: any, s: Snapshot, ctx: Contexto,
  */
 export async function resolverSolas(strapi: any, s: Snapshot, hoy?: string): Promise<number> {
   const abiertoCaso = new Map(s.casos.map((c) => [c.documentId, c.abierto]));
+  const etapaCaso = new Map(s.casos.map((c) => [c.documentId, c.estado]));
   // Avisos automáticos de días o semanas que ya pasaron (dic-2026: inflaban «60 atrasadas»).
   const cerrar: Array<{ documentId: string; razon: string }> = hoy ? avisosVencidosDelSistema(s, hoy) : [];
   for (const t of s.tareas.filter((t) => abierta(t) && t.opKey)) {
@@ -161,6 +221,11 @@ export async function resolverSolas(strapi: any, s: Snapshot, hoy?: string): Pro
       const otros = s.tareas.some((x) => x.documentId !== t.documentId && x.casoDocumentId === t.casoDocumentId && abierta(x));
       if (otros || abiertoCaso.get(t.casoDocumentId) === false)
         cerrar.push({ documentId: t.documentId, razon: "Resuelto por Lymbika IA: el caso ya tiene a alguien con la siguiente acción." });
+    } else if (t.opKey!.startsWith("cot:") && t.casoDocumentId) {
+      // El paciente ya decidió (se programó, se operó o se cerró): el seguimiento ya no aplica.
+      const etapa = etapaCaso.get(t.casoDocumentId);
+      if (etapa && !SIN_DECIDIR.includes(etapa))
+        cerrar.push({ documentId: t.documentId, razon: "Resuelto por Lymbika IA: el paciente ya decidió sobre la cotización (el caso avanzó o se cerró)." });
     }
   }
   // «cancelada», no «hecha»: no cuenta como trabajo de nadie; el motivo queda como explicación.

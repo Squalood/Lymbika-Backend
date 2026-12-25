@@ -1001,3 +1001,14 @@ Pedido del Dr. Parra: «no supo los precios de las sucursales, no guardó un arc
 - `consulta.archivos` (media múltiple, cambio aditivo): lo que el doctor adjunta al agente se guarda en la consulta además de transcribirse.
 - Pruebas: unit `precios.test.ts`, integración 42 y 39 ampliada. Suite completa: 81 archivos, 587 pruebas, todas pasan.
 - Sin revisión de Adrián.
+
+## 2026-12-25 — Médico referente, coordinar sin consulta, seguimiento de cotizaciones y resultado de cirugías (rama `feat/resultado-cirugia`)
+Pedido del Dr. Parra (propuesta del 24-dic aprobada: «yes, comienza»).
+- `case` gana campos opcionales (solo se agregan): `doctorReferente` (médico que envió al paciente; `selected_doctor` queda como especialista o cirujano), `cotizacionPresentadaEn`, `cirugiaRealizadaEn`, `montoTotal` y, privados, `ingresoLymbika`, `montoCobrado` y `fechaCobro`. El médico no ve ni escribe montos ni cambia el referente (`CAMPOS_RESERVADOS` en `controllers/case.ts`).
+- Alcance del médico (`alcance.ts` y su copia en `case.ts`): sus casos = `selected_doctor` **o** `doctorReferente`.
+- `POST /consultas/doctor/coordinar`: el médico pide al equipo para un paciente sin consulta (nombre, WhatsApp, consentimiento). `casoDelMedico` (en `operacion/utils/coordinar.ts`, también lo usa la consulta) reusa su caso abierto con ese WhatsApp; si el número está en un caso de otro médico crea el suyo y deja «Posible duplicado» en las notas internas.
+- Seguimiento de cotizaciones en la detección (cada 2 h): `cot:seg1` a los 2 días hábiles, `cot:seg2` a los 5 (antes si vence la vigencia) y `cot:vencida`; solo con `cotizacionPresentadaEn` (la marca el lifecycle cuando `quotePresented` pasa a sí; las de antes no generan atrasos) y se cancelan solas si el caso avanza o se cierra.
+- `contar_cirugias` suma `realizadas` y `porReferente`; el reporte de origen, `porReferente` y `cirugiasRealizadas`. Sin montos en esos reportes.
+- Pruebas: unit `cotizacion-seguimiento.test.ts`, `asiste-a.test.ts` actualizada, integración 47. Suite completa: 103 archivos, 697 pruebas, todas pasan (Node 22).
+- Pendiente: pantalla del médico para coordinar a un paciente nuevo sin consulta (frontend) y captura de montos fuera del admin de Strapi.
+- Sin revisión de Adrián.

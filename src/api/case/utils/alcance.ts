@@ -59,9 +59,14 @@ export function filtroTareaDeAlcance(d: DoctorAsignado) {
 /**
  * Filtro sobre `case` para el Query Engine. Por documentId y no por id: doctor
  * tiene borrador y publicado y la relación puede apuntar a cualquiera de las dos.
+ * El doctor ve los casos donde es el especialista (`selected_doctor`) y los que él
+ * refirió (`doctorReferente`, 25-dic-2026): así, cuando coordinación pone al cirujano
+ * en `selected_doctor`, quien envió al paciente no lo pierde de vista.
  */
 export function filtroCasoDeDoctor(doctor: DoctorAsignado | null) {
-  return doctor ? { selected_doctor: { documentId: { $eq: doctor.documentId } } } : {};
+  if (!doctor) return {};
+  const d = { documentId: { $eq: doctor.documentId } };
+  return { $or: [{ selected_doctor: d }, { doctorReferente: d }] };
 }
 
 /** Caso visible para el usuario, o null (inexistente y ajeno se ven igual). */
