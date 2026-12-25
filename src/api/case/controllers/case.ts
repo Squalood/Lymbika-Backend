@@ -238,8 +238,10 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
 
   // Por documentId y no por id: doctor tiene borrador y publicado, y la
   // relación puede apuntar a cualquiera de las dos filas.
+  // Especialista o médico que refirió (`doctorReferente`): misma regla que alcance.ts.
   function filtroDeDoctor(doctor: DoctorAsignado) {
-    return { selected_doctor: { documentId: { $eq: doctor.documentId } } };
+    const d = { documentId: { $eq: doctor.documentId } };
+    return { $or: [{ selected_doctor: d }, { doctorReferente: d }] };
   }
 
   async function esCasoDelDoctor(documentId: unknown, doctor: DoctorAsignado) {
@@ -321,8 +323,9 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
     await strapi.documents("api::case.case").update({ documentId, data: relaciones as any });
   }
 
-  // Lo económico y las notas internas no son para el especialista.
-  const CAMPOS_RESERVADOS = ["internalNotes", "quoteAmount", "quoteValidUntil", "quotePresented"];
+  // Lo económico y las notas internas no son para el especialista (25-dic-2026: también
+  // el resultado en dinero de la cirugía y la fecha en que se presentó la cotización).
+  const CAMPOS_RESERVADOS = ["internalNotes", "quoteAmount", "quoteValidUntil", "quotePresented", "cotizacionPresentadaEn", "montoTotal", "ingresoLymbika", "montoCobrado", "fechaCobro"];
 
   function quitarReservados(objeto) {
     if (!objeto || typeof objeto !== "object") return;
@@ -451,6 +454,8 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
         }
         if (data && typeof data === "object") {
           delete data.selected_doctor;
+          // Quién refirió al paciente tampoco lo cambia el médico.
+          delete data.doctorReferente;
           quitarReservados(data);
         }
       }

@@ -818,6 +818,7 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
     channel: Schema.Attribute.Enumeration<
       ['whatsapp', 'web', 'phone', 'in_person']
     >;
+    cirugiaRealizadaEn: Schema.Attribute.Date;
     citaConfirmada: Schema.Attribute.Boolean &
       Schema.Attribute.DefaultTo<false>;
     citaConsulta: Schema.Attribute.DateTime;
@@ -839,9 +840,14 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
       'manyToOne',
       'plugin::users-permissions.user'
     >;
+    cotizacionPresentadaEn: Schema.Attribute.DateTime;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
+    doctorReferente: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::doctor.doctor'
+    >;
     documents: Schema.Attribute.Media<'images' | 'files', true>;
     documentsStatus: Schema.Attribute.Enumeration<
       ['upload_now', 'send_later', 'none']
@@ -866,9 +872,11 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
     estadoContacto: Schema.Attribute.Enumeration<
       ['agendado', 'esperando_respuesta', 'declino', 'escalado']
     >;
+    fechaCobro: Schema.Attribute.Date & Schema.Attribute.Private;
     followUpTasks: Schema.Attribute.Component<'case.follow-up-task', true>;
     fullName: Schema.Attribute.String & Schema.Attribute.Required;
     hospital: Schema.Attribute.Relation<'manyToOne', 'api::hospital.hospital'>;
+    ingresoLymbika: Schema.Attribute.Decimal & Schema.Attribute.Private;
     intent: Schema.Attribute.Enumeration<
       ['options', 'cost', 'assessment', 'second_opinion', 'schedule', 'unsure']
     >;
@@ -882,6 +890,8 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
       'manyToOne',
       'api::medical-service.medical-service'
     >;
+    montoCobrado: Schema.Attribute.Decimal & Schema.Attribute.Private;
+    montoTotal: Schema.Attribute.Decimal;
     narrative: Schema.Attribute.Text &
       Schema.Attribute.SetMinMaxLength<{
         maxLength: 2000;

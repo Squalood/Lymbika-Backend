@@ -25,9 +25,11 @@ describe("asiste a un doctor", () => {
   });
 
   it("tareas: el doctor solo las de sus casos; quien asiste, esas más las sin caso", () => {
-    expect(filtroTareaDeAlcance(rodriguez)).toEqual({ caso: { selected_doctor: { documentId: { $eq: "doc-rodriguez" } } } });
+    // Sus casos = donde es el especialista o el médico que refirió (doctorReferente, 25-dic-2026).
+    const suyos = { $or: [{ selected_doctor: { documentId: { $eq: "doc-rodriguez" } } }, { doctorReferente: { documentId: { $eq: "doc-rodriguez" } } }] };
+    expect(filtroTareaDeAlcance(rodriguez)).toEqual({ caso: suyos });
     expect(filtroTareaDeAlcance({ ...rodriguez, asistente: true })).toEqual({
-      $or: [{ caso: { selected_doctor: { documentId: { $eq: "doc-rodriguez" } } } }, { caso: { id: { $null: true } } }],
+      $or: [{ caso: suyos }, { caso: { id: { $null: true } } }],
     });
   });
 });

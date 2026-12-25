@@ -77,3 +77,63 @@ export async function pedirAlEquipo(
   if (!e.caso.estado || e.caso.estado === "new") await strapi.documents(CASO).update({ documentId: e.caso.documentId, data: { estado: "in_coordination" } as any });
   return creadas;
 }
+
+// ── Caso de un paciente que manda un médico (25-dic-2026) ─────────────────────
+// Lo usan «Coordinar con Lymbika» desde una consulta y, sin consulta, desde Inicio del
+// médico (POST /consultas/doctor/coordinar). Antes de crear, busca un caso abierto con el
+// mismo WhatsApp: si es de este médico lo reusa; si es de otro, crea el suyo (no le
+// enseña al médico casos ajenos) y deja la sospecha de duplicado en las notas internas
+// para que coordinación los junte.
+
+const CERRADOS = ["closed_won", "closed_lost"];
+
+export type CasoDelMedico = { documentId: string; estado: string | null; caseNumber: string | null; creado: boolean };
+
+export async function casoDelMedico(
+  strapi: any,
+  e: {
+    nombre: string;
+    telefono: string; // 10 dígitos
+    /** Ficha del médico que envía (documentId); null = dirección sin ficha. */
+    doctorDocumentId: string | null;
+    origenDetalle: string;
+    narrativa: string;
+  },
+): Promise<CasoDelMedico> {
+  const abiertos = await strapi.db.query(CASO).findMany({
+    where: { $and: [{ phone: { $endsWith: e.telefono } }, { estado: { $notIn: CERRADOS } }] },
+    select: ["documentId", "estado", "caseNumber"],
+    populate: { selected_doctor: { select: ["documentId"] }, doctorReferente: { select: ["documentId"] } },
+    orderBy: { createdAt: "desc" },
+    limit: 20,
+  });
+  const propio = e.doctorDocumentId
+    ? abiertos.find((c: any) => c.selected_doctor?.documentId === e.doctorDocumentId || c.doctorReferente?.documentId === e.doctorDocumentId)
+    : null;
+  if (propio) return { documentId: propio.documentId, estado: propio.estado ?? null, caseNumber: propio.caseNumber ?? null, creado: false };
+
+  const doctorId = e.doctorDocumentId
+    ? (await strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: e.doctorDocumentId }, select: ["id"] }))?.id ?? null
+    : null;
+  const posibles = abiertos.map((c: any) => c.caseNumber).filter(Boolean);
+  const nuevo = await strapi.documents(CASO).create({
+    data: {
+      fullName: e.nombre,
+      phone: e.telefono,
+      consent: true,
+      consentAt: new Date().toISOString(),
+      estado: "in_coordination",
+      source: "consultorio",
+      channel: "in_person",
+      originType: "doctor",
+      originDetail: e.origenDetalle.slice(0, 250),
+      referredBy: "doctor",
+      narrative: e.narrativa.slice(0, 2000),
+      ...(posibles.length ? { internalNotes: `Posible duplicado: mismo WhatsApp que ${posibles.join(", ")}. Revisar y juntar.` } : {}),
+      // El médico que envía queda como referente. `selected_doctor` también, por compatibilidad
+      // (su vista y los conteos lo leen); coordinación lo cambia al cirujano cuando se asigne.
+      ...(doctorId ? { selected_doctor: doctorId, doctorReferente: doctorId } : {}),
+    } as any,
+  });
+  return { documentId: nuevo.documentId, estado: "in_coordination", caseNumber: (nuevo as any).caseNumber ?? null, creado: true };
+}

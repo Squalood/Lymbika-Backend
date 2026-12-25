@@ -44,6 +44,10 @@ export type CasoResumen = {
   /** Triage de WhatsApp: agendado | esperando_respuesta | declino | escalado. */
   estadoContacto?: string | null;
   closeReason?: string | null;
+  /** Médico que refirió al paciente (`doctorReferente`, 25-dic-2026). */
+  referente?: string | null;
+  /** Día en que se hizo la cirugía. */
+  cirugiaRealizadaEn?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -308,6 +312,8 @@ function desglose(casos: CasoResumen[]) {
     porLandingPath: contar(casos.map((c) => c.landingPath), "sin_landing"),
     porUtmSource: contar(casos.map((c) => c.utm?.utm_source), "sin_utm_source"),
     porUtmCampaign: contar(casos.map((c) => c.utm?.utm_campaign), "sin_utm_campaign"),
+    porReferente: contar(casos.map((c) => c.referente), "sin_referente"),
+    cirugiasRealizadas: casos.filter((c) => Boolean(c.cirugiaRealizadaEn)).length,
   };
 }
 

@@ -284,6 +284,32 @@
     "pagoSesion": {
       "type": "string",
       "private": true
+    },
+    "doctorReferente": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::doctor.doctor"
+    },
+    "cotizacionPresentadaEn": {
+      "type": "datetime"
+    },
+    "cirugiaRealizadaEn": {
+      "type": "date"
+    },
+    "montoTotal": {
+      "type": "decimal"
+    },
+    "ingresoLymbika": {
+      "type": "decimal",
+      "private": true
+    },
+    "montoCobrado": {
+      "type": "decimal",
+      "private": true
+    },
+    "fechaCobro": {
+      "type": "date",
+      "private": true
     }
   }
 }

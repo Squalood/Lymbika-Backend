@@ -9,6 +9,7 @@ import type { ActividadResumen, CasoResumen } from "./calculo";
 
 const CAMPOS_CASO = [
   "documentId",
+  "cirugiaRealizadaEn",
   "estadoContacto",
   "caseNumber",
   "fullName",
@@ -52,10 +53,11 @@ export async function cargarCasos(strapi: any, doctor: DoctorAsignado | null): P
   const filas = await strapi.db.query("api::case.case").findMany({
     where: { $and: filtros },
     select: CAMPOS_CASO,
-    populate: { nextActionOwner: { select: CAMPOS_USUARIO } },
+    populate: { nextActionOwner: { select: CAMPOS_USUARIO }, doctorReferente: { select: ["doctorName"] } },
   });
-  return filas.map((f: any) => ({
+  return filas.map(({ doctorReferente, ...f }: any) => ({
     ...f,
+    referente: doctorReferente?.doctorName ?? null,
     surgeryDate: comoTexto(f.surgeryDate),
     createdAt: comoTexto(f.createdAt),
     updatedAt: comoTexto(f.updatedAt),

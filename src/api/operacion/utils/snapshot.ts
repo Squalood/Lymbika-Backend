@@ -29,6 +29,10 @@ export type CasoOp = {
   surgeryDate: string | null;
   surgeryDateConfirmed: boolean;
   quotePresented: boolean;
+  /** Vigencia de la cotización (YYYY-MM-DD). Opcional en las fotos de prueba. */
+  quoteValidUntil?: string | null;
+  /** Cuándo se presentó la cotización (lifecycle de case, 25-dic-2026). */
+  cotizacionPresentadaEn?: string | null;
   surgeryIndicated: string | null;
   intent: string | null;
   channel: string | null;
@@ -117,7 +121,7 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       where: filtrosCaso.length ? { $and: filtrosCaso } : {},
       select: [
         "documentId", "caseNumber", "estado", "priority", "emergencyFlag", "nextAction", "nextActionDue",
-        "nextReviewDate", "blocker", "surgeryDate", "surgeryDateConfirmed", "quotePresented", "surgeryIndicated",
+        "nextReviewDate", "blocker", "surgeryDate", "surgeryDateConfirmed", "quotePresented", "quoteValidUntil", "cotizacionPresentadaEn", "surgeryIndicated",
         "intent", "channel", "closeReason", "createdAt", "updatedAt",
       ],
       populate: {
@@ -191,6 +195,8 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       surgeryDate: iso(c.surgeryDate),
       surgeryDateConfirmed: Boolean(c.surgeryDateConfirmed),
       quotePresented: Boolean(c.quotePresented),
+      quoteValidUntil: c.quoteValidUntil ? String(c.quoteValidUntil).slice(0, 10) : null,
+      cotizacionPresentadaEn: iso(c.cotizacionPresentadaEn),
       surgeryIndicated: c.surgeryIndicated ?? null,
       intent: c.intent ?? null,
       channel: c.channel ?? null,
