@@ -79,4 +79,25 @@ describe("prueba 47: coordinar sin consulta y médico referente", () => {
     expect(visto).not.toHaveProperty("montoTotal");
     expect((await api(esp1, "GET", `/cases/${caso}`)).status).toBe(200);
   });
+
+  it("capturar la cirugía realizada pasa el caso a seguimiento", async () => {
+    const coord = s.usuarios.coord1.jwt;
+    const a = await api(s.usuarios.esp1.jwt, "POST", RUTA, pedido({ pacienteTelefono: "656 000 4848", pacienteNombre: "Paciente Sintético Cuarenta Ocho" }));
+    const caso = a.json.data.caso;
+    expect((await api(coord, "PUT", `/cases/${caso}`, { data: { estado: "in_decision" } })).status).toBe(200);
+
+    // Fecha futura: no avanza.
+    await api(coord, "PUT", `/cases/${caso}`, { data: { cirugiaRealizadaEn: "2099-01-01" } });
+    expect((await api(coord, "GET", `/cases/${caso}`)).json.data.estado).toBe("in_decision");
+    await api(coord, "PUT", `/cases/${caso}`, { data: { cirugiaRealizadaEn: null } });
+
+    const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Ciudad_Juarez" }).format(new Date());
+    expect((await api(coord, "PUT", `/cases/${caso}`, { data: { cirugiaRealizadaEn: hoy } })).status).toBe(200);
+    expect((await api(coord, "GET", `/cases/${caso}`)).json.data.estado).toBe("in_follow_up");
+
+    // Si el equipo la regresa a mano, volver a guardar la misma fecha no la mueve.
+    await api(coord, "PUT", `/cases/${caso}`, { data: { estado: "scheduled" } });
+    await api(coord, "PUT", `/cases/${caso}`, { data: { cirugiaRealizadaEn: hoy } });
+    expect((await api(coord, "GET", `/cases/${caso}`)).json.data.estado).toBe("scheduled");
+  });
 });

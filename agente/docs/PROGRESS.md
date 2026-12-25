@@ -1002,6 +1002,17 @@ Pedido del Dr. Parra: «no supo los precios de las sucursales, no guardó un arc
 - Pruebas: unit `precios.test.ts`, integración 42 y 39 ampliada. Suite completa: 81 archivos, 587 pruebas, todas pasan.
 - Sin revisión de Adrián.
 
+## 2026-12-25 — Cirugía realizada avanza el caso a seguimiento (rama `feat/cirugia-realizada-avanza`)
+
+**Pedido del Dr. Parra («ok dale»):** que capturar la cirugía realizada baste; antes había que cambiar además la etapa y, si se olvidaba, los seguimientos de la cotización seguían saliendo.
+
+- Lifecycle de `case` (`avanzarPorCirugiaRealizada`): `cirugiaRealizadaEn` de vacía a fecha no futura, sin `estado` en la petición y caso antes de operar → `in_follow_up` (queda en la bitácora). Regla pura en `src/api/case/utils/etapa-cirugia.ts`.
+- **Pruebas** (Node 22, Strapi local SQLite, semilla sintética, puerto 1338): `probar.sh` pasada A 8/8; pasada B 104 archivos, 702 pasan y 1 omitida. Nuevas: unit `etapa-cirugia.test.ts` (4) y un caso en la prueba 47 (fecha futura no avanza; hoy avanza; regresar la etapa a mano y volver a guardar la misma fecha no la mueve). `tsc` limpio.
+- **Archivos compartidos:** `src/api/case/content-types/case/lifecycles.ts` y `src/api/case/utils/etapa-cirugia.ts` (nuevo). Sin cambios de esquema.
+- **Rollback:** revertir el commit; los casos que ya avanzaron se quedan en seguimiento (se regresan a mano si hiciera falta).
+
+**Revisión de Adrián:** sin revisión de Adrián.
+
 ## 2026-12-25 — Médico referente, coordinar sin consulta, seguimiento de cotizaciones y resultado de cirugías (rama `feat/resultado-cirugia`)
 Pedido del Dr. Parra (propuesta del 24-dic aprobada: «yes, comienza»).
 - `case` gana campos opcionales (solo se agregan): `doctorReferente` (médico que envió al paciente; `selected_doctor` queda como especialista o cirujano), `cotizacionPresentadaEn`, `cirugiaRealizadaEn`, `montoTotal` y, privados, `ingresoLymbika`, `montoCobrado` y `fechaCobro`. El médico no ve ni escribe montos ni cambia el referente (`CAMPOS_RESERVADOS` en `controllers/case.ts`).
