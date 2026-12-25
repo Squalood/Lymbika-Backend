@@ -89,7 +89,7 @@ export async function registrarTrabajo(ctx: Contexto, entrada: z.input<typeof es
       return {
         guardado: false,
         corregir: error.message,
-        instruccion: "No se guardó todavía. Corrige los campos según este mensaje y vuelve a llamar registrar_trabajo de inmediato; pregunta al usuario solo si el dato de verdad falta. Nunca digas que no captaste nada.",
+        instruccion: "No se guardó todavía. Corrige los campos según este mensaje (lo que no tenga campo va en nota) y vuelve a llamar registrar_trabajo de inmediato; pregunta al usuario solo si el dato de verdad falta.",
       };
     }
     throw error;
