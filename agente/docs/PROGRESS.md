@@ -9,6 +9,18 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Punto 1: el médico activado entra a su espacio, no al panel de paciente — 26 de diciembre de 2026 (rama `fix/doctor-entra-a-su-espacio`, backend y frontend)
+
+**Reporte:** «activo a un doctor y al entrar ve el panel de paciente».
+
+- **Causa comprobada (Strapi local, datos sintéticos, capturas en `~/Desktop/fase1-captura/punto1-entrada/antes-*`):** `/dashboard` mostraba el panel de paciente a toda cuenta que `/cases` no dejara pasar. Cayeron ahí: (1) cuenta ligada a su ficha con rol de cliente (Authenticated); (2) cuenta registrada que aún no se ligaba; (3) **Strapi con error 500**, porque `verificarAcceso` tomaba cualquier estado distinto de 200/401 como «sin permiso». La cuenta bien activada sí entraba a Inicio. La causa exacta en producción falta confirmarla con la cuenta del reporte.
+- **Backend:** `operacion/utils/acceso-medico.ts` (`evaluarAcceso`, regla pura; `diagnosticarCuenta`: confirmada, no bloqueada, ficha ligada y publicada, rol con `case.find` y `users-permissions.me`). `GET /operacion/mi-acceso` (medico_activo, medico_pendiente con claves, equipo, en_revision, cliente) y `POST /operacion/solicitud-medico` (tarea `administracion` para dirección, idempotente; no da rol ni ficha). Las dos son `auth: false` y validan el JWT en el controller, como `pos-admin/mis-permisos`, para no agregar permisos a Authenticated. «Activar doctor» responde `listo` y `faltan`; `GET /operacion/configuracion` da `puedeEntrar` y `faltan` por cuenta de doctor.
+- **Frontend:** `/dashboard` con cuatro destinos y error aparte («No pudimos cargar tu cuenta» + Reintentar); «Tu cuenta de médico está en revisión» con el WhatsApp de site-config; liga para médicos `/signup?medico=1` (correo y Google) → `/dashboard/solicitud-medico`; «Doctores con cuenta» con «Puede entrar» / «Falta: …» y «Terminar de activar».
+- **Pruebas:** unit `acceso-medico.test.ts` (4) e integración 48 (5: sin sesión, paciente/equipo/médico, liga para médicos sin acceso a casos, activar con `listo`, el doctor A no abre casos del B). `probar.sh` completo: 106 archivos, 711 pasan y 1 omitida. Front: tsc, lint y build sin errores.
+- **No probado:** Google real (solo se verificó que la liga guarda `volver_a=/dashboard/solicitud-medico`); producción.
+
+**Revisión de Adrián:** sin revisión de Adrián.
+
 ### PM del grupo de WhatsApp: listas numeradas, «1 hecho», aviso a supervisión y marcador — 16 de diciembre de 2026 (rama `agente/vigia`, sin commit ni PR)
 
 **Pedido del Dr. Parra:** que el asistente sea project manager: que ande detrás de todo, que el equipo lo alimente sin llenar formularios y que haya un hook. Por el grupo («para que se sientan escuchados»), con todo el equipo (Adrián después); si alguien no se apega, a Adilene; al Dr. Parra, individual (pendiente: plantilla de Meta).
