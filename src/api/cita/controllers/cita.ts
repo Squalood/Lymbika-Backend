@@ -31,6 +31,7 @@ import {
   type Ocupado,
 } from "../utils/agendador";
 import { enFila, excedeLimite } from "../utils/limites";
+import { lugarDe } from "../utils/lugar";
 import { notificarCita } from "../utils/notificar-cita";
 import { generarTokenCita } from "../content-types/cita/lifecycles";
 
@@ -93,14 +94,6 @@ async function citaPorToken(strapi: any, token: unknown) {
       },
     },
   });
-}
-
-/** "Consultorio 631 · Hospital Star Médica · Av. Paseo de la Victoria 4370" (si el médico tiene landing). */
-function lugarDe(doctor: any): string | null {
-  const l = doctor?.landing;
-  const h = l?.hospital?.hospitalName;
-  const partes = [l?.consultorio, h ? (/^hospital\b/i.test(h) ? h : `Hospital ${h}`) : null, l?.hospital?.direccion].filter(Boolean);
-  return partes.length ? partes.join(" · ") : null;
 }
 
 /** Lo que ve el paciente con su token. Armado a mano: nada de teléfono, notas ni token. */
@@ -206,10 +199,10 @@ export default factories.createCoreController(CITA, ({ strapi }) => ({
         });
         const folio = siguienteFolio(ultimo?.folio ?? null, anio);
         try {
-          const creada = await strapi.documents(CITA).create({ data: { ...data, folio } as any });
+          await strapi.documents(CITA).create({ data: { ...data, folio } as any });
           ctx.status = 201;
           ctx.body = { folio, token, estado: "apartada", cuando, fecha: s.fecha, hora: s.hora, zona: agenda.zona, duracion: agenda.duracion, doctor: doctor.doctorName };
-          void notificarCita(strapi, { documentId: creada.documentId, folio, doctor: doctor.doctorName, cuando, nombre: s.nombre, evento: "apartada" });
+          void notificarCita(strapi, { folio, doctor: doctor.doctorName, doctorId: doctor.documentId, cuando, nombre: s.nombre, evento: "apartada" });
           return;
         } catch (error) {
           strapi.log.warn(`[cita.apartar] intento ${intento + 1} falló con ${folio}`, error);
@@ -233,18 +226,23 @@ export default factories.createCoreController(CITA, ({ strapi }) => ({
       ctx.body = { error: { status: 429, message: "Recibimos varias solicitudes seguidas. Intenta de nuevo en unos minutos." } };
       return;
     }
-    const c = await citaPorToken(strapi, ctx.params.token);
-    if (!c) return ctx.notFound("Cita no encontrada.");
-    if (!pase(c).puedeCancelar) return ctx.badRequest("Esta cita ya no se puede cancelar en línea. Escríbenos por WhatsApp.");
-    const motivo = typeof ctx.request.body?.motivo === "string" ? ctx.request.body.motivo.trim().slice(0, 200) : "";
-    const actualizada = await strapi.documents(CITA).update({
-      documentId: c.documentId,
-      data: { estado: "cancelada", canceladaPor: "paciente", canceladaEn: new Date().toISOString(), motivoCancelacion: motivo || undefined } as any,
-      populate: { doctor: { fields: ["doctorName", "slug"] } },
+    const previa = await citaPorToken(strapi, ctx.params.token);
+    if (!previa) return ctx.notFound("Cita no encontrada.");
+    // En la fila del médico y leyéndola otra vez: el equipo puede estar confirmándola en este momento.
+    return enFila(previa.doctor?.slug ?? previa.documentId, async () => {
+      const c = await citaPorToken(strapi, ctx.params.token);
+      if (!c) return ctx.notFound("Cita no encontrada.");
+      if (!pase(c).puedeCancelar) return ctx.badRequest("Esta cita ya no se puede cancelar en línea. Escríbenos por WhatsApp.");
+      const motivo = typeof ctx.request.body?.motivo === "string" ? ctx.request.body.motivo.trim().slice(0, 200) : "";
+      const actualizada = await strapi.documents(CITA).update({
+        documentId: c.documentId,
+        data: { estado: "cancelada", canceladaPor: "paciente", canceladaEn: new Date().toISOString(), motivoCancelacion: motivo || undefined } as any,
+        populate: { doctor: { fields: ["doctorName", "slug"] } },
+      });
+      const vista = pase({ ...c, ...actualizada, doctor: c.doctor });
+      void notificarCita(strapi, { folio: c.folio, doctor: String(c.doctor?.doctorName ?? "").trim(), doctorId: c.doctor?.documentId ?? null, cuando: vista.cuando, nombre: c.nombre, evento: "cancelada" });
+      ctx.body = vista;
     });
-    const vista = pase({ ...c, ...actualizada, doctor: c.doctor });
-    void notificarCita(strapi, { documentId: c.documentId, folio: c.folio, doctor: c.doctor?.doctorName ?? "", cuando: vista.cuando, nombre: c.nombre, evento: "cancelada" });
-    ctx.body = vista;
   },
 
   async calendario(ctx) {

@@ -1063,6 +1063,10 @@ export interface ApiCitaCita extends Struct.CollectionTypeSchema {
     draftAndPublish: false;
   };
   attributes: {
+    atendidaPor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
     canceladaEn: Schema.Attribute.DateTime;
     canceladaPor: Schema.Attribute.Enumeration<['paciente', 'equipo']>;
     caso: Schema.Attribute.Relation<'manyToOne', 'api::case.case'>;
