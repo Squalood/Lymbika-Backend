@@ -42,6 +42,7 @@ import {
   recetasPorDiagnostico,
 } from "../utils/consulta";
 import { estructurarDictado } from "../utils/dictado";
+import { NO_SALE_DE_EJEMPLO, SIN_EJEMPLO, cambiarPrimeraVez, datosDeEjemplo, ejemploProbado, leerPrimeraVez, limpiarEdicionDeEjemplo } from "../utils/primera-vez";
 import { resumenPractica } from "../utils/resumen-practica";
 import { resumen as resumenDePractica } from "../../practica/utils/practica";
 import { contextoConsulta, pensarConsulta } from "../utils/agente-consulta";
@@ -225,7 +226,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     if (q) filtros.$and = [{ $or: [{ pacienteNombre: { $containsi: q } }, { folio: { $containsi: q } }, { pacienteTelefono: { $contains: q.replace(/\D/g, "") || q } }] }];
     const filas = await strapi.documents(UID).findMany({
       filters: filtros,
-      fields: ["folio", "fecha", "estado", "pacienteNombre", "pacienteEdad", "diagnostico", "pedidoEstado"],
+      fields: ["folio", "fecha", "estado", "pacienteNombre", "pacienteEdad", "diagnostico", "pedidoEstado", "esEjemplo"],
       sort: ["fecha:desc", "id:desc"],
       limit: 50,
     });
@@ -357,7 +358,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
         limit: 1,
       }),
       // Sus recetas recientes: de ahí salen sus medicamentos frecuentes (receta en un toque).
-      strapi.db.query(UID).findMany({ where: { autor: { id: a.userId }, receta: { $notNull: true } }, select: ["receta", "diagnostico"], orderBy: { id: "desc" }, limit: 150 }),
+      strapi.db.query(UID).findMany({ where: { autor: { id: a.userId }, receta: { $notNull: true }, ...SIN_EJEMPLO }, select: ["receta", "diagnostico"], orderBy: { id: "desc" }, limit: 150 }),
     ]);
     // Quien asiste al doctor imprime con los datos de receta que guardó el doctor en su cuenta.
     const guardado = await strapi.db.query("plugin::users-permissions.user").findOne({
@@ -382,6 +383,30 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
    * citas que llegaron por la página y horas de práctica), este mes contra el anterior, y sus
    * consultas por semana (8). Solo lo suyo; dirección sin ficha ve las consultas que escribió.
    */
+  /**
+   * Primera vez del médico: si la saltó (por cuenta, `user.primeraVezMedico`) y su paciente de
+   * EJEMPLO, si ya lo abrió y si ya escribió algo en él. Quien asiste al doctor guarda la suya.
+   */
+  async primeraVez(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const [u, [ej]] = await Promise.all([
+      strapi.db.query("plugin::users-permissions.user").findOne({ where: { id: a.userId }, select: ["primeraVezMedico"] }),
+      strapi.documents(UID).findMany({ filters: { autor: { id: a.userId }, esEjemplo: true } as any, fields: ["documentId", "motivo", "diagnostico", "plan", "receta", "documentos"] as any, sort: "createdAt:desc", limit: 1 }),
+    ]);
+    ctx.body = { data: { ...leerPrimeraVez(u?.primeraVezMedico), ejemplo: ej ? { documentId: ej.documentId, probado: ejemploProbado(ej as any) } : null } };
+  },
+
+  async guardarPrimeraVez(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const u = await strapi.db.query("plugin::users-permissions.user").findOne({ where: { id: a.userId }, select: ["id", "primeraVezMedico"] });
+    const nuevo = cambiarPrimeraVez(u?.primeraVezMedico, ctx.request.body?.data, new Date());
+    if (!nuevo) return ctx.badRequest("Indica si la saltaste (sí o no).");
+    await strapi.db.query("plugin::users-permissions.user").update({ where: { id: a.userId }, data: { primeraVezMedico: nuevo } });
+    ctx.body = { data: nuevo };
+  },
+
   async resumen(ctx) {
     const a = await acceso(ctx);
     if (!a) return;
@@ -389,7 +414,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     const desde = new Date(ahora.getTime() - 120 * 86_400_000).toISOString();
     const [consultas, citas, practicas] = await Promise.all([
       strapi.db.query(UID).findMany({
-        where: { $or: [{ autor: { id: a.userId } }, ...(a.doctor ? [{ doctor: { documentId: a.doctor.documentId } }] : [])], createdAt: { $gte: desde } },
+        where: { $and: [{ $or: [{ autor: { id: a.userId } }, ...(a.doctor ? [{ doctor: { documentId: a.doctor.documentId } }] : [])] }, SIN_EJEMPLO], createdAt: { $gte: desde } },
         select: ["fecha", "createdAt", "pacienteNombre", "pacienteTelefono", "pedidoEstado", "receta"],
         limit: 3000,
       }),
@@ -409,10 +434,20 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     if (!a) return;
     const body = ctx.request.body?.data ?? {};
     const ahora = new Date();
+    const ejemplo = body.esEjemplo === true;
+    // Paciente de EJEMPLO (primera vez): uno por cuenta; si ya existe, se abre el mismo.
+    if (ejemplo) {
+      const [previo] = await strapi.documents(UID).findMany({ filters: { autor: { id: a.userId }, esEjemplo: true } as any, populate: POPULATE as any, sort: "createdAt:desc", limit: 1 });
+      if (previo) {
+        ctx.body = { data: previo };
+        return;
+      }
+    }
     const datos: any = { ...datosDeConsulta(body, ahora), fecha: ahora.toISOString(), autor: a.userId, estado: "borrador", pedidoEstado: "sin_pedido" };
     if (a.doctor) datos.doctor = a.doctor.documentId;
-    // Un doctor (o quien le asiste) solo liga la consulta a un caso suyo.
-    const caso = a.todas ? await documentoPorId("api::case.case", body.caso) : await casoVisible(strapi, body.caso, a.doctor);
+    if (ejemplo) Object.assign(datos, datosDeEjemplo());
+    // Un doctor (o quien le asiste) solo liga la consulta a un caso suyo. El ejemplo, a ninguno.
+    const caso = ejemplo ? null : a.todas ? await documentoPorId("api::case.case", body.caso) : await casoVisible(strapi, body.caso, a.doctor);
     if (caso) datos.caso = caso.documentId;
     for (let intento = 0; intento < 3; intento++) {
       datos.folio = await siguienteFolio(Number(hoyLocal(ahora).slice(0, 4)));
@@ -433,7 +468,13 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     const c = await consultaVisible(a, ctx.params.id);
     if (!c) return ctx.notFound("Consulta no encontrada.");
     const body = ctx.request.body?.data ?? {};
-    const datos: any = datosDeConsulta(body, new Date());
+    let datos: any = datosDeConsulta(body, new Date());
+    if (c.esEjemplo) {
+      datos = limpiarEdicionDeEjemplo(datos);
+      if ("cobroConsulta" in body) datos.cobroConsulta = (await documentoPorId("api::service-rate.service-rate", body.cobroConsulta))?.documentId ?? null;
+      ctx.body = { data: await strapi.documents(UID).update({ documentId: c.documentId, data: datos, populate: POPULATE as any }) };
+      return;
+    }
     if ("caso" in body) datos.caso = (a.todas ? await documentoPorId("api::case.case", body.caso) : await casoVisible(strapi, body.caso, a.doctor))?.documentId ?? null;
     if ("cobroConsulta" in body) datos.cobroConsulta = (await documentoPorId("api::service-rate.service-rate", body.cobroConsulta))?.documentId ?? null;
     const r = await strapi.documents(UID).update({ documentId: c.documentId, data: datos, populate: POPULATE as any });
@@ -446,6 +487,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     if (!a) return;
     const c: any = await consultaVisible(a, ctx.params.id);
     if (!c) return ctx.notFound("Consulta no encontrada.");
+    if (c.esEjemplo) return ctx.badRequest(NO_SALE_DE_EJEMPLO);
     const body = ctx.request.body?.data ?? {};
     if (body.cancelar === true) {
       if (c.pedidoEstado !== "pendiente") return ctx.badRequest("No hay un pedido pendiente que cancelar.");
@@ -475,6 +517,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     if (!a) return;
     const c: any = await consultaVisible(a, ctx.params.id);
     if (!c) return ctx.notFound("Consulta no encontrada.");
+    if (c.esEjemplo) return ctx.badRequest(NO_SALE_DE_EJEMPLO);
     const hoy = hoyLocal();
     const v = validarSeguimiento(ctx.request.body?.data, hoy);
     if (typeof v === "string") return ctx.badRequest(v);
@@ -518,6 +561,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     if (!a) return;
     const c: any = await consultaVisible(a, ctx.params.id);
     if (!c) return ctx.notFound("Consulta no encontrada.");
+    if (c.esEjemplo) return ctx.badRequest(NO_SALE_DE_EJEMPLO);
     const body = ctx.request.body?.data ?? {};
     const especialidad = texto(body.especialidad, 120);
     const motivo = texto(body.motivo, 1000);
@@ -610,6 +654,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     if (!a) return;
     const c: any = await consultaVisible(a, ctx.params.id);
     if (!c) return ctx.notFound("Consulta no encontrada.");
+    if (c.esEjemplo) return ctx.badRequest(NO_SALE_DE_EJEMPLO);
     const body = ctx.request.body?.data ?? {};
     const opKey = typeof body.opKey === "string" && /^[a-zA-Z0-9:_-]{8,120}$/.test(body.opKey) ? body.opKey : null;
     if (!opKey) return ctx.badRequest("Falta la clave de la solicitud.");

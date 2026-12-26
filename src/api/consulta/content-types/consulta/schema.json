@@ -38,6 +38,7 @@
     "pedidoEn": { "type": "datetime" },
     "surtidoEn": { "type": "datetime" },
     "surtidoPor": { "type": "string", "maxLength": 120 },
-    "seguimientos": { "type": "json" }
+    "seguimientos": { "type": "json" },
+    "esEjemplo": { "type": "boolean", "default": false }
   }
 }

@@ -9,6 +9,16 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Primera vez del médico y paciente de EJEMPLO — 26 de diciembre de 2026 (rama `feat/primera-vez-medico`, backend)
+
+**Pedido del Dr. Parra:** primera vez en tres pasos con un paciente de ejemplo «marcado EJEMPLO, que no cuenta en reportes ni avisa al equipo»; «guarda el avance por cuenta, no solo en el navegador». Campos nuevos autorizados por él («si», 26-dic-2026): `user.primeraVezMedico` (json, privado) y `consulta.esEjemplo` (booleano, por omisión falso). Solo se agregan; ninguna migración ni borrado.
+
+- **Rutas:** `GET/PUT /consultas/doctor/primera-vez` (mismo `acceso()` que la consulta): `{ saltada, saltadaEn, ejemplo: { documentId, probado } | null }`. El PUT solo acepta `saltada` sí/no; la fecha la pone el servidor.
+- **Ejemplo:** `POST /consultas` con `esEjemplo: true` crea (o devuelve, uno por cuenta) una consulta «EJEMPLO · Paciente de prueba», sin teléfono ni caso; editarla no le pone caso ni teléfono ni la desmarca. Pedido a farmacia, seguimiento, referencia y «Coordinar» responden 400 (no hay tareas ni avisos). Fuera de panorama y puntos (`consultas-agendadas.ts`), del resumen de su práctica, de las consultas del día (`practica`) y de sus medicamentos frecuentes. Reglas puras en `consulta/utils/primera-vez.ts`.
+- **Pruebas:** unit `primera-vez.test.ts` (5) e integración 50 (4). `probar.sh` completo: 110 archivos, 731 pasan, 1 omitida.
+
+**Revisión de Adrián:** sin revisión de Adrián.
+
 ### Punto 1: el médico activado entra a su espacio, no al panel de paciente — 26 de diciembre de 2026 (rama `fix/doctor-entra-a-su-espacio`, backend y frontend)
 
 **Reporte:** «activo a un doctor y al entrar ve el panel de paciente».

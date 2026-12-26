@@ -173,6 +173,10 @@
     "membreteMedico": {
       "type": "json",
       "private": true
+    },
+    "primeraVezMedico": {
+      "type": "json",
+      "private": true
     }
   }
 }

@@ -1298,6 +1298,7 @@ export interface ApiConsultaConsulta extends Struct.CollectionTypeSchema {
     diagnostico: Schema.Attribute.Text;
     doctor: Schema.Attribute.Relation<'manyToOne', 'api::doctor.doctor'>;
     documentos: Schema.Attribute.JSON;
+    esEjemplo: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
     estado: Schema.Attribute.Enumeration<['borrador', 'cerrada']> &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'borrador'>;
@@ -3964,6 +3965,7 @@ export interface PluginUsersPermissionsUser
     membershipManual: Schema.Attribute.Boolean &
       Schema.Attribute.DefaultTo<false>;
     membreteMedico: Schema.Attribute.JSON & Schema.Attribute.Private;
+    primeraVezMedico: Schema.Attribute.JSON & Schema.Attribute.Private;
     nivelEquipo: Schema.Attribute.Enumeration<
       ['operativo', 'control', 'tecnico', 'direccion_medica', 'direccion']
     >;

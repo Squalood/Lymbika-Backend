@@ -65,7 +65,7 @@ async function tuDia(doctor: string, userId: number, ahora: Date) {
         sort: ["citaConsulta:asc"],
         limit: 60,
       } as any),
-      strapi.db.query("api::consulta.consulta").findMany({ where: { autor: { id: userId }, createdAt: { $gte: desde } }, select: ["createdAt"], limit: 200 }),
+      strapi.db.query("api::consulta.consulta").findMany({ where: { autor: { id: userId }, createdAt: { $gte: desde }, $or: [{ esEjemplo: false }, { esEjemplo: { $null: true } }] }, select: ["createdAt"], limit: 200 }),
     ]);
     return {
       citas: casos
