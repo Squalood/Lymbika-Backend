@@ -319,7 +319,22 @@ await strapi.documents("api::caja-pos.caja-pos").create({ data: { fecha: ahoraPo
 const filasVentas = await strapi.db.query("api::venta-pos.venta-pos").count({ where: { pharmacies: { documentId: farmaciaVerdad.documentId } } });
 const pos = { farmacia: "Farmacia Sintética Verdad", farmaciaId: farmaciaVerdad.documentId, filasVentas };
 
-semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC, pos };
+// ── Doctor por activar con el correo sin confirmar (prueba 49) ─────────────────
+// Ficha publicada sin cuenta y una cuenta registrada que no abrió su correo de confirmación.
+const doctorE = await publicado("api::doctor.doctor", { doctorName: "Dra. Sintética E", slug: "dra-sintetica-e" });
+const rolCliente = await strapi.db.query("plugin::users-permissions.role").findOne({ where: { type: "authenticated" } });
+const sinConfirmar = await strapi.plugin("users-permissions").service("user").add({
+  username: "drsinconfirmar",
+  email: "drsinconfirmar@prueba.invalid",
+  password: semilla.contrasena,
+  provider: "local",
+  confirmed: false,
+  blocked: false,
+  role: rolCliente.id,
+});
+const porActivar = { doctor: doctorE, email: "drsinconfirmar@prueba.invalid", id: sinConfirmar.id, documentId: sinConfirmar.documentId };
+
+semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC, pos, porActivar };
 fs.writeFileSync(archivoSemilla, JSON.stringify(semilla, null, 2));
 console.log(`[sembrar-fase2] listo: ${Object.keys(equipo).length} personas, ${Object.keys(casos).length} casos, ${Object.keys(tareas).length} tareas, 3 estudios, ${Object.keys(procedimientos).length} procedimientos (hoy ${hoy}).`);
 await strapi.destroy();

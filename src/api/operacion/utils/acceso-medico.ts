@@ -36,7 +36,7 @@ export function evaluarAcceso(u: {
 }): Faltante[] {
   const faltan: Faltante[] = [];
   if (u.blocked) faltan.push({ clave: "bloqueada", texto: "La cuenta está desactivada. Actívala en Configuración › Equipo." });
-  if (!u.confirmed) faltan.push({ clave: "confirmar", texto: "No ha confirmado su correo. Pídele que abra el correo de confirmación de Lymbika (o confírmala en el admin: Content Manager › User › Confirmed)." });
+  if (!u.confirmed) faltan.push({ clave: "confirmar", texto: "No ha confirmado su correo. Pídele que abra el correo de confirmación de Lymbika, o pulsa «Activar» y confirma tú que el correo es del doctor." });
   if (!u.ficha) faltan.push({ clave: "ficha", texto: "La cuenta no está ligada a su ficha de doctor. Actívala aquí con su correo y su ficha." });
   else if (!u.ficha.publicada) faltan.push({ clave: "ficha_sin_publicar", texto: `La ficha de ${u.ficha.nombre} no está publicada. Publícala en el admin (Content Manager › Doctor).` });
   if (!u.rol?.tieneCasos) {
