@@ -39,6 +39,7 @@ import { AREAS } from "../utils/tipos";
 import { AcuerdoInvalido, normalizarAcuerdos } from "../utils/acuerdos";
 import { leerLineasPOS } from "../utils/metricas-pos";
 import { sumarDias } from "../../case/utils/fechas";
+import { diagnosticarCuenta } from "../utils/acceso-medico";
 
 const USER = "plugin::users-permissions.user";
 const AGENDA = "api::agenda-medico.agenda-medico";
@@ -406,8 +407,15 @@ export default ({ strapi }) => {
             notas: a.notas ?? null,
           })),
           doctores: doctores.map((d: any) => ({ documentId: d.documentId, nombre: d.doctorName })),
-          cuentasDoctor: cuentas
-            .map((c: any) => ({ documentId: c.documentId, email: c.email ?? null, activo: !c.blocked, rol: c.role?.name ?? null, doctor: { documentId: c.doctor.documentId, nombre: c.doctor.doctorName } }))
+          // Cada cuenta dice si ya puede entrar o qué le falta (mismo diagnóstico que «Activar doctor»).
+          cuentasDoctor: (
+            await Promise.all(
+              cuentas.map(async (c: any) => {
+                const d = await diagnosticarCuenta(strapi, c.id);
+                return { documentId: c.documentId, email: c.email ?? null, activo: !c.blocked, rol: c.role?.name ?? null, doctor: { documentId: c.doctor.documentId, nombre: c.doctor.doctorName }, puedeEntrar: Boolean(d && !d.faltan.length), faltan: d?.faltan ?? [] };
+              }),
+            )
+          )
             .sort((a: any, b: any) => String(a.doctor.nombre).localeCompare(String(b.doctor.nombre), "es")),
           rolDoctor: rolDeDoctores(cuentas, roles),
           asistentes: (
@@ -553,7 +561,11 @@ export default ({ strapi }) => {
         await strapi.documents(USER).update({ documentId: u.documentId, data: { doctor: ficha.documentId, role: rol.id } as any });
         const cambios = soloCambios({ doctor: u.doctor?.documentId, rol: u.role?.name }, { doctor: ficha.documentId, rol: rol.nombre });
         if (Object.keys(cambios).length) await registrar(ctx.state.user.id, "Doctores", u.documentId, `${String(ficha.doctorName).trim()} activado (${u.email})`, cambios);
-        return { documentId: u.documentId, email: u.email, doctor: { documentId: ficha.documentId, nombre: ficha.doctorName }, rol: rol.nombre };
+        // «Listo» solo si el servidor comprueba que ya puede entrar (rol con casos y `me`, cuenta
+        // confirmada y activa, ficha publicada y ligada); si no, qué falta y cómo resolverlo.
+        const diagnostico = await diagnosticarCuenta(strapi, u.id);
+        const faltan = diagnostico?.faltan ?? [{ clave: "ficha", texto: "No se pudo comprobar la cuenta después de ligarla; recarga e inténtalo de nuevo." }];
+        return { documentId: u.documentId, email: u.email, doctor: { documentId: ficha.documentId, nombre: ficha.doctorName }, rol: rol.nombre, listo: faltan.length === 0, faltan };
       });
     },
 

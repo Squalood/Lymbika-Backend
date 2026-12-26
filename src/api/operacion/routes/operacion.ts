@@ -8,8 +8,14 @@ const escribir = { auth: { scope: ['api::case.case.update'] }, policies: [], mid
 // Grupo de WhatsApp del equipo: servidor a servidor con X-Grupo-Clave (lo valida el controller; sin GRUPO_WHATSAPP_CLAVE, 404).
 const grupo = { auth: false, policies: [], middlewares: [] };
 
+// A dónde entra cada cuenta (acceso.ts): validan el JWT en el controller para que un médico que
+// aún tiene el rol de cliente pueda consultarlas sin permisos nuevos en Authenticated.
+const sesionPropia = { auth: false, policies: [], middlewares: [] };
+
 export default {
   routes: [
+    { method: 'GET', path: '/operacion/mi-acceso', handler: 'acceso.miAcceso', config: sesionPropia },
+    { method: 'POST', path: '/operacion/solicitud-medico', handler: 'acceso.solicitudMedico', config: sesionPropia },
     { method: 'POST', path: '/operacion/rutinas/:rutina', handler: 'operacion.rutina', config: escribir },
     { method: 'GET', path: '/operacion/hoy', handler: 'operacion.hoy', config: leer },
     { method: 'GET', path: '/operacion/avisos', handler: 'operacion.avisos', config: leer },
