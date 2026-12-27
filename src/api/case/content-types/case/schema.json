@@ -328,6 +328,14 @@
       "relation": "manyToOne",
       "target": "plugin::users-permissions.user",
       "private": true
+    },
+    "cotizaciones": {
+      "type": "json",
+      "private": true
+    },
+    "ajustesPaquete": {
+      "type": "json",
+      "private": true
     }
   }
 }

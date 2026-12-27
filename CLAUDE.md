@@ -193,3 +193,13 @@ En este repo trabajan Adrián (con Claude Code) y el agente del asistente, que e
 - Documentos: además de los del hospital, consentimiento informado y resumen clínico (`origen: "lymbika"`): «Plantilla pendiente de aprobar» hasta que dirección médica la apruebe.
 - Avisos de indicaciones por sustancia y marca (`utils/medicamentos.ts`, `REVISADA = false` hasta que dirección médica revise la lista); lo que no reconoce sale «No pude revisar: …».
 - Caso: `case.paqueteCirugia` (service-rate; el intake lo acepta en `paquete`), `fechaNacimiento`, `listoParaOperarEn/Por`. Requisitos = filas de `estudio` con `requisito` (estados `falta` y `no_aplica` fuera de operación). «Listo para operar» lo quita `paquete-cirugia/utils/listo.ts` (también desde `PUT /estudios/:id`). Documentos de cirugía (`DOCS_CIRUGIA`) viven en la consulta del caso y solo los escribe este controller. Pruebas: unit `paquete-cirugia.test.ts`, integración 51.
+- **Fase 1 (27-dic-2026, sin revisión de Adrián):**
+  - Permisos financieros separados: capturar y consultar costos, márgenes, autorizar precios y publicar. Dirección los tiene todos; `user.verCostosPaquetes` (privado, apagado, solo lo cambia dirección con `PUT /paquetes-cirugia/permisos`) da capturar y consultar costos.
+  - Cotizaciones versionadas en `case.cotizaciones`: congeladas; otra versión pide motivo.
+  - Versiones del precio publicado en `costosLymbika.versionesPrecio`.
+  - Rentabilidad en cinco estados, con margen mínimo de dirección.
+  - Referencias del equipo quirúrgico: 30/20/10 % sobre honorarios.
+  - Lo propio del paciente en `case.ajustesPaquete`.
+  - `PUT /cases/:id` ya no escribe nada del paquete.
+  - Preparación administrativa ≠ autorización clínica: solo la da el cirujano.
+  - Interruptor `PAQUETES_CIRUGIA=0`; guía en `docs/paquetes-reversion.md`.

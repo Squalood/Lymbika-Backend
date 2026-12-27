@@ -810,6 +810,7 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
     accessToken: Schema.Attribute.String &
       Schema.Attribute.Private &
       Schema.Attribute.Unique;
+    ajustesPaquete: Schema.Attribute.JSON & Schema.Attribute.Private;
     blocker: Schema.Attribute.Text &
       Schema.Attribute.SetMinMaxLength<{
         maxLength: 500;
@@ -840,6 +841,7 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
       'manyToOne',
       'plugin::users-permissions.user'
     >;
+    cotizaciones: Schema.Attribute.JSON & Schema.Attribute.Private;
     cotizacionPresentadaEn: Schema.Attribute.DateTime;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
@@ -4115,6 +4117,9 @@ export interface PluginUsersPermissionsUser
         minLength: 3;
       }>;
     veConfidencial: Schema.Attribute.Boolean &
+      Schema.Attribute.DefaultTo<false>;
+    verCostosPaquetes: Schema.Attribute.Boolean &
+      Schema.Attribute.Private &
       Schema.Attribute.DefaultTo<false>;
     whatsapp: Schema.Attribute.String &
       Schema.Attribute.SetMinMaxLength<{

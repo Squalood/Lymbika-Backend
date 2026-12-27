@@ -22,6 +22,11 @@ import {
   ETIQUETA,
   costosDe,
   porcentajesDe,
+  porcentajesEfectivos,
+  margenMinimoDe,
+  rentabilidadDe,
+  RENTABILIDAD_TEXTO,
+  ROLES_COSTO as ROLES,
   renglonesPorHospital,
   participaRol,
   sinRespuestaDeEquipo,
@@ -47,6 +52,9 @@ import {
 import { avisosIndicaciones, limpiarIndicaciones, textoIndicaciones } from "../utils/indicaciones";
 import { TEXTO_QUITADO, quitarListo as quitarListoComun } from "../utils/listo";
 import { REVISADA as LISTA_MEDICAMENTOS_REVISADA } from "../utils/medicamentos";
+import { cotizacionActual, cotizacionesDe, emitirCotizacion, nuevaVersion, versionActual, versionesDe } from "../utils/cotizacion";
+import { TIPOS_AJUSTE, agregarAjuste, ajustesDe, quitarAjuste, requisitosExtra, type TipoAjuste } from "../utils/ajustes";
+import { paquetesActivos } from "../utils/activo";
 
 const UID = "api::paquete-cirugia.paquete-cirugia" as any;
 const RATE = "api::service-rate.service-rate" as any;
@@ -58,14 +66,23 @@ const AJUSTES = "api::operacion.ajuste-operacion" as any;
 const ID = /^[a-z0-9]{20,32}$/;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * Lo financiero, por separado (26-dic-2026). Dirección (`nivelEquipo: direccion`) tiene todo.
+ * `user.verCostosPaquetes` (apagado por omisión, privado, solo lo cambia dirección y nunca desde el
+ * perfil personal) solo deja capturar y consultar costos: márgenes, precios y publicación siguen
+ * siendo de dirección. Un médico de la red nunca lo recibe.
+ */
+type Permisos = { capturarCostos: boolean; verCostos: boolean; verMargen: boolean; autorizarPrecios: boolean; publicar: boolean };
+
 type Acceso = {
   userId: number;
   nombre: string;
   doctor: DoctorAsignado | null;
-  /** Cuenta del equipo (sin ficha de doctor propia) o dirección. */
+  /** Cuenta del equipo (sin ficha de doctor propia) o dirección. No da acceso a lo financiero. */
   equipo: boolean;
   direccion: boolean;
   direccionMedica: boolean;
+  permisos: Permisos;
 };
 
 const num = (v: unknown, max = 50_000_000) => {
@@ -84,11 +101,19 @@ export default ({ strapi }) => {
       ctx.unauthorized();
       return null;
     }
-    const [doctor, u] = await Promise.all([doctorDelUsuario(strapi, user.id), strapi.db.query(USER).findOne({ where: { id: user.id }, select: ["id", "nivelEquipo", "firstName", "lastName", "username"] })]);
+    // Desactivación controlada: las rutas desaparecen; los datos se quedan.
+    if (!paquetesActivos()) {
+      ctx.notFound("Los paquetes de cirugía están desactivados.");
+      return null;
+    }
+    const [doctor, u] = await Promise.all([doctorDelUsuario(strapi, user.id), strapi.db.query(USER).findOne({ where: { id: user.id }, select: ["id", "nivelEquipo", "firstName", "lastName", "username", "verCostosPaquetes"] })]);
     const nivel = u?.nivelEquipo ?? null;
     const direccion = nivel === "direccion";
     const direccionMedica = nivel === "direccion_medica";
-    return { userId: user.id, nombre: nombreDeUsuario(u), doctor, equipo: !doctor || direccion || direccionMedica, direccion, direccionMedica };
+    const equipo = !doctor || direccion || direccionMedica;
+    const autorizado = equipo && u?.verCostosPaquetes === true;
+    const permisos: Permisos = { capturarCostos: direccion || autorizado, verCostos: direccion || autorizado, verMargen: direccion, autorizarPrecios: direccion, publicar: direccion };
+    return { userId: user.id, nombre: nombreDeUsuario(u), doctor, equipo, direccion, direccionMedica, permisos };
   }
 
   /** Especialidad del médico: la de sus datos de receta o la de su ficha. */
@@ -162,24 +187,32 @@ export default ({ strapi }) => {
     return Object.fromEntries(filas.map((r: any) => [r.documentId, r.price != null ? Number(r.price) : null]));
   }
 
-  /** Porcentajes del equipo quirúrgico de la plantilla (campo privado: no sale en `populate`). */
-  async function porcentajesDeFicha(f: any) {
+  /**
+   * Condiciones de la plantilla (campo privado: no sale en `populate`): porcentajes del equipo
+   * (acuerdo del paquete > plantilla > referencia 30/20/10) y margen mínimo de dirección.
+   */
+  async function condicionesDeFicha(f: any) {
     const id = f.esPlantilla ? f.documentId : f.plantilla?.documentId;
-    if (!id) return porcentajesDe(null);
-    const fila = await strapi.db.query(UID).findOne({ where: { documentId: id }, select: ["costosLymbika"] });
-    return porcentajesDe(fila?.costosLymbika?.porcentajes);
+    const fila = id ? await strapi.db.query(UID).findOne({ where: { documentId: id }, select: ["costosLymbika"] }) : null;
+    const acuerdo = f.esPlantilla ? undefined : f.costosLymbika?.porcentajes;
+    return { porcentajes: porcentajesEfectivos(acuerdo, fila?.costosLymbika?.porcentajes), margenMinimo: margenMinimoDe(fila?.costosLymbika?.margenMinimo) };
   }
+  const porcentajesDeFicha = async (f: any) => (await condicionesDeFicha(f)).porcentajes;
 
-  /** Renglones por hospital con su costo, total y margen (ver `renglonesPorHospital`). */
+  /** Renglones por hospital con su costo, total, margen y rentabilidad (ver `renglonesPorHospital`). */
   async function renglones(f: any) {
+    const { porcentajes, margenMinimo } = await condicionesDeFicha(f);
+    const versiones = f.costosLymbika?.versionesPrecio ?? {};
     return renglonesPorHospital({
       hospitales: (f.hospitales ?? []) as HospitalFicha[],
       honorarios: f.honorarios != null ? Number(f.honorarios) : null,
-      porcentajes: await porcentajesDeFicha(f),
+      porcentajes,
       equipoQuirurgico: f.equipoQuirurgico ?? [],
       costos: f.costosLymbika && typeof f.costosLymbika === "object" ? f.costosLymbika : null,
       precios: await preciosDe(f),
-    });
+      margenMinimo,
+      hoy: hoyLocal(),
+    }).map((r) => ({ ...r, versionPrecio: r.serviceRate ? versionActual(versionesDe(versiones[r.nombre])) : null }));
   }
 
   /**
@@ -193,8 +226,17 @@ export default ({ strapi }) => {
     const precioActual = rate?.price != null ? Number(rate.price) : null;
     const esDueno = Boolean(a.doctor && f.doctor?.documentId === a.doctor.documentId && !a.doctor.asistente);
     const filas = f.esPlantilla ? [] : await renglones(f);
-    const porcentajes = a.equipo ? await porcentajesDeFicha(f) : null;
+    const cond = a.equipo ? await condicionesDeFicha(f) : null;
     const faltanCostos = [...new Set(filas.flatMap((r) => r.faltan.map((x) => `${r.nombre}: ${x}`)))];
+    const p = a.permisos;
+    // Lo que ve quien no tiene permisos financieros: hospital, total publicado y si faltan costos.
+    const publico = (r: any) => ({ nombre: r.nombre, estado: r.estado, aprobado: r.aprobado, total: r.precioActual ?? null, precioActual: r.precioActual, serviceRate: r.serviceRate, faltan: r.faltan });
+    // Costos sin márgenes: rentabilidad solo si es por costos (incompletos o vencidos).
+    const sinMargen = (r: any) => {
+      const { margen, margenPct, perdida, minimoExigido, aviso, ...resto } = r;
+      void margen, margenPct, perdida, minimoExigido, aviso;
+      return { ...resto, rentabilidad: ["costos_incompletos", "costos_vencidos"].includes(r.rentabilidad) ? r.rentabilidad : null };
+    };
     return {
       documentId: f.documentId,
       nombre: f.nombre ?? f.nuevo?.nombre ?? rate?.package_label ?? f.medicalService?.name ?? null,
@@ -216,7 +258,15 @@ export default ({ strapi }) => {
       equipoInsumos: f.equipoInsumos ?? [],
       seguimiento: f.seguimiento ?? [],
       ...(a.equipo
-        ? { honorarios: f.honorarios != null ? Number(f.honorarios) : null, renglones: filas, porcentajes, faltanCostos }
+        ? p.verCostos
+          ? {
+              honorarios: f.honorarios != null ? Number(f.honorarios) : null,
+              renglones: p.verMargen ? filas : filas.map(sinMargen),
+              porcentajes: cond!.porcentajes,
+              ...(p.verMargen ? { margenMinimo: cond!.margenMinimo } : {}),
+              faltanCostos,
+            }
+          : { renglones: filas.map(publico), faltanCostos }
         : esDueno
           ? {
               honorarios: f.honorarios != null ? Number(f.honorarios) : null,
@@ -227,6 +277,7 @@ export default ({ strapi }) => {
       enviadoEn: f.enviadoEn ?? null,
       aprobadoEn: f.aprobadoEn ?? null,
       motivoRechazo: f.motivoRechazo ?? null,
+      permisos: a.equipo ? p : null,
     };
   }
 
@@ -255,17 +306,25 @@ export default ({ strapi }) => {
 
   const pesosTxt = (n: number | null | undefined) => (n == null ? "sin precio" : `$${Math.round(n).toLocaleString("es-MX")}`);
 
+  type Riesgo = { hospital: string; tipo: "perdida" | "margen_insuficiente"; perdida: number | null; margen: number | null; minimo: number | null };
+  const textoRiesgo = (x: Riesgo) => (x.tipo === "perdida" ? `Pierdes ${pesosTxt(x.perdida)} en ${x.hospital}` : `Margen insuficiente en ${x.hospital}: ${pesosTxt(x.margen)} (mínimo ${pesosTxt(x.minimo)})`);
+
   /**
-   * Pérdida (margen negativo): dirección solo sigue con una segunda confirmación y un motivo,
-   * que quedan en la bitácora. Devuelve el motivo o el error para la pantalla.
+   * Pérdida o margen insuficiente: dirección solo sigue con una segunda confirmación y un motivo,
+   * que quedan en la bitácora (`confirmarPerdida` + `motivoPerdida`, nombres de antes). Devuelve el
+   * motivo o el error para la pantalla.
    */
-  function confirmarPerdida(b: any, perdidas: Array<{ hospital: string; perdida: number }>): { motivo: string | null; error: string | null } {
-    if (!perdidas.length) return { motivo: null, error: null };
+  function confirmarRiesgo(b: any, riesgos: Riesgo[]): { motivo: string | null; error: string | null } {
+    if (!riesgos.length) return { motivo: null, error: null };
     const motivo = txt(b?.motivoPerdida, 500);
-    if (b?.confirmarPerdida !== true || !motivo || motivo.length < 5)
-      return { motivo: null, error: `${perdidas.map((x) => `Pierdes ${pesosTxt(x.perdida)} en ${x.hospital}`).join("; ")}. Confirma la pérdida y escribe el motivo.` };
+    if (b?.confirmarPerdida !== true || !motivo || motivo.length < 5) {
+      const pierde = riesgos.some((x) => x.tipo === "perdida");
+      return { motivo: null, error: `${riesgos.map(textoRiesgo).join("; ")}. Confirma ${pierde ? "la pérdida" : "el margen"} y escribe el motivo.` };
+    }
     return { motivo, error: null };
   }
+  const riesgoDe = (r: any): Riesgo | null =>
+    r.rentabilidad === "perdida" || r.rentabilidad === "margen_insuficiente" ? { hospital: r.nombre, tipo: r.rentabilidad, perdida: r.perdida, margen: r.margen, minimo: r.minimoExigido } : null;
 
   /** La tarea lleva la ruta de la pantalla de revisión; el panel del equipo la vuelve botón. */
   const rutaRevisar = (id: string) => `Abrir: /dashboard/asistente/paquetes/revisar/${id}`;
@@ -303,13 +362,13 @@ export default ({ strapi }) => {
     if (!ID.test(id)) return null;
     return strapi.db.query(CASE).findOne({
       where: { $and: [{ documentId: id }, a.equipo ? {} : filtroCasoDeDoctor(a.doctor)] },
-      select: ["id", "documentId", "caseNumber", "fullName", "fechaNacimiento", "listoParaOperarEn", "estado"],
+      select: ["id", "documentId", "caseNumber", "fullName", "fechaNacimiento", "listoParaOperarEn", "estado", "cotizaciones", "ajustesPaquete"],
       populate: {
-        paqueteCirugia: { select: ["documentId", "price", "package_label"], populate: { medical_service: { select: ["documentId", "slug", "name"] }, doctor: { select: ["documentId", "doctorName"] }, items: true } },
+        paqueteCirugia: { select: ["documentId", "price", "package_label"], populate: { medical_service: { select: ["documentId", "slug", "name"] }, doctor: { select: ["documentId", "doctorName"] }, items: true, noIncluye: true } },
         hospital: { select: ["documentId", "hospitalName", "formatos"] },
-        selected_doctor: { select: ["documentId", "doctorName"] },
+        selected_doctor: { select: ["id", "documentId", "doctorName"] },
         listoParaOperarPor: { select: ["id", "firstName", "lastName", "username"] },
-        medical_service: { select: ["documentId", "slug", "name"] },
+        medical_service: { select: ["id", "documentId", "slug", "name"] },
       },
     });
   }
@@ -329,7 +388,16 @@ export default ({ strapi }) => {
         ) ?? null
       : null;
     const base: Requisito[] = p?.requisitos ?? [];
-    return { requisitos: requisitosDelPaquete(base, ficha?.requisitos), ficha: ficha ?? null, plantillaDoc: p, documentos: ficha?.documentos ?? p?.documentos ?? [] };
+    // Lo propio del paciente (ajustes del caso) se suma; la plantilla y el paquete no cambian.
+    const extra = requisitosExtra(ajustesDe(caso.ajustesPaquete));
+    return { requisitos: [...requisitosDelPaquete(base, ficha?.requisitos), ...extra], ficha: ficha ?? null, plantillaDoc: p, documentos: ficha?.documentos ?? p?.documentos ?? [] };
+  }
+
+  /** La ficha (no plantilla) a la que pertenece un service-rate: como su precio o el de uno de sus hospitales. */
+  async function fichaDeRate(rateDocumentId: string, servicioDocumentId: string | null | undefined) {
+    if (!servicioDocumentId) return null;
+    const fichas = await strapi.documents(UID).findMany({ filters: { esPlantilla: false, medicalService: { documentId: servicioDocumentId } } as any, populate: { serviceRate: { fields: ["documentId"] }, doctor: { fields: ["documentId"] } } as any, limit: 200 });
+    return (fichas as any[]).find((f) => f.serviceRate?.documentId === rateDocumentId || (f.hospitales ?? []).some((h: any) => h.serviceRate === rateDocumentId)) ?? null;
   }
 
   async function estudiosDelCaso(caso: any): Promise<EstudioRequisito[]> {
@@ -392,6 +460,7 @@ export default ({ strapi }) => {
   }
 
   const quitarListo = (caso: any, motivo: string, autorId: number) => quitarListoComun(strapi, caso, motivo, autorId);
+  const rate0 = (caso: any) => Boolean(caso?.paqueteCirugia?.documentId);
 
   async function vistaCaso(caso: any, a: Acceso) {
     const hoy = hoyLocal();
@@ -427,6 +496,8 @@ export default ({ strapi }) => {
       };
     });
     const faltan = impideListo(reqs, Boolean(caso.fechaNacimiento));
+    // Preparación administrativa: lo que el sistema identifica (nunca autoriza la cirugía).
+    const pendientes = [...(rate0(caso) ? [] : ["Falta el paquete del caso"]), ...(caso.hospital ? [] : ["Falta el hospital"]), ...faltan];
     const rate = caso.paqueteCirugia;
     // Un precio por hospital: si el caso es en otro hospital que el del precio guardado, se muestra el
     // aprobado de ese hospital o se avisa. No se cambia el precio del caso.
@@ -434,20 +505,49 @@ export default ({ strapi }) => {
     const filas: HospitalFicha[] = ficha?.hospitales ?? [];
     let precioDe: string | null = filas.find((h) => h.serviceRate === rate?.documentId)?.nombre ?? null;
     let avisoPrecio: string | null = null;
+    let rateDelCaso: string | null = rate?.documentId ?? null;
     const hospCaso: string | null = caso.hospital?.hospitalName ?? null;
     if (rate && hospCaso && precioDe && precioDe !== hospCaso) {
       const suya = filas.find((h) => h.nombre === hospCaso && h.serviceRate);
       if (suya) {
         total = (await preciosDe(ficha))[suya.serviceRate!] ?? null;
         precioDe = hospCaso;
-      } else avisoPrecio = `Este precio es de ${precioDe}; el caso es en ${hospCaso}, que aún no tiene precio aprobado.`;
+        rateDelCaso = suya.serviceRate!;
+      } else {
+        avisoPrecio = `Este precio es de ${precioDe}; el caso es en ${hospCaso}, que aún no tiene precio aprobado.`;
+        rateDelCaso = null;
+      }
     }
+    const precioVersion = precioDe ? versionActual(versionesDe(ficha?.costosLymbika?.versionesPrecio?.[precioDe])) : null;
+    // Cotización emitida: congelada. Si el precio publicado cambió después, se dice sin tocarla.
+    const cotizaciones = cotizacionesDe(caso.cotizaciones);
+    const actualCot = cotizacionActual(cotizaciones, hoy);
+    const avisoCotizacion =
+      actualCot && !actualCot.vencida && (actualCot.hospital !== precioDe || actualCot.importe !== total)
+        ? `La cotización v${actualCot.version} se respeta: ${pesosTxt(actualCot.importe)} en ${actualCot.hospital} hasta ${actualCot.vigenteHasta}. Hoy el precio ${precioDe ? `en ${precioDe} es ${pesosTxt(total)}` : "no está autorizado para este hospital"}.`
+        : null;
+    const ajustes = ajustesDe(caso.ajustesPaquete);
+    const material = [...((ficha?.equipoInsumos ?? []) as string[]).map((n) => ({ nombre: n, delPaciente: false, clave: null as string | null })), ...ajustes.material.map((x) => ({ nombre: x.nombre, delPaciente: true, clave: x.clave }))];
+    const equipoQ = [
+      ...((ficha?.equipoQuirurgico ?? []) as Array<{ rol: string; participa?: boolean }>).filter((e) => e.participa !== false).map((e) => ({ nombre: e.rol, delPaciente: false, clave: null as string | null })),
+      ...ajustes.equipo.map((x) => ({ nombre: x.nombre, delPaciente: true, clave: x.clave })),
+    ];
     return {
       caso: { documentId: caso.documentId, folio: caso.caseNumber, paciente: caso.fullName, estado: caso.estado },
       fechaNacimiento: caso.fechaNacimiento ?? null,
       edad,
       // El paciente ve solo el total; aquí tampoco van honorarios ni costos.
-      paquete: rate ? { documentId: rate.documentId, nombre: rate.package_label ?? rate.medical_service?.name ?? null, cirugia: rate.medical_service?.name ?? null, medico: rate.doctor?.doctorName ?? null, total, precioDe, avisoPrecio, fichaInterna: Boolean(ficha) } : null,
+      paquete: rate ? { documentId: rate.documentId, nombre: rate.package_label ?? rate.medical_service?.name ?? null, cirugia: rate.medical_service?.name ?? null, medico: rate.doctor?.doctorName ?? null, total, precioDe, precioVersion, avisoPrecio, fichaInterna: Boolean(ficha), serviceRateDelHospital: rateDelCaso } : null,
+      // Cotización: la vigente (el médico ve solo esa) y, para el equipo, todas sus versiones.
+      cotizacion: actualCot,
+      cotizaciones: a.equipo ? [...cotizaciones].sort((x, y) => y.version - x.version) : null,
+      avisoCotizacion,
+      puedeCotizar: a.equipo,
+      // Lo propio del paciente: no cambia la plantilla ni el paquete.
+      material,
+      equipoQuirurgico: equipoQ,
+      ajustes: { estudio: ajustes.estudio, material: ajustes.material, equipo: ajustes.equipo },
+      puedeAjustar: a.equipo || esSuCirujano(a, caso) || Boolean(a.doctor?.asistente),
       hospital: caso.hospital ? { documentId: caso.hospital.documentId, nombre: caso.hospital.hospitalName } : null,
       cirujano: caso.selected_doctor ? { documentId: caso.selected_doctor.documentId, nombre: caso.selected_doctor.doctorName } : null,
       requisitos: reqs.map((r) => ({
@@ -471,9 +571,45 @@ export default ({ strapi }) => {
       consulta: consulta ? { documentId: consulta.documentId, folio: consulta.folio, alergias: consulta.alergias ?? null } : null,
       listo: caso.listoParaOperarEn ? { en: caso.listoParaOperarEn, por: caso.listoParaOperarPor ? nombreDeUsuario(caso.listoParaOperarPor) : null } : null,
       faltanParaListo: faltan,
+      // Dos cosas distintas: la preparación administrativa la calcula el sistema; la autorización
+      // clínica la da solo el cirujano del caso (nunca automática).
+      preparacion: { completa: pendientes.length === 0, pendientes },
+      autorizacionClinica: caso.listoParaOperarEn ? { en: caso.listoParaOperarEn, por: caso.listoParaOperarPor ? nombreDeUsuario(caso.listoParaOperarPor) : null } : null,
       puedeConfirmar: esSuCirujano(a, caso),
       avisoListo: !caso.listoParaOperarEn && avisoListo ? { texto: avisoListo.texto, en: avisoListo.createdAt } : null,
     };
+  }
+
+  /** % del equipo desde el cuerpo: número 0–100, null (sin porcentaje) o «referencia» (vuelve a 30/20/10). */
+  function leerPorcentajes(b: any, previo: unknown): { valor: Record<string, number | null> } | { error: string } {
+    const valor: Record<string, number | null> = previo && typeof previo === "object" ? { ...(previo as any) } : {};
+    for (const { clave } of ROLES) {
+      if (!(clave in b)) continue;
+      if (b[clave] === "referencia") {
+        delete valor[clave];
+        continue;
+      }
+      const v = b[clave] === null || b[clave] === "" ? null : Number(b[clave]);
+      if (v !== null && !(Number.isFinite(v) && v >= 0 && v <= 100)) return { error: "Porcentaje entre 0 y 100." };
+      valor[clave] = v;
+    }
+    return { valor };
+  }
+
+  /** Margen mínimo desde el cuerpo (`margenMinimoPesos`, `margenMinimoPorcentaje`); null lo quita. */
+  function leerMargenMinimo(b: any, previo: unknown): { valor: { pesos: number | null; porcentaje: number | null } } | { error: string } {
+    const valor = { ...margenMinimoDe(previo) };
+    if ("margenMinimoPesos" in b) {
+      const v = b.margenMinimoPesos === null || b.margenMinimoPesos === "" ? null : num(b.margenMinimoPesos);
+      if (b.margenMinimoPesos !== null && b.margenMinimoPesos !== "" && v == null) return { error: "Margen mínimo en pesos no válido." };
+      valor.pesos = v;
+    }
+    if ("margenMinimoPorcentaje" in b) {
+      const v = b.margenMinimoPorcentaje === null || b.margenMinimoPorcentaje === "" ? null : Number(b.margenMinimoPorcentaje);
+      if (v !== null && !(Number.isFinite(v) && v >= 0 && v < 100)) return { error: "Margen mínimo en % entre 0 y 99." };
+      valor.porcentaje = v;
+    }
+    return { valor };
   }
 
   return {
@@ -714,15 +850,30 @@ export default ({ strapi }) => {
       if (esDueno && "honorarios" in b) datos.honorarios = num(b.honorarios);
       if (a.equipo) {
         if (Array.isArray(b.equipoInsumos)) datos.equipoInsumos = listaTxt(b.equipoInsumos);
-        // Costos y precio de Lymbika por hospital: { "Star Médica": { hospital, insumos, otros, precioPropuesto } }.
+        // Costos y precio de Lymbika por hospital, por separado y con vigencia:
+        // { "Star Médica": { hospital, implantes, insumos, proveedores: [{nombre, concepto, monto}], otros, precioPropuesto, vigenteHasta } }.
+        // Solo quien tiene permiso de capturar costos; cada cambio guarda cuándo y quién.
         if (b.costos && typeof b.costos === "object") {
+          if (!a.permisos.capturarCostos) return ctx.forbidden("No tienes permiso para capturar costos; pídeselo a dirección.");
           const nombres = ((datos.hospitales ?? f.hospitales ?? []) as HospitalFicha[]).map((h) => h.nombre);
           const actuales = f.costosLymbika && typeof f.costosLymbika === "object" ? { ...f.costosLymbika } : {};
+          const tocados: string[] = [];
           for (const [nombre, c] of Object.entries(b.costos as Record<string, any>)) {
             if (!nombres.includes(nombre) || !c || typeof c !== "object") continue;
-            actuales[nombre] = costosDe({ ...costosDe(actuales[nombre]), ...Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v === null || v === "" ? null : num(v)])) });
+            const nuevo: any = { ...costosDe(actuales[nombre]) };
+            for (const k of ["hospital", "implantes", "insumos", "otros", "precioPropuesto"]) if (k in c) nuevo[k] = c[k] === null || c[k] === "" ? null : num(c[k]);
+            if ("proveedores" in c) nuevo.proveedores = Array.isArray(c.proveedores) ? c.proveedores.map((x: any) => ({ nombre: txt(x?.nombre, 120), concepto: txt(x?.concepto, 160), monto: num(x?.monto) })) : [];
+            if ("vigenteHasta" in c) {
+              if (c.vigenteHasta && !(typeof c.vigenteHasta === "string" && FECHA.test(c.vigenteHasta))) return ctx.badRequest("Vigencia de costos no válida.");
+              nuevo.vigenteHasta = c.vigenteHasta || null;
+            }
+            nuevo.actualizadoEn = new Date().toISOString();
+            nuevo.actualizadoPor = a.nombre;
+            actuales[nombre] = costosDe(nuevo);
+            tocados.push(nombre);
           }
           datos.costosLymbika = actuales;
+          if (tocados.length) await bitacora(a.userId, null, `Paquetes: ${a.nombre} actualizó costos de ${tocados.join(", ")}`, { hospitales: tocados }, `paquete:costos:${f.documentId}`);
         }
         // «¿Participa?» que el cirujano dejó sin responder (paquetes enviados antes de exigirlo).
         if (b.participa && typeof b.participa === "object") {
@@ -796,7 +947,7 @@ export default ({ strapi }) => {
     async aprobar(ctx) {
       const a = await acceso(ctx);
       if (!a) return;
-      if (!a.direccion) return ctx.forbidden("Solo dirección aprueba paquetes.");
+      if (!a.permisos.publicar) return ctx.forbidden("Solo dirección aprueba y publica paquetes.");
       const f = await fichaVisible(a, ctx.params.id);
       if (!f || f.esPlantilla) return ctx.notFound("Paquete no encontrado.");
       if (f.estado !== "en_revision") return ctx.badRequest("El paquete no está en revisión.");
@@ -808,9 +959,14 @@ export default ({ strapi }) => {
       if (!filas.length) return ctx.badRequest("No hay hospitales por aprobar.");
       const incompletos = filas.filter((r) => !r.serviceRate && r.faltan.length);
       if (incompletos.length) return ctx.badRequest(`Faltan costos: ${incompletos.map((r) => `${r.nombre} (${r.faltan.join(", ")})`).join("; ")}.`);
-      const perdidas = filas.filter((r) => r.perdida != null).map((r) => ({ hospital: r.nombre, perdida: r.perdida! }));
-      const pierde = confirmarPerdida(b, perdidas);
+      const vencidos = filas.filter((r) => !r.serviceRate && r.vencidos);
+      if (vencidos.length) return ctx.badRequest(`Costos vencidos: ${vencidos.map((r) => `${r.nombre} (vigentes hasta ${r.costos.vigenteHasta})`).join("; ")}. Actualízalos antes de aprobar.`);
+      const riesgos = filas.map(riesgoDe).filter(Boolean) as Riesgo[];
+      const pierde = confirmarRiesgo(b, riesgos);
       if (pierde.error) return ctx.badRequest(pierde.error);
+      const perdidas = riesgos.filter((x) => x.tipo === "perdida").map((x) => ({ hospital: x.hospital, perdida: x.perdida! }));
+      const insuficientes = riesgos.filter((x) => x.tipo === "margen_insuficiente").map((x) => ({ hospital: x.hospital, margen: x.margen, minimo: x.minimo }));
+      const versiones: Record<string, unknown> = { ...(f.costosLymbika?.versionesPrecio ?? {}) };
       const base = f.serviceRate;
       const incluye = f.nuevo?.incluye ?? (base?.items ?? []).map((i: any) => i.text).filter((t: string) => t && !/^paciente\s/i.test(t));
       const noIncluye = f.nuevo?.noIncluye ?? (base?.noIncluye ?? []).map((i: any) => i.text).filter(Boolean);
@@ -834,19 +990,20 @@ export default ({ strapi }) => {
           });
           h.serviceRate = nuevo.documentId;
           publicados.push({ hospital: r.nombre, serviceRate: nuevo.documentId, precio: r.total! });
+          versiones[r.nombre] = nuevaVersion([], null, r.total!, a.nombre, "Aprobación del paquete", ahora);
         }
         h.aprobadoEn = ahora;
       }
       const todos = lista.every((h) => h.aprobadoEn);
       await strapi.documents(UID).update({
         documentId: f.documentId,
-        data: { hospitales: lista, estado: todos ? "aprobado" : "en_revision", ...(todos ? { aprobadoPor: a.userId, aprobadoEn: ahora } : {}), motivoRechazo: null } as any,
+        data: { hospitales: lista, estado: todos ? "aprobado" : "en_revision", ...(todos ? { aprobadoPor: a.userId, aprobadoEn: ahora } : {}), motivoRechazo: null, costosLymbika: { ...(f.costosLymbika ?? {}), versionesPrecio: versiones } } as any,
       });
       await bitacora(
         a.userId,
         null,
-        `Paquetes: dirección aprobó ${etiqueta ?? f.medicalService?.name ?? "paquete"} en ${filas.map((r) => r.nombre).join(", ")}${publicados.length ? `; se publicó ${publicados.map((p) => `${p.hospital} a $${p.precio.toLocaleString("es-MX")}`).join(", ")}` : ""}${perdidas.length ? `. Con pérdida (${perdidas.map((x) => `${x.hospital} ${pesosTxt(x.perdida)}`).join(", ")}); motivo: ${pierde.motivo}` : ""}`,
-        { aprobados: filas.map((r) => r.nombre), publicados, ...(perdidas.length ? { perdidas, motivoPerdida: pierde.motivo } : {}) },
+        `Paquetes: dirección aprobó ${etiqueta ?? f.medicalService?.name ?? "paquete"} en ${filas.map((r) => r.nombre).join(", ")}${publicados.length ? `; se publicó ${publicados.map((p) => `${p.hospital} a $${p.precio.toLocaleString("es-MX")}`).join(", ")}` : ""}${riesgos.length ? `. Riesgo aceptado: ${riesgos.map(textoRiesgo).join("; ")}; motivo: ${pierde.motivo}` : ""}`,
+        { aprobados: filas.map((r) => r.nombre), publicados, ...(riesgos.length ? { perdidas, insuficientes, motivoPerdida: pierde.motivo } : {}) },
         `paquete:aprobado:${f.documentId}`,
       );
       ctx.body = { data: { estado: todos ? "aprobado" : "en_revision", publicados } };
@@ -856,7 +1013,7 @@ export default ({ strapi }) => {
     async pedirCambios(ctx) {
       const a = await acceso(ctx);
       if (!a) return;
-      if (!a.direccion) return ctx.forbidden("Solo dirección pide cambios.");
+      if (!a.permisos.publicar) return ctx.forbidden("Solo dirección pide cambios.");
       const f = await fichaVisible(a, ctx.params.id);
       if (!f || f.esPlantilla) return ctx.notFound("Paquete no encontrado.");
       if (f.estado !== "en_revision") return ctx.badRequest("El paquete no está en revisión.");
@@ -874,7 +1031,7 @@ export default ({ strapi }) => {
     async cambiarPrecio(ctx) {
       const a = await acceso(ctx);
       if (!a) return;
-      if (!a.direccion) return ctx.forbidden("Solo dirección cambia un precio publicado.");
+      if (!a.permisos.autorizarPrecios) return ctx.forbidden("Solo dirección autoriza precios.");
       const f = await fichaVisible(a, ctx.params.id);
       if (!f || f.esPlantilla) return ctx.notFound("Paquete no encontrado.");
       const b = ctx.request.body?.data ?? {};
@@ -885,45 +1042,114 @@ export default ({ strapi }) => {
       if (!precio || precio < 1000) return ctx.badRequest("Precio no válido.");
       const actual = (await preciosDe(f))[h.serviceRate] ?? null;
       if (actual === precio) return ctx.badRequest("Es el mismo precio.");
-      // Con el precio nuevo, ¿pierde? (solo si se conocen todos los costos; si faltan, se dice).
+      // Con el precio nuevo, ¿pierde o no alcanza el margen mínimo? Solo con costos completos y vigentes; si no, se dice.
       const fila = (await renglones(f)).find((r) => r.nombre === h.nombre);
-      const perdidaNueva = fila && !fila.faltan.length && precio < fila.costo ? fila.costo - precio : null;
-      const pierde = confirmarPerdida(b, perdidaNueva != null ? [{ hospital: h.nombre, perdida: perdidaNueva }] : []);
+      const evaluable = Boolean(fila && !fila.faltan.length && !fila.vencidos);
+      const { margenMinimo } = await condicionesDeFicha(f);
+      const margenNuevo = evaluable ? precio - fila!.costo : null;
+      const ev = margenNuevo != null ? rentabilidadDe(margenNuevo, precio, margenMinimo) : null;
+      const riesgo: Riesgo | null =
+        ev && (ev.rentabilidad === "perdida" || ev.rentabilidad === "margen_insuficiente")
+          ? { hospital: h.nombre, tipo: ev.rentabilidad, perdida: margenNuevo! < 0 ? -margenNuevo! : null, margen: margenNuevo, minimo: ev.minimoExigido }
+          : null;
+      const perdidaNueva = riesgo?.perdida ?? null;
+      const pierde = confirmarRiesgo(b, riesgo ? [riesgo] : []);
       if (pierde.error) return ctx.badRequest(pierde.error);
       await strapi.documents(RATE).update({ documentId: h.serviceRate, data: { price: precio } as any });
+      // Versión nueva del precio de ese hospital: las cotizaciones emitidas conservan la suya.
+      const versiones: Record<string, unknown> = { ...(f.costosLymbika?.versionesPrecio ?? {}) };
+      versiones[h.nombre] = nuevaVersion(versionesDe(versiones[h.nombre]), actual, precio, a.nombre, txt(b.motivo, 300) || pierde.motivo, new Date().toISOString());
+      const fresca = await strapi.db.query(UID).findOne({ where: { documentId: f.documentId }, select: ["costosLymbika"] });
+      await strapi.documents(UID).update({ documentId: f.documentId, data: { costosLymbika: { ...(fresca?.costosLymbika ?? {}), versionesPrecio: versiones } } as any });
+      const version = versionActual(versionesDe(versiones[h.nombre]));
       await bitacora(
         a.userId,
         null,
-        `Paquetes: dirección cambió el precio publicado de ${f.serviceRate?.package_label ?? f.nuevo?.nombre ?? "paquete"} en ${h.nombre} de $${actual?.toLocaleString("es-MX") ?? "sin precio"} a $${precio.toLocaleString("es-MX")}${perdidaNueva != null ? `. Con pérdida de ${pesosTxt(perdidaNueva)}; motivo: ${pierde.motivo}` : fila?.faltan.length ? ". Costos incompletos: no se pudo calcular el margen" : ""}`,
-        { serviceRate: h.serviceRate, hospital: h.nombre, precio: { de: actual, a: precio }, ...(perdidaNueva != null ? { perdida: perdidaNueva, motivoPerdida: pierde.motivo } : {}) },
+        `Paquetes: dirección cambió el precio publicado de ${f.serviceRate?.package_label ?? f.nuevo?.nombre ?? "paquete"} en ${h.nombre} de $${actual?.toLocaleString("es-MX") ?? "sin precio"} a $${precio.toLocaleString("es-MX")} (versión ${version})${riesgo ? `. Riesgo aceptado: ${textoRiesgo(riesgo)}; motivo: ${pierde.motivo}` : !evaluable ? `. ${fila?.vencidos ? "Costos vencidos" : "Costos incompletos"}: no se pudo calcular el margen` : ""}`,
+        { serviceRate: h.serviceRate, hospital: h.nombre, precio: { de: actual, a: precio }, version, ...(riesgo ? { riesgo: riesgo.tipo, perdida: perdidaNueva, motivoPerdida: pierde.motivo } : {}) },
         `paquete:precio:${h.serviceRate}`,
       );
-      ctx.body = { data: { hospital: h.nombre, de: actual, a: precio, perdida: perdidaNueva, costosCompletos: Boolean(fila && !fila.faltan.length) } };
+      ctx.body = { data: { hospital: h.nombre, de: actual, a: precio, version, perdida: perdidaNueva, rentabilidad: ev?.rentabilidad ?? (fila?.vencidos ? "costos_vencidos" : "costos_incompletos"), costosCompletos: Boolean(fila && !fila.faltan.length) } };
     },
 
-    /** Porcentajes del equipo quirúrgico sobre honorarios, por cirugía. Los define dirección; no hay valores supuestos. */
+    /**
+     * Condiciones de la cirugía (plantilla), solo dirección: % del equipo quirúrgico sobre honorarios
+     * (referencia 30/20/10 hasta que dirección los cambie; «referencia» vuelve a ella; null = sin
+     * porcentaje) y margen mínimo en pesos y en % (sin configurar = sin mínimo: no se inventa).
+     */
     async porcentajes(ctx) {
       const a = await acceso(ctx);
       if (!a) return;
-      if (!a.direccion && !a.direccionMedica) return ctx.forbidden("Los porcentajes los define dirección.");
+      if (!a.direccion) return ctx.forbidden("Las condiciones financieras las define dirección.");
       const servicio = await servicioPorSlugOId(ctx.params.servicio);
       const p = servicio ? await plantilla(servicio) : null;
       if (!p) return ctx.notFound("Plantilla no encontrada.");
       const b = ctx.request.body?.data ?? {};
       const guardado = (await strapi.db.query(UID).findOne({ where: { documentId: p.documentId }, select: ["costosLymbika"] }))?.costosLymbika ?? {};
-      const actuales = porcentajesDe(guardado.porcentajes);
-      for (const k of ["primerAyudante", "segundoAyudante", "anestesiologo"] as const) {
-        if (!(k in b)) continue;
-        const v = b[k] === null || b[k] === "" ? null : Number(b[k]);
-        if (v !== null && !(Number.isFinite(v) && v >= 0 && v <= 100)) return ctx.badRequest("Porcentaje entre 0 y 100.");
-        actuales[k] = v;
-      }
-      await strapi.documents(UID).update({ documentId: p.documentId, data: { costosLymbika: { ...guardado, porcentajes: actuales } } as any });
-      await bitacora(a.userId, null, `Plantilla ${p.nombre}: porcentajes del equipo quirúrgico ${JSON.stringify(actuales)}`, { porcentajes: actuales }, `porcentajes:${p.documentId}`);
-      // Con los porcentajes ya puestos, los paquetes en revisión pueden dejar de cuadrar: aviso a dirección.
+      const porc = leerPorcentajes(b, guardado.porcentajes);
+      if ("error" in porc) return ctx.badRequest(porc.error);
+      const margen = leerMargenMinimo(b, guardado.margenMinimo);
+      if ("error" in margen) return ctx.badRequest(margen.error);
+      await strapi.documents(UID).update({ documentId: p.documentId, data: { costosLymbika: { ...guardado, porcentajes: porc.valor, margenMinimo: margen.valor } } as any });
+      const efectivos = porcentajesEfectivos(undefined, porc.valor);
+      await bitacora(a.userId, null, `Plantilla ${p.nombre}: condiciones de dirección (equipo ${JSON.stringify(porc.valor)}, margen mínimo ${JSON.stringify(margen.valor)})`, { porcentajes: porc.valor, margenMinimo: margen.valor }, `porcentajes:${p.documentId}`);
+      // Con las condiciones nuevas, los paquetes en revisión pueden dejar de cuadrar: aviso a dirección.
       const enRevision = await strapi.documents(UID).findMany({ filters: { esPlantilla: false, estado: "en_revision", plantilla: { documentId: p.documentId } } as any, populate: POP_FICHA as any, limit: 200 });
       for (const f of enRevision) for (const r of await renglones(f)) if (r.aviso) await avisarPrecio(f, r.nombre, r.aviso, a.userId);
-      ctx.body = { data: actuales };
+      ctx.body = { data: { ...efectivos, margenMinimo: margenMinimoDe(margen.valor) } };
+    },
+
+    /** Porcentajes del acuerdo con el cirujano de este paquete (mandan sobre la plantilla). Solo dirección. */
+    async porcentajesPaquete(ctx) {
+      const a = await acceso(ctx);
+      if (!a) return;
+      if (!a.direccion) return ctx.forbidden("Los porcentajes del acuerdo los define dirección.");
+      const f = await fichaVisible(a, ctx.params.id);
+      if (!f || f.esPlantilla) return ctx.notFound("Paquete no encontrado.");
+      const guardado = f.costosLymbika && typeof f.costosLymbika === "object" ? f.costosLymbika : {};
+      const porc = leerPorcentajes(ctx.request.body?.data ?? {}, guardado.porcentajes);
+      if ("error" in porc) return ctx.badRequest(porc.error);
+      await strapi.documents(UID).update({ documentId: f.documentId, data: { costosLymbika: { ...guardado, porcentajes: porc.valor } } as any });
+      await bitacora(a.userId, null, `Paquetes: acuerdo del equipo quirúrgico de ${f.serviceRate?.package_label ?? f.nuevo?.nombre ?? "paquete"} ${JSON.stringify(porc.valor)}`, { porcentajes: porc.valor }, `porcentajes:${f.documentId}`);
+      const [nuevo] = await strapi.documents(UID).findMany({ filters: { documentId: f.documentId } as any, populate: POP_FICHA as any, limit: 1 });
+      for (const r of await renglones(nuevo)) if (r.aviso) await avisarPrecio(nuevo, r.nombre, r.aviso, a.userId);
+      ctx.body = { data: await vistaFicha(nuevo, a) };
+    },
+
+    // ── Permisos financieros ───────────────────────────────────────────────────────────
+
+    /** Quién captura y consulta costos (además de dirección). Solo dirección. */
+    async verPermisos(ctx) {
+      const a = await acceso(ctx);
+      if (!a) return;
+      if (!a.direccion) return ctx.forbidden("Solo dirección.");
+      const filas = await strapi.db.query(USER).findMany({ where: { verCostosPaquetes: true }, select: ["id", "email", "firstName", "lastName", "username", "blocked"], limit: 100 });
+      ctx.body = { data: filas.map((u: any) => ({ id: u.id, nombre: nombreDeUsuario(u), email: u.email, bloqueado: Boolean(u.blocked) })) };
+    },
+
+    /**
+     * Da o quita «capturar y consultar costos» a una cuenta del equipo. Solo dirección, nunca desde
+     * el perfil personal (el campo es privado y `PUT /users/:id` lo descarta). Un médico de la red no.
+     */
+    async cambiarPermiso(ctx) {
+      const a = await acceso(ctx);
+      if (!a) return;
+      if (!a.direccion) return ctx.forbidden("Solo dirección da permisos financieros.");
+      const b = ctx.request.body?.data ?? {};
+      const email = txt(b.email, 200).toLowerCase();
+      if (!email || typeof b.permitir !== "boolean") return ctx.badRequest("Indica el correo y si se permite.");
+      const u = await strapi.db.query(USER).findOne({ where: { email }, select: ["id", "email", "firstName", "lastName", "username", "blocked", "nivelEquipo", "verCostosPaquetes"] });
+      if (!u) return ctx.notFound("No hay una cuenta con ese correo.");
+      if (b.permitir) {
+        if (u.blocked) return ctx.badRequest("La cuenta está bloqueada.");
+        const doctor = await doctorDelUsuario(strapi, u.id);
+        if (doctor && !["direccion", "direccion_medica"].includes(u.nivelEquipo)) return ctx.badRequest("Los médicos de la red no ven costos internos.");
+      }
+      if (Boolean(u.verCostosPaquetes) !== b.permitir) {
+        await strapi.db.query(USER).update({ where: { id: u.id }, data: { verCostosPaquetes: b.permitir } });
+        await bitacora(a.userId, null, `Configuración · Paquetes: ${nombreDeUsuario(u)} ${b.permitir ? "puede" : "ya no puede"} capturar y consultar costos`, { usuario: u.id, verCostosPaquetes: b.permitir }, `permiso-costos:${u.id}`);
+      }
+      ctx.body = { data: { id: u.id, nombre: nombreDeUsuario(u), email: u.email, verCostosPaquetes: b.permitir } };
     },
 
     // ── Caso ─────────────────────────────────────────────────────────────────────────────
@@ -952,17 +1178,53 @@ export default ({ strapi }) => {
           cambios.push("cambió la fecha de nacimiento");
         }
       }
+      // Paquete y hospital: validados contra el procedimiento, el cirujano y el paquete del caso.
+      let rateNuevo: any = null;
       if ("paquete" in b) {
-        const rate = b.paquete ? await strapi.db.query(RATE).findOne({ where: { documentId: String(b.paquete) }, select: ["id", "documentId"], populate: { medical_service: { select: ["type"] } } }) : null;
-        if (b.paquete && (!rate || rate.medical_service?.type !== "procedure")) return ctx.badRequest("Ese precio no es un paquete de cirugía.");
-        if ((caso.paqueteCirugia?.documentId ?? null) !== (rate?.documentId ?? null)) {
-          datos.paqueteCirugia = rate?.id ?? null;
+        // Solo el equipo, el cirujano del caso o quien le asiste cambian el paquete.
+        const cirujanoCaso: string | null = caso.selected_doctor?.documentId ?? null;
+        const esSuyo = Boolean(a.doctor && (cirujanoCaso ? a.doctor.documentId === cirujanoCaso : true));
+        if (!a.equipo && !esSuyo) return ctx.forbidden("El paquete lo elige el cirujano del caso o el equipo.");
+        rateNuevo = b.paquete
+          ? await strapi.db.query(RATE).findOne({ where: { documentId: String(b.paquete) }, select: ["id", "documentId"], populate: { medical_service: { select: ["id", "documentId", "type", "name"] }, doctor: { select: ["id", "documentId", "doctorName"] } } })
+          : null;
+        if (b.paquete && (!rateNuevo || rateNuevo.medical_service?.type !== "procedure")) return ctx.badRequest("Ese precio no es un paquete de cirugía.");
+        if (rateNuevo) {
+          const servicioCaso = caso.medical_service?.documentId ?? null;
+          if (servicioCaso && rateNuevo.medical_service.documentId !== servicioCaso) return ctx.badRequest(`Ese paquete es de ${rateNuevo.medical_service.name}; el caso es de ${caso.medical_service.name}.`);
+          if (rateNuevo.doctor) {
+            if (cirujanoCaso && rateNuevo.doctor.documentId !== cirujanoCaso) return ctx.badRequest(`Ese paquete es de ${rateNuevo.doctor.doctorName}, no del cirujano del caso.`);
+            if (!cirujanoCaso) {
+              // Sin cirujano en el caso: solo el dueño del paquete lo toma (y queda como cirujano).
+              if (!(a.doctor && !a.doctor.asistente && a.doctor.documentId === rateNuevo.doctor.documentId)) return ctx.badRequest("Primero asigna el cirujano del caso.");
+              datos.selected_doctor = rateNuevo.doctor.id;
+            }
+          }
+          // El caso hereda el procedimiento del paquete si aún no tenía.
+          if (!servicioCaso) {
+            datos.medical_service = rateNuevo.medical_service.id;
+            cambios.push(`el caso quedó como ${rateNuevo.medical_service.name}`);
+          }
+        }
+        if ((caso.paqueteCirugia?.documentId ?? null) !== (rateNuevo?.documentId ?? null)) {
+          datos.paqueteCirugia = rateNuevo?.id ?? null;
           cambios.push("cambió el paquete");
         }
       }
       if ("hospital" in b) {
-        const h = b.hospital ? await strapi.db.query("api::hospital.hospital").findOne({ where: { documentId: String(b.hospital) }, select: ["id", "documentId"] }) : null;
+        const h = b.hospital ? await strapi.db.query("api::hospital.hospital").findOne({ where: { documentId: String(b.hospital) }, select: ["id", "documentId", "hospitalName"] }) : null;
         if (b.hospital && !h) return ctx.badRequest("Hospital no encontrado.");
+        // Con paquete, el hospital debe ser uno del paquete; y si el precio es de un hospital, ese.
+        const rateFinal = "paquete" in b ? rateNuevo : caso.paqueteCirugia;
+        if (h && rateFinal) {
+          const ficha = await fichaDeRate(rateFinal.documentId, rateFinal.medical_service?.documentId);
+          if (ficha) {
+            const delPaquete = (ficha.hospitales ?? []).find((x: any) => x.hospital === h.documentId || x.nombre === h.hospitalName);
+            if (!delPaquete) return ctx.badRequest(`${h.hospitalName} no está en el paquete.`);
+            const fijo = (ficha.hospitales ?? []).find((x: any) => x.serviceRate === rateFinal.documentId);
+            if ("paquete" in b && fijo && fijo.nombre !== delPaquete.nombre) return ctx.badRequest(`Ese precio es de ${fijo.nombre}.`);
+          }
+        }
         if ((caso.hospital?.documentId ?? null) !== (h?.documentId ?? null)) {
           datos.hospital = h?.id ?? null;
           cambios.push("cambió el hospital");
@@ -1066,10 +1328,105 @@ export default ({ strapi }) => {
         await quitarListo(caso, "el médico lo quitó", a.userId);
       } else {
         const v = await vistaCaso(caso, a);
-        if (v.faltanParaListo.length) return ctx.badRequest(`Aún falta: ${v.faltanParaListo.join("; ")}.`);
+        // La preparación administrativa completa es condición, nunca autorización: la da el cirujano.
+        if (!v.preparacion.completa) return ctx.badRequest(`Aún falta: ${v.preparacion.pendientes.join("; ")}.`);
         await strapi.db.query(CASE).update({ where: { id: caso.id }, data: { listoParaOperarEn: new Date().toISOString(), listoParaOperarPor: a.userId } });
-        await bitacora(a.userId, caso.documentId, `${a.doctor!.doctorName} confirmó «Listo para operar».`, { listo: true }, `listo:${caso.documentId}`);
+        await bitacora(a.userId, caso.documentId, `${a.doctor!.doctorName} dio la autorización clínica («Listo para operar»).`, { listo: true, autorizacionClinica: true }, `listo:${caso.documentId}`);
       }
+      ctx.body = { data: await vistaCaso(await casoVisibleCompleto(a, caso.documentId), a) };
+    },
+
+    /**
+     * Emite una cotización (versión nueva y congelada) con el precio autorizado del hospital del
+     * caso. Solo el equipo. La vigencia la escribe quien emite (no hay plazo supuesto); emitir otra
+     * vez pide motivo y deja la anterior «reemplazada». Llena `quoteAmount`/`quoteValidUntil`.
+     */
+    async cotizar(ctx) {
+      const a = await acceso(ctx);
+      if (!a) return;
+      if (!a.equipo) return ctx.forbidden("La cotización la emite el equipo de Lymbika.");
+      const caso = await casoVisibleCompleto(a, ctx.params.caso);
+      if (!caso) return ctx.notFound("Caso no encontrado.");
+      if (!caso.paqueteCirugia) return ctx.badRequest("El caso no tiene paquete.");
+      if (!caso.hospital) return ctx.badRequest("Falta el hospital del caso.");
+      const v = await vistaCaso(caso, a);
+      if (v.paquete?.avisoPrecio || !v.paquete?.serviceRateDelHospital || v.paquete.total == null) return ctx.badRequest(`${caso.hospital.hospitalName} no tiene precio autorizado en este paquete.`);
+      const rate = await strapi.db.query(RATE).findOne({ where: { documentId: v.paquete.serviceRateDelHospital }, select: ["documentId", "price", "package_label"], populate: { items: true, noIncluye: true, medical_service: { select: ["name"] }, doctor: { select: ["doctorName"] } } });
+      if (!rate) return ctx.badRequest("No se encontró el precio del hospital.");
+      const b = ctx.request.body?.data ?? {};
+      const hoy = hoyLocal();
+      const r = emitirCotizacion(
+        cotizacionesDe(caso.cotizaciones),
+        {
+          emitidaEn: new Date().toISOString(),
+          emitidaPor: a.nombre,
+          serviceRate: rate.documentId,
+          paquete: rate.package_label ?? null,
+          cirugia: rate.medical_service?.name ?? null,
+          cirujano: rate.doctor?.doctorName ?? caso.selected_doctor?.doctorName ?? null,
+          hospital: caso.hospital.hospitalName,
+          conceptos: (rate.items ?? []).map((i: any) => i.text).filter(Boolean),
+          noIncluye: (rate.noIncluye ?? []).map((i: any) => i.text).filter(Boolean),
+          importe: Number(rate.price),
+          vigenteHasta: txt(b.vigenteHasta, 10),
+          precioVersion: v.paquete.precioVersion ?? 1,
+        },
+        txt(b.motivo, 500) || null,
+        hoy,
+      );
+      if ("error" in r) return ctx.badRequest(r.error);
+      await strapi.db.query(CASE).update({ where: { id: caso.id }, data: { cotizaciones: r.lista, quoteAmount: r.nueva.importe, quoteValidUntil: r.nueva.vigenteHasta } });
+      await bitacora(
+        a.userId,
+        caso.documentId,
+        `Cotización v${r.nueva.version} emitida: ${pesosTxt(r.nueva.importe)} en ${r.nueva.hospital}, vigente hasta ${r.nueva.vigenteHasta}${r.nueva.motivo ? `; motivo: ${r.nueva.motivo}` : ""}`,
+        { cotizacion: { version: r.nueva.version, importe: r.nueva.importe, hospital: r.nueva.hospital, vigenteHasta: r.nueva.vigenteHasta, precioVersion: r.nueva.precioVersion } },
+        `cotizacion:${caso.documentId}:${r.nueva.version}`,
+      );
+      ctx.body = { data: await vistaCaso(await casoVisibleCompleto(a, caso.documentId), a) };
+    },
+
+    /**
+     * Agrega o quita algo solo para este paciente (estudio, material o equipo). No toca la plantilla
+     * ni el paquete. Un estudio agregado se vuelve requisito del caso. Quitar lo agregado solo si
+     * aún no se pidió; lo del paquete se quita con «No aplica».
+     */
+    async ajuste(ctx) {
+      const a = await acceso(ctx);
+      if (!a) return;
+      const caso = await casoVisibleCompleto(a, ctx.params.caso);
+      if (!caso) return ctx.notFound("Caso no encontrado.");
+      if (!a.equipo && !esSuCirujano(a, caso) && !a.doctor?.asistente) return ctx.forbidden("Lo agrega el cirujano del caso o el equipo.");
+      if (!caso.paqueteCirugia) return ctx.badRequest("El caso no tiene paquete.");
+      const b = ctx.request.body?.data ?? {};
+      const tipo = b.tipo as TipoAjuste;
+      if (!TIPOS_AJUSTE.includes(tipo)) return ctx.badRequest("Tipo: estudio, material o equipo.");
+      const actuales = ajustesDe(caso.ajustesPaquete);
+      let nuevos = actuales;
+      let texto: string;
+      if (typeof b.quitar === "string") {
+        if (tipo === "estudio") {
+          const [fila] = (await estudiosDelCaso(caso)).filter((x) => x.requisito === b.quitar);
+          if (fila && fila.estado !== "falta") return ctx.badRequest("Ese estudio ya se pidió: márcalo «No aplica» con el motivo.");
+          if (fila) await strapi.db.query(ESTUDIO).delete({ where: { documentId: fila.documentId } });
+        }
+        const q = quitarAjuste(actuales, tipo, b.quitar);
+        if (!q) return ctx.notFound("No está en lo agregado para este paciente.");
+        nuevos = q;
+        texto = `quitó ${actuales[tipo].find((x) => x.clave === b.quitar)?.nombre} (${tipo}) de lo propio del paciente`;
+      } else {
+        const { requisitos, ficha } = await requisitosBase(caso);
+        const yaEn =
+          tipo === "estudio" ? requisitos.map((r) => r.nombre) : tipo === "material" ? ((ficha?.equipoInsumos ?? []) as string[]) : ((ficha?.equipoQuirurgico ?? []) as Array<{ rol: string }>).map((e) => e.rol);
+        const r = agregarAjuste(actuales, tipo, txt(b.nombre, 120), a.nombre, new Date().toISOString(), yaEn);
+        if ("error" in r) return ctx.badRequest(r.error);
+        nuevos = r.ajustes;
+        texto = `agregó ${r.ajuste.nombre} (${tipo}) solo para este paciente`;
+      }
+      await strapi.db.query(CASE).update({ where: { id: caso.id }, data: { ajustesPaquete: nuevos } });
+      await bitacora(a.userId, caso.documentId, `${a.nombre} ${texto}`, { ajuste: { tipo, texto } }, `ajuste:${caso.documentId}`);
+      // Cambió lo que se prepara: si ya tenía autorización clínica, se quita y se avisa.
+      await quitarListo(caso, texto, a.userId);
       ctx.body = { data: await vistaCaso(await casoVisibleCompleto(a, caso.documentId), a) };
     },
 

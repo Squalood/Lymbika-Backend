@@ -6,6 +6,7 @@ import {
   generarToken,
   siguienteNumeroDeCaso,
 } from "../utils/identidad-caso";
+import { paquetesActivos } from "../../paquete-cirugia/utils/activo";
 import { notificarCasoNuevo } from "../utils/notificar-caso";
 import { mandarComprobanteCita } from "../utils/correo-cita";
 import {
@@ -332,6 +333,15 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
     for (const campo of CAMPOS_RESERVADOS) delete objeto[campo];
   }
 
+  // Paquete de cirugía (26-dic-2026): solo por `/paquetes-cirugia/caso/:caso`, que valida
+  // procedimiento, cirujano y hospital. Ni el equipo ni el médico los cambian por aquí; la
+  // autorización clínica («Listo para operar») solo la da el cirujano en esa misma ruta.
+  const CAMPOS_DEL_PAQUETE = ["paqueteCirugia", "cotizaciones", "ajustesPaquete", "listoParaOperarEn", "listoParaOperarPor"];
+  function quitarDelPaquete(objeto) {
+    if (!objeto || typeof objeto !== "object") return;
+    for (const campo of CAMPOS_DEL_PAQUETE) delete objeto[campo];
+  }
+
   /**
    * Prepara la salida para el equipo: anexa coordinador y responsable como
    * `{ documentId, nombre }` y, si es especialista, quita los campos reservados.
@@ -423,6 +433,7 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
     async create(ctx) {
       const doctor = await doctorDelUsuario(ctx);
       const data = ctx.request.body?.data;
+      quitarDelPaquete(data);
       const tomadas = await tomarRelacionesDeEquipo(data, doctor);
       if ("error" in tomadas) return ctx.badRequest(tomadas.error);
       const { relaciones } = tomadas;
@@ -448,6 +459,7 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
     async update(ctx) {
       const doctor = await doctorDelUsuario(ctx);
       const data = ctx.request.body?.data;
+      quitarDelPaquete(data);
       if (doctor) {
         if (!(await esCasoDelDoctor(ctx.params.id, doctor))) {
           return ctx.notFound("Caso no encontrado.");
@@ -542,7 +554,8 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
       // Entró por un precio (paquete): el caso nace con ese paquete. Solo si el precio es de ese
       // procedimiento; si no cuadra se ignora (no se rechaza al paciente por eso).
       let paqueteId: number | undefined;
-      const paquete = textoCorto(body.paquete, 40);
+      // Con los paquetes desactivados (`PAQUETES_CIRUGIA=0`) se ignora, como cualquier campo de más.
+      const paquete = paquetesActivos() ? textoCorto(body.paquete, 40) : null;
       if (paquete && medicalServiceId) {
         const rate = await strapi.db.query("api::service-rate.service-rate").findOne({
           where: { documentId: paquete, medical_service: { id: medicalServiceId } },

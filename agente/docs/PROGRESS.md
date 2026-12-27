@@ -1062,3 +1062,43 @@ Pedido del Dr. Parra (brief «PAQUETES DE CIRUGÍA» + corrección «LOS PAQUETE
 - **Rollback:** revertir el commit; las columnas nuevas quedan vacías y no afectan lo existente.
 
 **Revisión de Adrián:** sin revisión de Adrián. Los cambios de esquema de arriba quedan marcados para su revisión antes de fusionar.
+
+## 2026-12-27 — Paquetes de cirugía, Fase 1 (PR #122 y #183, sin fusionar, sin revisión de Adrián)
+Autorización del Dr. Parra: «Autorizo avanzar con la Fase 1 en el backend del PR #122…». No se tocó inventario, facturación, cobros, integraciones externas ni la IA.
+- **Permisos separados** (`Permisos` en el controller): capturar costos, consultar costos, consultar márgenes, autorizar precios y publicar.
+  - Dirección (`nivelEquipo: direccion`) tiene los cinco.
+  - Quien dirección autorice (`user.verCostosPaquetes`) captura y consulta costos, sin márgenes ni precios.
+  - El resto del equipo ve hospitales, totales y qué falta; los médicos, nunca.
+  - El campo nace apagado; `PUT /users/:id` lo descarta (`strapi-server.ts`) y solo lo cambia `PUT /paquetes-cirugia/permisos` (dirección; un médico de la red no puede recibirlo; queda en la bitácora).
+  - Porcentajes y margen mínimo pasan de dirección médica a dirección (control financiero).
+- **Cotizaciones versionadas** (`case.cotizaciones`, `utils/cotizacion.ts`):
+  - `POST /paquetes-cirugia/caso/:caso/cotizacion` (equipo) congela conceptos, importe, hospital, vigencia escrita por quien emite y versión del precio;
+  - emitir otra pide motivo y deja la anterior «reemplazada»;
+  - cambiar el precio publicado crea una versión de precio (`costosLymbika.versionesPrecio`) y el caso dice «La cotización vN se respeta…».
+- **Rentabilidad:** costos incompletos, costos vencidos (`vigenteHasta`), pérdida, margen insuficiente y rentable.
+  - El margen mínimo en pesos y/o % lo configura dirección; sin él no hay «insuficiente» (no se supone umbral).
+  - Pérdida o margen insuficiente piden una segunda confirmación con motivo, al aprobar y al cambiar el precio.
+  - Con costos vencidos no se aprueba.
+  - Costos por categoría: hospital, implantes, insumos, proveedores y otros, con quién y cuándo los actualizó.
+- **Equipo quirúrgico:** referencias de 30 % (anestesiología), 20 % (primer ayudante) y 10 % (segundo ayudante) sobre honorarios, solo si participa. Dirección las cambia por cirugía o por paquete (`PUT /paquetes-cirugia/:id/porcentajes`).
+- **Integridad del caso:** las dos vías cerradas.
+  - `PUT /cases/:id` y `POST /cases` descartan paquete, cotizaciones, ajustes y autorización (`quitarDelPaquete` en `case.ts`).
+  - `PUT /paquetes-cirugia/caso/:caso` valida procedimiento, cirujano, hospital del paquete y precio de ese hospital.
+  - El caso hereda el procedimiento del paquete.
+- **Lo propio del paciente** (`case.ajustesPaquete`, `POST …/caso/:caso/ajuste`): estudio (entra como requisito), material o equipo, sin tocar plantilla ni paquete.
+- **Preparación administrativa ≠ autorización clínica:** la vista da `preparacion {completa, pendientes}` y `autorizacionClinica`. «Listo para operar» lo da solo el cirujano y solo con la preparación completa; el sistema nunca la da.
+- **Reversión:** interruptor `PAQUETES_CIRUGIA` (apagado = 404, datos intactos) y guía en `docs/paquetes-reversion.md`, probada en un entorno aislado.
+- **Esquema** (aditivo, solo los tres campos autorizados): `user.verCostosPaquetes` (boolean, privado, false), `case.cotizaciones` y `case.ajustesPaquete` (json, privados). Tipos regenerados.
+- **Archivos compartidos:**
+  - `case/controllers/case.ts`: descarta los campos del paquete; el intake respeta el interruptor.
+  - `users-permissions/strapi-server.ts`: descarta `verCostosPaquetes` en `PUT /users/:id`.
+  - Los dos `schema.json` y `sembrar-fase2.mjs`: precio sintético de otro cirujano.
+- **Pruebas** (Node 22, Strapi local SQLite):
+  - `probar.sh`: pasada A OK; pasada B con 110 archivos, 763 pasan y 1 omitida.
+  - Unit `paquete-cirugia.test.ts`: 21 pruebas.
+  - Integración 51 reescrita: permisos, rentabilidad, cotizaciones, ajustes, integridad, preparación vs. autorización.
+  - `tsc` del backend: 0 errores.
+  - Recorrido completo con datos sintéticos (capturas en `~/Desktop/fase1-captura/paquetes/fase1/`).
+- **Rollback:** `PAQUETES_CIRUGIA=0` o revertir el código conservando los esquemas (ver la guía).
+
+**Revisión de Adrián:** sin revisión de Adrián.

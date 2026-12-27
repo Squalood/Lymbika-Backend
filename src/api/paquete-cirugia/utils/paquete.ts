@@ -254,8 +254,53 @@ export const ROLES_COSTO: Array<{ clave: keyof Porcentajes; rol: string }> = [
   { clave: "segundoAyudante", rol: "Segundo ayudante" },
   { clave: "anestesiologo", rol: "Anestesiólogo" },
 ];
-export type CostosHospital = { hospital: number | null; insumos: number | null; otros: number | null; precioPropuesto: number | null };
+
+/**
+ * Referencias iniciales del equipo quirúrgico (Dr. Parra, 26-dic-2026): % sobre los honorarios
+ * del cirujano y solo si ese integrante participa. Dirección las cambia por cirugía (plantilla) o
+ * por paquete, según el acuerdo con cada cirujano; lo guardado manda sobre la referencia.
+ */
+export const PORCENTAJES_REFERENCIA: Porcentajes = { anestesiologo: 30, primerAyudante: 20, segundoAyudante: 10 };
+
+export type FuentePorcentaje = "acuerdo" | "plantilla" | "referencia";
+export type PorcentajesConFuente = Porcentajes & { fuente: Record<keyof Porcentajes, FuentePorcentaje | null> };
+
+/** Proveedor de un renglón (material, implante, renta de equipo…): quién, qué y cuánto. */
+export type Proveedor = { nombre: string; concepto: string; monto: number };
+
+/**
+ * Costos de Lymbika por hospital, por separado. Hospital, implantes e insumos se capturan siempre
+ * (0 si no lleva): un vacío es «Faltan costos», nunca $0. Proveedores y otros son opcionales.
+ * `vigenteHasta` es obligatoria: un costo sin vigencia no se aprueba y uno vencido tampoco.
+ */
+export type CostosHospital = {
+  hospital: number | null;
+  implantes: number | null;
+  insumos: number | null;
+  proveedores: Proveedor[];
+  otros: number | null;
+  precioPropuesto: number | null;
+  vigenteHasta: string | null;
+  actualizadoEn: string | null;
+  actualizadoPor: string | null;
+};
 export type HospitalFicha = { nombre: string; hospital: string | null; estado: "por_confirmar" | "confirmado"; fuente: string; serviceRate?: string | null; aprobadoEn?: string | null };
+
+/** Margen mínimo de dirección. Sin configurar = null: no se inventa un umbral. */
+export type MargenMinimo = { pesos: number | null; porcentaje: number | null };
+
+/**
+ * Orden de prioridad: si faltan costos no se sabe el margen; si están vencidos, el margen no
+ * sirve para decidir; luego pérdida, margen insuficiente (solo con mínimo configurado) y rentable.
+ */
+export type Rentabilidad = "costos_incompletos" | "costos_vencidos" | "perdida" | "margen_insuficiente" | "rentable";
+export const RENTABILIDAD_TEXTO: Record<Rentabilidad, string> = {
+  costos_incompletos: "Costos incompletos",
+  costos_vencidos: "Costos vencidos",
+  perdida: "Pérdida",
+  margen_insuficiente: "Margen insuficiente",
+  rentable: "Rentable",
+};
 
 export type Renglon = {
   nombre: string;
@@ -270,12 +315,16 @@ export type Renglon = {
   honorarios: number | null;
   costos: CostosHospital;
   /** `participa` null = el cirujano no dijo Sí ni No: falta, nunca cuenta como $0. */
-  equipo: Array<{ clave: keyof Porcentajes; rol: string; participa: boolean | null; aplica: boolean; porcentaje: number | null; monto: number | null }>;
+  equipo: Array<{ clave: keyof Porcentajes; rol: string; participa: boolean | null; aplica: boolean; porcentaje: number | null; fuente: FuentePorcentaje | null; monto: number | null }>;
   costo: number;
   margen: number | null;
   margenPct: number | null;
   /** Lo que se pierde en este hospital (margen negativo), con o sin precio publicado. */
   perdida: number | null;
+  rentabilidad: Rentabilidad;
+  /** Lo que exige el margen mínimo en pesos para este total (el mayor de pesos y %), o null sin mínimo. */
+  minimoExigido: number | null;
+  vencidos: boolean;
   faltan: string[];
   aviso: string | null;
 };
@@ -283,6 +332,7 @@ export type Renglon = {
 const n0 = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
 const pesosTxt = (n: number | null) => (n == null ? "sin precio" : `$${n.toLocaleString("es-MX", { maximumFractionDigits: 0 })}`);
 const PALABRAS_ROL: Record<keyof Porcentajes, RegExp> = { primerAyudante: /^(primer )?ayudante$|primer ayudante/, segundoAyudante: /segundo ayudante/, anestesiologo: /anestesi/ };
+const FECHA_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 export type MiembroEquipo = { rol: string; nombre?: string | null; participa?: boolean | null };
 
@@ -302,32 +352,95 @@ export function sinRespuestaDeEquipo(equipo: MiembroEquipo[]): string[] {
   return ROLES_COSTO.filter(({ clave }) => participaRol(equipo, clave) === null).map(({ rol }) => rol);
 }
 
+/** Lo guardado tal cual (null = sin valor; una clave ausente = no se guardó). */
 export function porcentajesDe(v: unknown): Porcentajes {
   const o = (v && typeof v === "object" ? (v as any) : {}) as Record<string, unknown>;
   const p = (x: unknown) => (typeof x === "number" && x >= 0 && x <= 100 ? x : null);
   return { primerAyudante: p(o.primerAyudante), segundoAyudante: p(o.segundoAyudante), anestesiologo: p(o.anestesiologo) };
 }
 
+/**
+ * Porcentaje que aplica a cada rol: el acuerdo del paquete, si no el de la plantilla, si no la
+ * referencia. Una clave guardada en null en el acuerdo o la plantilla quita la referencia a
+ * propósito (dirección lo dejó sin porcentaje): sale en «Faltan costos».
+ */
+export function porcentajesEfectivos(acuerdo: unknown, plantilla: unknown): PorcentajesConFuente {
+  const tiene = (o: unknown, k: string) => Boolean(o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k));
+  const a = porcentajesDe(acuerdo);
+  const p = porcentajesDe(plantilla);
+  const out: any = { fuente: {} };
+  for (const { clave } of ROLES_COSTO) {
+    if (tiene(acuerdo, clave)) [out[clave], out.fuente[clave]] = [a[clave], a[clave] == null ? null : "acuerdo"];
+    else if (tiene(plantilla, clave)) [out[clave], out.fuente[clave]] = [p[clave], p[clave] == null ? null : "plantilla"];
+    else [out[clave], out.fuente[clave]] = [PORCENTAJES_REFERENCIA[clave], "referencia"];
+  }
+  return out;
+}
+
+export function margenMinimoDe(v: unknown): MargenMinimo {
+  const o = (v && typeof v === "object" ? (v as any) : {}) as Record<string, unknown>;
+  const pct = typeof o.porcentaje === "number" && o.porcentaje >= 0 && o.porcentaje < 100 ? o.porcentaje : null;
+  return { pesos: n0(o.pesos), porcentaje: pct };
+}
+
+function proveedoresDe(v: unknown): Proveedor[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .map((x: any) => ({ nombre: typeof x?.nombre === "string" ? x.nombre.trim().slice(0, 120) : "", concepto: typeof x?.concepto === "string" ? x.concepto.trim().slice(0, 160) : "", monto: n0(x?.monto) }))
+    .filter((x) => x.nombre && x.monto != null)
+    .slice(0, 20) as Proveedor[];
+}
+
 export function costosDe(v: unknown): CostosHospital {
   const o = (v && typeof v === "object" ? (v as any) : {}) as Record<string, unknown>;
-  return { hospital: n0(o.hospital), insumos: n0(o.insumos), otros: n0(o.otros), precioPropuesto: n0(o.precioPropuesto) };
+  const s = (x: unknown, max: number) => (typeof x === "string" && x.trim() ? x.trim().slice(0, max) : null);
+  return {
+    hospital: n0(o.hospital),
+    implantes: n0(o.implantes),
+    insumos: n0(o.insumos),
+    proveedores: proveedoresDe(o.proveedores),
+    otros: n0(o.otros),
+    precioPropuesto: n0(o.precioPropuesto),
+    vigenteHasta: typeof o.vigenteHasta === "string" && FECHA_ISO.test(o.vigenteHasta) ? o.vigenteHasta : null,
+    actualizadoEn: s(o.actualizadoEn, 40),
+    actualizadoPor: s(o.actualizadoPor, 120),
+  };
+}
+
+/**
+ * Rentabilidad de un renglón con costos completos y vigentes. Margen insuficiente solo si
+ * dirección configuró un mínimo (en pesos, en %, o ambos: se exige el mayor).
+ */
+export function rentabilidadDe(margen: number, total: number, minimo: MargenMinimo): { rentabilidad: Rentabilidad; minimoExigido: number | null } {
+  const porPct = minimo.porcentaje != null ? Math.ceil((total * minimo.porcentaje) / 100) : null;
+  const exigido = minimo.pesos == null && porPct == null ? null : Math.max(minimo.pesos ?? 0, porPct ?? 0);
+  if (margen < 0) return { rentabilidad: "perdida", minimoExigido: exigido };
+  if (exigido != null && margen < exigido) return { rentabilidad: "margen_insuficiente", minimoExigido: exigido };
+  return { rentabilidad: "rentable", minimoExigido: exigido };
 }
 
 export function renglonesPorHospital(args: {
   hospitales: HospitalFicha[];
   honorarios: number | null;
-  porcentajes: Porcentajes;
+  porcentajes: Porcentajes | PorcentajesConFuente;
   equipoQuirurgico: MiembroEquipo[];
   costos: Record<string, unknown> | null | undefined;
   precios: Record<string, number | null>;
+  margenMinimo?: MargenMinimo | null;
+  /** YYYY-MM-DD de hoy (Ciudad Juárez); sin ella no se revisa la vigencia. */
+  hoy?: string | null;
 }): Renglon[] {
+  const minimo = args.margenMinimo ?? { pesos: null, porcentaje: null };
+  const fuentes = (args.porcentajes as PorcentajesConFuente).fuente ?? null;
   return args.hospitales.map((h) => {
     const c = costosDe(args.costos?.[h.nombre]);
     const precioActual = h.serviceRate ? (args.precios[h.serviceRate] ?? null) : null;
     const faltan: string[] = [];
     if (args.honorarios == null) faltan.push("Honorarios del cirujano");
     if (c.hospital == null) faltan.push("Hospital");
+    if (c.implantes == null) faltan.push("Implantes (0 si no lleva)");
     if (c.insumos == null) faltan.push("Insumos");
+    if (!c.vigenteHasta) faltan.push("Vigencia de los costos");
     const equipo = ROLES_COSTO.map(({ clave, rol }) => {
       const participa = participaRol(args.equipoQuirurgico, clave);
       const aplica = participa === true;
@@ -335,21 +448,29 @@ export function renglonesPorHospital(args: {
       if (participa === null) faltan.push(`¿Participa ${rol.toLowerCase()}? (Sí o No)`);
       if (aplica && porcentaje == null) faltan.push(`Porcentaje de ${rol.toLowerCase()} (lo define dirección)`);
       const monto = participa === false ? 0 : aplica && porcentaje != null && args.honorarios != null ? Math.round((args.honorarios * porcentaje) / 100) : null;
-      return { clave, rol, participa, aplica, porcentaje, monto };
+      return { clave, rol, participa, aplica, porcentaje, fuente: fuentes?.[clave] ?? null, monto };
     });
-    const costo = (args.honorarios ?? 0) + (c.hospital ?? 0) + (c.insumos ?? 0) + (c.otros ?? 0) + equipo.reduce((t, e) => t + (e.monto ?? 0), 0);
+    const proveedores = c.proveedores.reduce((t, p) => t + p.monto, 0);
+    const costo = (args.honorarios ?? 0) + (c.hospital ?? 0) + (c.implantes ?? 0) + (c.insumos ?? 0) + proveedores + (c.otros ?? 0) + equipo.reduce((t, e) => t + (e.monto ?? 0), 0);
     const total = c.precioPropuesto ?? precioActual;
     if (total == null) faltan.push("Precio de Lymbika");
     const completo = !faltan.length;
+    const vencidos = Boolean(args.hoy && c.vigenteHasta && c.vigenteHasta < args.hoy);
     const margen = completo && total != null ? total - costo : null;
     const margenPct = margen != null && total ? Math.round((margen / total) * 1000) / 10 : null;
     const perdida = margen != null && margen < 0 ? -margen : null;
+    const r = margen != null && total != null ? rentabilidadDe(margen, total, minimo) : { rentabilidad: "costos_incompletos" as Rentabilidad, minimoExigido: null };
+    const rentabilidad: Rentabilidad = !completo ? "costos_incompletos" : vencidos ? "costos_vencidos" : r.rentabilidad;
     let aviso: string | null = null;
-    // Con precio publicado: si no alcanza o Lymbika propone otro, decide dirección.
-    if (completo && precioActual != null && (precioActual < costo || (c.precioPropuesto != null && c.precioPropuesto !== precioActual)))
-      aviso = `Precio actual ${pesosTxt(precioActual)} / precio propuesto ${pesosTxt(c.precioPropuesto ?? costo)}. Costo interno ${pesosTxt(costo)}.`;
-    // Paquete nuevo con pérdida: también avisa.
-    else if (completo && perdida != null) aviso = `Pierdes ${pesosTxt(perdida)} en ${h.nombre}. Precio de Lymbika ${pesosTxt(total)} / costo interno ${pesosTxt(costo)}.`;
+    // Solo con costos completos y vigentes se pide decisión a dirección.
+    if (completo && !vencidos) {
+      // Con precio publicado: si no alcanza o Lymbika propone otro, decide dirección.
+      if (precioActual != null && (precioActual < costo || (c.precioPropuesto != null && c.precioPropuesto !== precioActual)))
+        aviso = `Precio actual ${pesosTxt(precioActual)} / precio propuesto ${pesosTxt(c.precioPropuesto ?? costo)}. Costo interno ${pesosTxt(costo)}.`;
+      // Paquete nuevo con pérdida: también avisa.
+      else if (perdida != null) aviso = `Pierdes ${pesosTxt(perdida)} en ${h.nombre}. Precio de Lymbika ${pesosTxt(total)} / costo interno ${pesosTxt(costo)}.`;
+      else if (rentabilidad === "margen_insuficiente") aviso = `Margen insuficiente en ${h.nombre}: ${pesosTxt(margen)} (mínimo ${pesosTxt(r.minimoExigido)}).`;
+    }
     return {
       nombre: h.nombre,
       hospital: h.hospital ?? null,
@@ -366,6 +487,9 @@ export function renglonesPorHospital(args: {
       margen,
       margenPct,
       perdida,
+      rentabilidad,
+      minimoExigido: r.minimoExigido,
+      vencidos,
       faltan,
       aviso,
     };

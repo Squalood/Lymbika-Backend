@@ -4,6 +4,8 @@ import {
   PLANTILLAS,
   aEstudio,
   renglonesPorHospital,
+  porcentajesEfectivos,
+  rentabilidadDe,
   sinRespuestaDeEquipo,
   edadEn,
   formatoDe,
@@ -14,6 +16,8 @@ import {
   requisitosDelCaso,
   requisitosDelPaquete,
 } from "../../../../src/api/paquete-cirugia/utils/paquete.ts";
+import { cotizacionActual, emitirCotizacion, nuevaVersion, versionActual } from "../../../../src/api/paquete-cirugia/utils/cotizacion.ts";
+import { agregarAjuste, ajustesDe, quitarAjuste, requisitosExtra } from "../../../../src/api/paquete-cirugia/utils/ajustes.ts";
 import { avisosIndicaciones, limpiarIndicaciones } from "../../../../src/api/paquete-cirugia/utils/indicaciones.ts";
 
 const lumbar = PLANTILLAS.find((p) => p.servicio === "cirugia-de-hernias-lumbares")!;
@@ -112,7 +116,7 @@ describe("hospitales, formatos, precio y perfil", () => {
       honorarios: 80000,
       porcentajes: { primerAyudante: null, segundoAyudante: null, anestesiologo: null },
       equipoQuirurgico: [{ rol: "Primer ayudante" }, { rol: "Segundo ayudante", participa: false }, { rol: "Anestesiólogo" }],
-      costos: { "Star Médica": { hospital: 30000, insumos: 15000 }, "Hospital EMA": { hospital: 35000, insumos: 15000, precioPropuesto: 169999 } },
+      costos: { "Star Médica": { hospital: 30000, implantes: 0, insumos: 15000, vigenteHasta: "2027-03-31" }, "Hospital EMA": { hospital: 35000, implantes: 0, insumos: 15000, precioPropuesto: 169999, vigenteHasta: "2027-03-31" } },
       precios: { "rate-star": 149999 },
     };
     const sinPct = renglonesPorHospital(base);
@@ -120,7 +124,7 @@ describe("hospitales, formatos, precio y perfil", () => {
     // No se supone el porcentaje: falta y no hay margen.
     expect(sinPct[0].faltan).toEqual(["Porcentaje de primer ayudante (lo define dirección)", "Porcentaje de anestesiólogo (lo define dirección)"]);
     expect(sinPct[0].margen).toBeNull();
-    expect(sinPct[2].faltan).toEqual(["Hospital", "Insumos", "Porcentaje de primer ayudante (lo define dirección)", "Porcentaje de anestesiólogo (lo define dirección)", "Precio de Lymbika"]);
+    expect(sinPct[2].faltan).toEqual(["Hospital", "Implantes (0 si no lleva)", "Insumos", "Vigencia de los costos", "Porcentaje de primer ayudante (lo define dirección)", "Porcentaje de anestesiólogo (lo define dirección)", "Precio de Lymbika"]);
     const con = renglonesPorHospital({ ...base, porcentajes: { primerAyudante: 20, segundoAyudante: null, anestesiologo: 25 } });
     // Star: 80,000 + 30,000 + 15,000 + 16,000 (20 %) + 20,000 (25 %) = 161,000; segundo ayudante no lo pidió (0).
     expect(con[0]).toMatchObject({ costo: 161000, total: 149999, precioActual: 149999, margen: -11001, faltan: [] });
@@ -137,7 +141,7 @@ describe("hospitales, formatos, precio y perfil", () => {
       honorarios: 80000,
       porcentajes: { primerAyudante: 20, segundoAyudante: 10, anestesiologo: 25 },
       equipoQuirurgico: [{ rol: "Primer ayudante" }, { rol: "Instrumentista" }],
-      costos: { UME: { hospital: 28000, insumos: 14000, precioPropuesto: 179999 } },
+      costos: { UME: { hospital: 28000, implantes: 0, insumos: 14000, precioPropuesto: 179999, vigenteHasta: "2027-03-31" } },
       precios: {},
     })[0];
     expect(r.equipo.map((e) => [e.rol, e.participa, e.monto])).toEqual([
@@ -156,12 +160,56 @@ describe("hospitales, formatos, precio y perfil", () => {
       honorarios: 80000,
       porcentajes: { primerAyudante: 20, segundoAyudante: 10, anestesiologo: 25 },
       equipoQuirurgico: [{ rol: "Primer ayudante" }, { rol: "Segundo ayudante", participa: false }, { rol: "Anestesiólogo", participa: false }],
-      costos: { UME: { hospital: 60000, insumos: 30000, precioPropuesto: 179999 } },
+      costos: { UME: { hospital: 60000, implantes: 0, insumos: 30000, precioPropuesto: 179999, vigenteHasta: "2027-03-31" } },
       precios: {},
     })[0];
     // 80,000 + 60,000 + 30,000 + 16,000 = 186,000 > 179,999
     expect(r).toMatchObject({ costo: 186000, precioActual: null, margen: -6001, perdida: 6001, faltan: [] });
     expect(r.aviso).toBe("Pierdes $6,001 en UME. Precio de Lymbika $179,999 / costo interno $186,000.");
+  });
+
+  it("rentabilidad: incompletos, vencidos, pérdida, margen insuficiente y rentable (sin umbral inventado)", () => {
+    const base = {
+      hospitales: [{ nombre: "UME", hospital: null, estado: "por_confirmar" as const, fuente: "medico" }],
+      honorarios: 80000,
+      porcentajes: { primerAyudante: 20, segundoAyudante: 10, anestesiologo: 30 },
+      equipoQuirurgico: [{ rol: "Primer ayudante" }, { rol: "Segundo ayudante", participa: false }, { rol: "Anestesiólogo", participa: false }],
+      precios: {},
+      hoy: "2026-12-26",
+    };
+    // costo = 80,000 + 40,000 + 5,000 (implantes) + 20,000 + 3,000 (proveedor) + 16,000 = 164,000
+    const costos = (extra: object) => ({ UME: { hospital: 40000, implantes: 5000, insumos: 20000, proveedores: [{ nombre: "Proveedor Sintético", concepto: "Renta de microscopio", monto: 3000 }], precioPropuesto: 179999, vigenteHasta: "2027-01-31", ...extra } });
+    const r = (extra: object, margenMinimo?: { pesos: number | null; porcentaje: number | null }) => renglonesPorHospital({ ...base, costos: costos(extra), margenMinimo })[0];
+    expect(r({})).toMatchObject({ costo: 164000, margen: 15999, rentabilidad: "rentable", minimoExigido: null });
+    expect(r({ implantes: null }).rentabilidad).toBe("costos_incompletos");
+    expect(r({ vigenteHasta: "2026-12-01" })).toMatchObject({ rentabilidad: "costos_vencidos", vencidos: true, aviso: null });
+    expect(r({ precioPropuesto: 150000 })).toMatchObject({ rentabilidad: "perdida", perdida: 14000 });
+    // Mínimo $20,000 o 10 % (18,000): se exige el mayor.
+    const bajo = r({}, { pesos: 20000, porcentaje: 10 });
+    expect(bajo).toMatchObject({ rentabilidad: "margen_insuficiente", minimoExigido: 20000 });
+    expect(bajo.aviso).toBe("Margen insuficiente en UME: $15,999 (mínimo $20,000).");
+    expect(r({}, { pesos: null, porcentaje: 8 })).toMatchObject({ rentabilidad: "rentable", minimoExigido: 14400 });
+    expect(rentabilidadDe(-1, 100, { pesos: null, porcentaje: null }).rentabilidad).toBe("perdida");
+  });
+
+  it("porcentajes: referencia 30/20/10, la plantilla y el acuerdo del paquete mandan; null quita", () => {
+    expect(porcentajesEfectivos(undefined, undefined)).toMatchObject({ anestesiologo: 30, primerAyudante: 20, segundoAyudante: 10, fuente: { anestesiologo: "referencia" } });
+    const p = porcentajesEfectivos({ anestesiologo: 25 }, { primerAyudante: 18, segundoAyudante: null });
+    expect(p).toMatchObject({ anestesiologo: 25, primerAyudante: 18, segundoAyudante: null, fuente: { anestesiologo: "acuerdo", primerAyudante: "plantilla", segundoAyudante: null } });
+    // Solo aplica si participa: el segundo ayudante que no participa es $0 aunque no tenga %.
+    const fila = renglonesPorHospital({
+      hospitales: [{ nombre: "UME", hospital: null, estado: "por_confirmar", fuente: "medico" }],
+      honorarios: 100000,
+      porcentajes: porcentajesEfectivos(undefined, undefined),
+      equipoQuirurgico: [{ rol: "Primer ayudante" }, { rol: "Segundo ayudante", participa: false }, { rol: "Anestesiólogo" }],
+      costos: { UME: { hospital: 1, implantes: 0, insumos: 1, precioPropuesto: 200000, vigenteHasta: "2027-01-01" } },
+      precios: {},
+    })[0];
+    expect(fila.equipo.map((e) => [e.clave, e.monto, e.fuente])).toEqual([
+      ["primerAyudante", 20000, "referencia"],
+      ["segundoAyudante", 0, "referencia"],
+      ["anestesiologo", 30000, "referencia"],
+    ]);
   });
 
   it("perfil por especialidad", () => {
@@ -209,5 +257,54 @@ describe("indicaciones médicas: avisan sin cambiar nada", () => {
   it("texto cortado y nada que avisar cuando todo está completo", () => {
     expect(avisosIndicaciones(limpiarIndicaciones({ ...base, medicamentos: [], cuidados: ["Vigilar sangrado de la herida y"] }), "Penicilina").map((a) => a.tipo)).toEqual(["cortado"]);
     expect(avisosIndicaciones(limpiarIndicaciones({ ...base, medicamentos: [base.medicamentos[0]] }), "Negadas")).toEqual([]);
+  });
+});
+
+describe("cotizaciones versionadas y ajustes del paciente", () => {
+  const datos = {
+    emitidaEn: "2026-12-26T18:00:00.000Z",
+    emitidaPor: "Equipo Sintético",
+    serviceRate: "rate-ema",
+    paquete: "1 Nivel",
+    cirugia: "Columna lumbar (prueba)",
+    cirujano: "Dr. Sintético A",
+    hospital: "Hospital EMA",
+    conceptos: ["Paciente Hospital EMA", "Honorarios"],
+    noIncluye: [],
+    importe: 189999,
+    vigenteHasta: "2027-01-25",
+    precioVersion: 1,
+  };
+  it("cada emisión es una versión congelada; la anterior queda reemplazada; pide motivo y vigencia", () => {
+    expect(emitirCotizacion([], { ...datos, vigenteHasta: "" }, null, "2026-12-26")).toEqual({ error: "Escribe hasta cuándo vale la cotización (hoy o después)." });
+    const v1 = emitirCotizacion([], datos, null, "2026-12-26");
+    if ("error" in v1) throw new Error(v1.error);
+    expect(v1.nueva).toMatchObject({ version: 1, estado: "vigente", importe: 189999, motivo: null });
+    expect(emitirCotizacion(v1.lista, { ...datos, importe: 199999 }, null, "2026-12-27")).toEqual({ error: "Ya hay una cotización emitida: escribe el motivo de la nueva versión." });
+    const v2 = emitirCotizacion(v1.lista, { ...datos, importe: 199999, precioVersion: 2 }, "Cambió el precio del hospital", "2026-12-27");
+    if ("error" in v2) throw new Error(v2.error);
+    expect(v2.lista.map((c) => [c.version, c.estado, c.importe])).toEqual([
+      [1, "reemplazada", 189999],
+      [2, "vigente", 199999],
+    ]);
+    expect(cotizacionActual(v2.lista, "2027-02-01")).toMatchObject({ version: 2, vencida: true });
+  });
+  it("versiones del precio: el que ya existía es la 1", () => {
+    const l = nuevaVersion([], 149999, 159999, "Dirección", "ajuste", "2026-12-26T00:00:00Z");
+    expect(l.map((x) => [x.version, x.precio])).toEqual([
+      [1, 149999],
+      [2, 159999],
+    ]);
+    expect(versionActual(l)).toBe(2);
+    expect(versionActual([])).toBe(1);
+  });
+  it("ajustes: solo del paciente, sin repetir lo del paquete; los estudios se vuelven requisitos", () => {
+    const vacio = ajustesDe(null);
+    expect(agregarAjuste(vacio, "estudio", "Resonancia magnética de columna lumbar", "Dr.", "x", ["Resonancia magnética de columna lumbar"])).toEqual({ error: "Eso ya está en este caso." });
+    const r = agregarAjuste(vacio, "estudio", "Densitometría ósea", "Dr.", "x", []);
+    if ("error" in r) throw new Error(r.error);
+    expect(requisitosExtra(r.ajustes)).toEqual([{ clave: "extra_estudio_densitometria_osea", nombre: "Densitometría ósea", tipo: "estudio", regla: { siempre: true } }]);
+    expect(quitarAjuste(r.ajustes, "estudio", "extra_estudio_densitometria_osea")?.estudio).toEqual([]);
+    expect(quitarAjuste(r.ajustes, "material", "nada")).toBeNull();
   });
 });
