@@ -10,6 +10,12 @@
 
 export const TIPOS_DOCUMENTO = ["certificado", "constancia", "incapacidad", "justificante", "referencia", "estudios", "nota"] as const;
 export type TipoDocumento = (typeof TIPOS_DOCUMENTO)[number];
+/**
+ * Documentos de cirugía del caso (indicaciones médicas, nota posquirúrgica): los escribe y firma
+ * solo `paquete-cirugia` (con quién firmó y cuándo). Guardar la consulta no los toca: así nadie
+ * cambia ni inventa una firma desde la pantalla de la consulta.
+ */
+export const DOCS_CIRUGIA = ["indicaciones_medicas", "nota_posquirurgica"];
 
 export const SIGNOS = ["ta", "fc", "fr", "temp", "spo2", "peso", "talla", "glucosa", "imc", "perimetro"] as const;
 

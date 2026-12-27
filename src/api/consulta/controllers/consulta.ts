@@ -28,6 +28,7 @@ import { contextoDeAsignacion, crearTareaServidor } from "../../operacion/utils/
 import { NECESIDADES, casoDelMedico, pedirAlEquipo } from "../../operacion/utils/coordinar";
 import { ModeloNoDisponible } from "../../operacion/utils/modelo";
 import {
+  DOCS_CIRUGIA,
   datosDeConsulta,
   enlaceWhatsapp,
   folioConsulta,
@@ -434,6 +435,8 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     if (!c) return ctx.notFound("Consulta no encontrada.");
     const body = ctx.request.body?.data ?? {};
     const datos: any = datosDeConsulta(body, new Date());
+    // Los documentos de cirugía (firmados en el paquete del caso) se conservan tal cual.
+    if (Array.isArray(datos.documentos)) datos.documentos = [...datos.documentos, ...(Array.isArray(c.documentos) ? c.documentos : []).filter((d: any) => DOCS_CIRUGIA.includes(d?.tipo))];
     if ("caso" in body) datos.caso = (a.todas ? await documentoPorId("api::case.case", body.caso) : await casoVisible(strapi, body.caso, a.doctor))?.documentId ?? null;
     if ("cobroConsulta" in body) datos.cobroConsulta = (await documentoPorId("api::service-rate.service-rate", body.cobroConsulta))?.documentId ?? null;
     const r = await strapi.documents(UID).update({ documentId: c.documentId, data: datos, populate: POPULATE as any });
