@@ -14,6 +14,7 @@
 
 import { factories } from "@strapi/strapi";
 import { quitarListo } from "../../paquete-cirugia/utils/listo";
+import { paquetesActivos } from "../../paquete-cirugia/utils/activo";
 import {
   CAMPOS_USUARIO,
   FORMATO_OPKEY,
@@ -86,6 +87,8 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       if (q.responsable === "yo") filtros.push({ responsable: { id: { $eq: user.id } } });
       if (q.pendientes === "true") filtros.push({ estado: { $in: SIN_RESULTADO } });
       if (q.vencidos === "true") filtros.push({ estado: { $in: SIN_RESULTADO } }, { fechaPrometida: { $lt: hoyLocal() } });
+      // Paquetes apagados: los requisitos que nadie pidió («falta», «no aplica») no salen en la lista.
+      if (!paquetesActivos()) filtros.push({ estado: { $notIn: ["falta", "no_aplica"] } });
       const where = filtros.length ? { $and: filtros } : {};
       const [filas, total] = await Promise.all([
         strapi.db.query(UID).findMany({ where, orderBy: [{ fechaPrometida: "asc" }, { id: "asc" }], offset, limit: pageSize, populate: POPULATE }),
@@ -176,7 +179,8 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       if (Object.keys(cambios).length === 0) return ctx.badRequest("Nada que actualizar.");
       await strapi.documents(UID).update({ documentId: estudio.documentId, data: cambios as any });
       // Requisito de un paquete de cirugía: si el caso estaba «Listo para operar», se quita.
-      if (estudio.requisito && cambios.estado && cambios.estado !== estudio.estado) {
+      // Con el interruptor apagado (PAQUETES_CIRUGIA=0) no se toca el caso.
+      if (paquetesActivos() && estudio.requisito && cambios.estado && cambios.estado !== estudio.estado) {
         const caso = await strapi.db.query("api::case.case").findOne({ where: { id: estudio.caso?.id ?? 0 }, select: ["id", "documentId", "listoParaOperarEn"] });
         if (caso) await quitarListo(strapi, caso, `${estudio.tipo} cambió de estado`, user.id);
       }

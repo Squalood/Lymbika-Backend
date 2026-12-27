@@ -18,6 +18,8 @@ import {
 } from "../../../../src/api/paquete-cirugia/utils/paquete.ts";
 import { cotizacionActual, emitirCotizacion, nuevaVersion, versionActual } from "../../../../src/api/paquete-cirugia/utils/cotizacion.ts";
 import { agregarAjuste, ajustesDe, quitarAjuste, requisitosExtra } from "../../../../src/api/paquete-cirugia/utils/ajustes.ts";
+import { quitarListo } from "../../../../src/api/paquete-cirugia/utils/listo.ts";
+import { paquetesActivos } from "../../../../src/api/paquete-cirugia/utils/activo.ts";
 import { avisosIndicaciones, limpiarIndicaciones } from "../../../../src/api/paquete-cirugia/utils/indicaciones.ts";
 
 const lumbar = PLANTILLAS.find((p) => p.servicio === "cirugia-de-hernias-lumbares")!;
@@ -306,5 +308,34 @@ describe("cotizaciones versionadas y ajustes del paciente", () => {
     expect(requisitosExtra(r.ajustes)).toEqual([{ clave: "extra_estudio_densitometria_osea", nombre: "Densitometría ósea", tipo: "estudio", regla: { siempre: true } }]);
     expect(quitarAjuste(r.ajustes, "estudio", "extra_estudio_densitometria_osea")?.estudio).toEqual([]);
     expect(quitarAjuste(r.ajustes, "material", "nada")).toBeNull();
+  });
+});
+
+describe("interruptor PAQUETES_CIRUGIA", () => {
+  const strapiFalso = () => {
+    const llamadas: string[] = [];
+    return { llamadas, db: { query: () => ({ update: async () => llamadas.push("update") }) }, service: () => ({ registrar: async () => llamadas.push("bitacora") }) };
+  };
+  it("apagado: no toca el caso ni la bitácora; encendido: quita «Listo para operar»", async () => {
+    const antes = process.env.PAQUETES_CIRUGIA;
+    try {
+      for (const v of ["0", "no", "apagado", "OFF", "false"]) {
+        process.env.PAQUETES_CIRUGIA = v;
+        expect(paquetesActivos()).toBe(false);
+        const s = strapiFalso();
+        expect(await quitarListo(s, { id: 1, documentId: "x", listoParaOperarEn: "2026-12-27" }, "prueba", 1)).toBe(false);
+        expect(s.llamadas).toEqual([]);
+      }
+      for (const v of ["", "1", "si"]) {
+        process.env.PAQUETES_CIRUGIA = v;
+        expect(paquetesActivos()).toBe(true);
+      }
+      const s = strapiFalso();
+      expect(await quitarListo(s, { id: 1, documentId: "x", listoParaOperarEn: "2026-12-27" }, "prueba", 1)).toBe(true);
+      expect(s.llamadas).toEqual(["update", "bitacora"]);
+    } finally {
+      if (antes === undefined) delete process.env.PAQUETES_CIRUGIA;
+      else process.env.PAQUETES_CIRUGIA = antes;
+    }
   });
 });

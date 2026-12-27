@@ -3,10 +3,12 @@
  * fecha de nacimiento después de marcarlo (26-dic-2026, Dr. Parra). Queda en la bitácora del caso
  * y el médico lo ve como aviso en su caso hasta que lo confirme otra vez. Nunca lanza.
  */
+import { paquetesActivos } from "./activo";
+
 export const TEXTO_QUITADO = "Ya no está «Listo para operar»";
 
 export async function quitarListo(strapi: any, caso: { id: number; documentId: string; listoParaOperarEn?: string | null }, motivo: string, autorId: number | null): Promise<boolean> {
-  if (!caso?.listoParaOperarEn) return false;
+  if (!caso?.listoParaOperarEn || !paquetesActivos()) return false;
   try {
     await strapi.db.query("api::case.case").update({ where: { id: caso.id }, data: { listoParaOperarEn: null, listoParaOperarPor: null } });
     caso.listoParaOperarEn = null;
