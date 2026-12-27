@@ -177,6 +177,11 @@
     "primeraVezMedico": {
       "type": "json",
       "private": true
+    },
+    "verCostosPaquetes": {
+      "type": "boolean",
+      "default": false,
+      "private": true
     }
   }
 }

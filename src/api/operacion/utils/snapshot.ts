@@ -137,6 +137,8 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       populate: { responsable: { select: ["id"] }, responsableSugerido: { select: ["id"] }, autor: { select: ["id"] }, caso: { select: ["documentId", "caseNumber"] } },
     }),
     strapi.db.query("api::estudio.estudio").findMany({
+      // Requisitos de cirugía sin pedir («falta») o que no aplican no son estudios pedidos ni atrasados.
+      where: { estado: { $notIn: ["falta", "no_aplica"] } },
       select: ["documentId", "tipo", "estado", "fechaPrometida", "requeridoParaCirugia", "createdAt"],
       populate: { caso: { select: ["documentId", "caseNumber"] }, responsable: { select: ["id"] } },
     }),

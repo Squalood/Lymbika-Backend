@@ -38,7 +38,9 @@
         "agendado",
         "realizado",
         "resultado_recibido",
-        "cancelado"
+        "cancelado",
+        "falta",
+        "no_aplica"
       ],
       "default": "solicitado",
       "required": true
@@ -78,6 +80,18 @@
     },
     "revisadoEn": {
       "type": "datetime"
+    },
+    "requisito": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "noAplicaMotivo": {
+      "type": "text"
+    },
+    "noAplicaPor": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
     }
   }
 }

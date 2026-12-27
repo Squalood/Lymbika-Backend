@@ -810,6 +810,7 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
     accessToken: Schema.Attribute.String &
       Schema.Attribute.Private &
       Schema.Attribute.Unique;
+    ajustesPaquete: Schema.Attribute.JSON & Schema.Attribute.Private;
     blocker: Schema.Attribute.Text &
       Schema.Attribute.SetMinMaxLength<{
         maxLength: 500;
@@ -840,6 +841,7 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
       'manyToOne',
       'plugin::users-permissions.user'
     >;
+    cotizaciones: Schema.Attribute.JSON & Schema.Attribute.Private;
     cotizacionPresentadaEn: Schema.Attribute.DateTime;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
@@ -873,6 +875,7 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
       ['agendado', 'esperando_respuesta', 'declino', 'escalado']
     >;
     fechaCobro: Schema.Attribute.Date & Schema.Attribute.Private;
+    fechaNacimiento: Schema.Attribute.Date & Schema.Attribute.Private;
     followUpTasks: Schema.Attribute.Component<'case.follow-up-task', true>;
     fullName: Schema.Attribute.String & Schema.Attribute.Required;
     hospital: Schema.Attribute.Relation<'manyToOne', 'api::hospital.hospital'>;
@@ -883,6 +886,12 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
     internalNotes: Schema.Attribute.Text;
     isTest: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
     landingPath: Schema.Attribute.String;
+    listoParaOperarEn: Schema.Attribute.DateTime;
+    listoParaOperarPor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    > &
+      Schema.Attribute.Private;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<'oneToMany', 'api::case.case'> &
       Schema.Attribute.Private;
@@ -925,6 +934,10 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
     pagoFecha: Schema.Attribute.DateTime;
     pagoMonto: Schema.Attribute.Decimal;
     pagoSesion: Schema.Attribute.String & Schema.Attribute.Private;
+    paqueteCirugia: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::service-rate.service-rate'
+    >;
     patientLink: Schema.Attribute.String;
     patientNextStep: Schema.Attribute.Text;
     phone: Schema.Attribute.String & Schema.Attribute.Required;
@@ -1663,7 +1676,15 @@ export interface ApiEstudioEstudio extends Struct.CollectionTypeSchema {
       Schema.Attribute.Private;
     documentoId: Schema.Attribute.Integer;
     estado: Schema.Attribute.Enumeration<
-      ['solicitado', 'agendado', 'realizado', 'resultado_recibido', 'cancelado']
+      [
+        'solicitado',
+        'agendado',
+        'realizado',
+        'resultado_recibido',
+        'cancelado',
+        'falta',
+        'no_aplica',
+      ]
     > &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'solicitado'>;
@@ -1680,6 +1701,11 @@ export interface ApiEstudioEstudio extends Struct.CollectionTypeSchema {
     > &
       Schema.Attribute.Private;
     motivoRevision: Schema.Attribute.Text;
+    noAplicaMotivo: Schema.Attribute.Text;
+    noAplicaPor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
     nota: Schema.Attribute.Text;
     opKey: Schema.Attribute.String &
       Schema.Attribute.Required &
@@ -1691,6 +1717,10 @@ export interface ApiEstudioEstudio extends Struct.CollectionTypeSchema {
     publishedAt: Schema.Attribute.DateTime;
     requeridoParaCirugia: Schema.Attribute.Boolean &
       Schema.Attribute.DefaultTo<true>;
+    requisito: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 80;
+      }>;
     responsable: Schema.Attribute.Relation<
       'manyToOne',
       'plugin::users-permissions.user'
@@ -1865,6 +1895,7 @@ export interface ApiHospitalHospital extends Struct.CollectionTypeSchema {
       Schema.Attribute.Private;
     descripcion: Schema.Attribute.Text;
     direccion: Schema.Attribute.String;
+    formatos: Schema.Attribute.JSON;
     hospitalName: Schema.Attribute.String;
     imagen: Schema.Attribute.Media<'images' | 'files' | 'videos' | 'audios'>;
     infraestructura: Schema.Attribute.Integer;
@@ -2229,6 +2260,7 @@ export interface ApiOperacionAjusteOperacion extends Struct.SingleTypeSchema {
       'api::operacion.ajuste-operacion'
     > &
       Schema.Attribute.Private;
+    perfilesMedicos: Schema.Attribute.JSON;
     proyectos: Schema.Attribute.JSON;
     publishedAt: Schema.Attribute.DateTime;
     puntos: Schema.Attribute.JSON;
@@ -2313,6 +2345,80 @@ export interface ApiPagePage extends Struct.CollectionTypeSchema {
       Schema.Attribute.Private;
     values: Schema.Attribute.Component<'feature.features', true>;
     videos: Schema.Attribute.Component<'video-id.youtube-video', true>;
+  };
+}
+
+export interface ApiPaqueteCirugiaPaqueteCirugia
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'paquetes_cirugia';
+  info: {
+    description: 'Ficha interna de un paquete (service-rate) de cirug\u00EDa: requisitos, documentos, hospitales, equipo e insumos, equipo quir\u00FArgico, honorarios, costos y seguimiento. La relaci\u00F3n va de aqu\u00ED hacia service-rate (un solo sentido): la p\u00E1gina p\u00FAblica nunca ve esta ficha. Plantilla = una por procedimiento (sin service-rate ni m\u00E9dico); la ficha de un paquete solo guarda sus diferencias. Un paquete nuevo guarda sus datos en `nuevo` hasta aprobarse y entonces crea su service-rate. Sin permisos para Public ni Authenticated: solo rutas propias.';
+    displayName: 'Paquete de cirug\u00EDa (ficha interna)';
+    pluralName: 'paquetes-cirugia';
+    singularName: 'paquete-cirugia';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  attributes: {
+    aprobadoEn: Schema.Attribute.DateTime;
+    aprobadoPor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    > &
+      Schema.Attribute.Private;
+    autor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    > &
+      Schema.Attribute.Private;
+    costosLymbika: Schema.Attribute.JSON & Schema.Attribute.Private;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    doctor: Schema.Attribute.Relation<'manyToOne', 'api::doctor.doctor'>;
+    documentos: Schema.Attribute.JSON;
+    enviadoEn: Schema.Attribute.DateTime;
+    equipoInsumos: Schema.Attribute.JSON;
+    equipoQuirurgico: Schema.Attribute.JSON;
+    esPlantilla: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    estado: Schema.Attribute.Enumeration<
+      ['borrador', 'en_revision', 'aprobado', 'rechazado']
+    > &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'borrador'>;
+    honorarios: Schema.Attribute.Decimal & Schema.Attribute.Private;
+    hospitales: Schema.Attribute.JSON;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::paquete-cirugia.paquete-cirugia'
+    > &
+      Schema.Attribute.Private;
+    medicalService: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::medical-service.medical-service'
+    >;
+    motivoRechazo: Schema.Attribute.Text;
+    nombre: Schema.Attribute.String &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 160;
+      }>;
+    nuevo: Schema.Attribute.JSON;
+    plantilla: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::paquete-cirugia.paquete-cirugia'
+    >;
+    publishedAt: Schema.Attribute.DateTime;
+    requisitos: Schema.Attribute.JSON;
+    seguimiento: Schema.Attribute.JSON;
+    serviceRate: Schema.Attribute.Relation<
+      'manyToOne',
+      'api::service-rate.service-rate'
+    >;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
   };
 }
 
@@ -4014,6 +4120,9 @@ export interface PluginUsersPermissionsUser
       }>;
     veConfidencial: Schema.Attribute.Boolean &
       Schema.Attribute.DefaultTo<false>;
+    verCostosPaquetes: Schema.Attribute.Boolean &
+      Schema.Attribute.Private &
+      Schema.Attribute.DefaultTo<false>;
     whatsapp: Schema.Attribute.String &
       Schema.Attribute.SetMinMaxLength<{
         maxLength: 20;
@@ -4065,6 +4174,7 @@ declare module '@strapi/strapi' {
       'api::operacion.ajuste-operacion': ApiOperacionAjusteOperacion;
       'api::order.order': ApiOrderOrder;
       'api::page.page': ApiPagePage;
+      'api::paquete-cirugia.paquete-cirugia': ApiPaqueteCirugiaPaqueteCirugia;
       'api::pharmacy-stock.pharmacy-stock': ApiPharmacyStockPharmacyStock;
       'api::pharmacy.pharmacy': ApiPharmacyPharmacy;
       'api::practica.practica': ApiPracticaPractica;
