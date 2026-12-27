@@ -30,6 +30,9 @@
     },
     "acuerdos": {
       "type": "json"
+    },
+    "perfilesMedicos": {
+      "type": "json"
     }
   }
 }

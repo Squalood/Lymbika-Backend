@@ -36,5 +36,22 @@ export default (plugin) => {
     );
   }
 
+  // Permisos financieros de paquetes (26-dic-2026): `verCostosPaquetes` solo lo cambia dirección
+  // (`PUT /paquetes-cirugia/permisos`) o el admin. `PUT /users/:id` lo descarta siempre, aunque
+  // algún rol llegue a tener ese permiso: nadie se lo da desde su perfil.
+  const usuario = plugin?.controllers?.user;
+  const envolver = (c: any) => {
+    if (!c || typeof c.update !== "function") return c;
+    const original = c.update;
+    c.update = async (ctx: any) => {
+      if (ctx?.request?.body && typeof ctx.request.body === "object") delete ctx.request.body.verCostosPaquetes;
+      return original.call(c, ctx);
+    };
+    return c;
+  };
+  if (typeof usuario === "function") plugin.controllers.user = (...args: any[]) => envolver(usuario(...args));
+  else if (usuario) envolver(usuario);
+  else strapi.log.warn("[users-permissions] no se pudo proteger verCostosPaquetes en user.update");
+
   return plugin;
 };

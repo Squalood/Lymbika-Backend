@@ -269,7 +269,7 @@ export async function cargarPanorama(strapi: any, hoy: string, base: { snapshot:
     leerLineasPOS(strapi, `${[sumarDias(hoy, -8), `${hoy.slice(0, 8)}01`].sort()[0]}T06:00:00.000Z`),
     strapi.documents("api::operacion.ajuste-operacion").findFirst().then((a: any) => a?.acuerdos ?? null).catch(() => null),
     strapi.db.query("api::actividad.actividad").findMany({ where: { tipoRegistro: "pedido_resurtido", fecha: { $gte: `${sumarDias(hoy, -30)}T00:00:00.000Z` } }, select: ["fecha", "datos"], limit: 2000 }).catch(() => []),
-    strapi.db.query("api::estudio.estudio").findMany({ where: { createdAt: { $gte: desde } }, select: ["createdAt", "tipo", "proveedor", "estado"], populate: { laboratorio: { select: ["name"] } }, limit: 2000 }).catch(() => []),
+    strapi.db.query("api::estudio.estudio").findMany({ where: { createdAt: { $gte: desde }, estado: { $notIn: ["falta", "no_aplica"] } }, select: ["createdAt", "tipo", "proveedor", "estado"], populate: { laboratorio: { select: ["name"] } }, limit: 2000 }).catch(() => []),
   ]);
   const iso = (v: any) => new Date(v).toISOString();
   const doctores = new Set<number>(cuentas.filter((u: any) => u.doctor).map((u: any) => u.id));
