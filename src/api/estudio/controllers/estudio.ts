@@ -13,6 +13,7 @@
  */
 
 import { factories } from "@strapi/strapi";
+import { quitarListo } from "../../paquete-cirugia/utils/listo";
 import {
   CAMPOS_USUARIO,
   FORMATO_OPKEY,
@@ -174,6 +175,11 @@ export default factories.createCoreController(UID, ({ strapi }) => {
       if (data.proveedor !== undefined) cambios.proveedor = data.proveedor;
       if (Object.keys(cambios).length === 0) return ctx.badRequest("Nada que actualizar.");
       await strapi.documents(UID).update({ documentId: estudio.documentId, data: cambios as any });
+      // Requisito de un paquete de cirugía: si el caso estaba «Listo para operar», se quita.
+      if (estudio.requisito && cambios.estado && cambios.estado !== estudio.estado) {
+        const caso = await strapi.db.query("api::case.case").findOne({ where: { id: estudio.caso?.id ?? 0 }, select: ["id", "documentId", "listoParaOperarEn"] });
+        if (caso) await quitarListo(strapi, caso, `${estudio.tipo} cambió de estado`, user.id);
+      }
       const fila = await strapi.db.query(UID).findOne({ where: { documentId: estudio.documentId }, populate: POPULATE });
       ctx.body = { data: dtoEstudio(fila) };
     },

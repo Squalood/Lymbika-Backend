@@ -42,10 +42,11 @@ describe("prueba 2: por el agente", () => {
   it("prospectos, tareas y bitácora: solo casos propios", async () => {
     const ctx = ctxDe(s, "esp1");
     const p = await listarProspectos(ctx);
-    // De la semilla base solo F09; la fase 2 (folios G, doctor A) agrega G01 y G05, también del doctor A.
+    // De la semilla base solo F09; la fase 2 (folios G, doctor A) agrega G01 y G05, también del doctor A,
+    // y P51 (caso del paquete de cirugía, prueba 51).
     const folios = p.prospectos.map((c: any) => c.folio);
     expect(folios.filter((f: string) => f.startsWith("LYM-TEST-F"))).toEqual(["LYM-TEST-F09"]);
-    const deA = new Set(["LYM-TEST-F09", ...(s as any).fase2 ? ["LYM-TEST-G01", "LYM-TEST-G05"] : []]);
+    const deA = new Set(["LYM-TEST-F09", ...(s as any).fase2 ? ["LYM-TEST-G01", "LYM-TEST-G05", "LYM-TEST-P51"] : []]);
     expect(folios.every((f: string) => deA.has(f))).toBe(true);
 
     await expect(registrarActividad(ctx, { caso: "LYM-TEST-M04", texto: "nota" })).rejects.toMatchObject({ code: "NOT_FOUND" });

@@ -310,6 +310,24 @@
     "fechaCobro": {
       "type": "date",
       "private": true
+    },
+    "paqueteCirugia": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::service-rate.service-rate"
+    },
+    "fechaNacimiento": {
+      "type": "date",
+      "private": true
+    },
+    "listoParaOperarEn": {
+      "type": "datetime"
+    },
+    "listoParaOperarPor": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user",
+      "private": true
     }
   }
 }

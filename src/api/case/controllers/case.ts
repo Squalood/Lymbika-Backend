@@ -539,6 +539,18 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
         procedimiento = servicio.name;
       }
 
+      // Entró por un precio (paquete): el caso nace con ese paquete. Solo si el precio es de ese
+      // procedimiento; si no cuadra se ignora (no se rechaza al paciente por eso).
+      let paqueteId: number | undefined;
+      const paquete = textoCorto(body.paquete, 40);
+      if (paquete && medicalServiceId) {
+        const rate = await strapi.db.query("api::service-rate.service-rate").findOne({
+          where: { documentId: paquete, medical_service: { id: medicalServiceId } },
+          select: ["id"],
+        });
+        if (rate) paqueteId = rate.id;
+      }
+
       const userId = await usuarioOpcional(ctx);
       const accessToken = generarToken();
       const utm = limpiarUtm(body.utm);
@@ -564,6 +576,7 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
         channel: "web",
         ...origenDesdeUtm(utm),
         ...(medicalServiceId && { medical_service: medicalServiceId }),
+        ...(paqueteId && { paqueteCirugia: paqueteId }),
         ...(userId && { user: userId }),
       };
 

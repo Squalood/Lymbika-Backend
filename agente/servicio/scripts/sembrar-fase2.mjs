@@ -319,7 +319,37 @@ await strapi.documents("api::caja-pos.caja-pos").create({ data: { fecha: ahoraPo
 const filasVentas = await strapi.db.query("api::venta-pos.venta-pos").count({ where: { pharmacies: { documentId: farmaciaVerdad.documentId } } });
 const pos = { farmacia: "Farmacia Sintética Verdad", farmaciaId: farmaciaVerdad.documentId, filasVentas };
 
-semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC, pos };
+// ── Paquete de cirugía: hernia de disco lumbar (prueba 51, 26-dic-2026) ───
+// Hospitales con los nombres de la plantilla para que se liguen solos; formatos sin autorizar
+// (EMA tiene los dos declarados pero sin archivo: «Falta formato»). Todo sintético.
+const hospPaquete = {
+  star: await publicado("api::hospital.hospital", { hospitalName: "Star Médica", slug: "star-medica-prueba" }),
+  ema: await publicado("api::hospital.hospital", {
+    hospitalName: "Hospital EMA",
+    slug: "hospital-ema-prueba",
+    formatos: [
+      { clave: "nota_posquirurgica", nombre: "Nota posquirúrgica", codigo: "F-CIR-GM-006", archivo: null, autorizado: false },
+      { clave: "indicaciones_medicas", nombre: "Indicaciones médicas", codigo: null, archivo: null, autorizado: false },
+    ],
+  }),
+  ume: await publicado("api::hospital.hospital", { hospitalName: "UME", slug: "ume-prueba" }),
+};
+const neuro = await publicado("api::service.service", { serviceName: "Neurocirugía (prueba)", slug: "neurocirugia-prueba" });
+const herniaLumbar = await publicado("api::medical-service.medical-service", { name: "Columna lumbar (prueba)", slug: "cirugia-de-hernias-lumbares", type: "procedure", specialty: neuro });
+await strapi.documents("api::medical-service.medical-service").update({ documentId: herniaLumbar, data: { hospitals: [hospPaquete.star, hospPaquete.ema] } });
+await strapi.documents("api::medical-service.medical-service").publish({ documentId: herniaLumbar });
+const rateLumbarA = await strapi.documents("api::service-rate.service-rate").create({
+  data: { medical_service: herniaLumbar, doctor: doctorA, price: 149999, package_label: "1 Nivel · Sin instrumentación", items: [{ text: "Paciente Star Médica" }, { text: "Honorarios del cirujano" }], noIncluye: [{ text: "Estudios preoperatorios" }] },
+});
+const rateLumbarLymbika = await strapi.documents("api::service-rate.service-rate").create({
+  data: { medical_service: herniaLumbar, price: 149999, package_label: "1 Nivel · Sin instrumentación", items: [{ text: "Hospital" }] },
+});
+// Caso de 45 años, operado por el doctor A en Star Médica con su paquete publicado.
+const casoPaquete = await caso("P51", { doctor: "A", estado: "in_assessment", surgeryIndicated: "yes", medical_service: herniaLumbar, hospital: undefined, paqueteCirugia: rateLumbarA.documentId, fechaNacimiento: "1981-06-10" });
+await strapi.documents("api::case.case").update({ documentId: casoPaquete, data: { hospital: hospPaquete.ema } });
+const paquete = { caso: casoPaquete, hospitales: hospPaquete, servicio: herniaLumbar, rateA: rateLumbarA.documentId, rateLymbika: rateLumbarLymbika.documentId, doctorC };
+
+semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC, pos, paquete };
 fs.writeFileSync(archivoSemilla, JSON.stringify(semilla, null, 2));
 console.log(`[sembrar-fase2] listo: ${Object.keys(equipo).length} personas, ${Object.keys(casos).length} casos, ${Object.keys(tareas).length} tareas, 3 estudios, ${Object.keys(procedimientos).length} procedimientos (hoy ${hoy}).`);
 await strapi.destroy();

@@ -1,0 +1,36 @@
+{
+  "kind": "collectionType",
+  "collectionName": "paquetes_cirugia",
+  "info": {
+    "singularName": "paquete-cirugia",
+    "pluralName": "paquetes-cirugia",
+    "displayName": "Paquete de cirugía (ficha interna)",
+    "description": "Ficha interna de un paquete (service-rate) de cirugía: requisitos, documentos, hospitales, equipo e insumos, equipo quirúrgico, honorarios, costos y seguimiento. La relación va de aquí hacia service-rate (un solo sentido): la página pública nunca ve esta ficha. Plantilla = una por procedimiento (sin service-rate ni médico); la ficha de un paquete solo guarda sus diferencias. Un paquete nuevo guarda sus datos en `nuevo` hasta aprobarse y entonces crea su service-rate. Sin permisos para Public ni Authenticated: solo rutas propias."
+  },
+  "options": { "draftAndPublish": false },
+  "pluginOptions": {},
+  "attributes": {
+    "nombre": { "type": "string", "maxLength": 160 },
+    "esPlantilla": { "type": "boolean", "default": false },
+    "medicalService": { "type": "relation", "relation": "manyToOne", "target": "api::medical-service.medical-service" },
+    "serviceRate": { "type": "relation", "relation": "manyToOne", "target": "api::service-rate.service-rate" },
+    "doctor": { "type": "relation", "relation": "manyToOne", "target": "api::doctor.doctor" },
+    "plantilla": { "type": "relation", "relation": "manyToOne", "target": "api::paquete-cirugia.paquete-cirugia" },
+    "estado": { "type": "enumeration", "enum": ["borrador", "en_revision", "aprobado", "rechazado"], "default": "borrador", "required": true },
+    "requisitos": { "type": "json" },
+    "documentos": { "type": "json" },
+    "hospitales": { "type": "json" },
+    "equipoInsumos": { "type": "json" },
+    "equipoQuirurgico": { "type": "json" },
+    "seguimiento": { "type": "json" },
+    "nuevo": { "type": "json" },
+    "honorarios": { "type": "decimal", "private": true },
+    "costosLymbika": { "type": "json", "private": true },
+    "precioPropuesto": { "type": "decimal", "private": true },
+    "autor": { "type": "relation", "relation": "manyToOne", "target": "plugin::users-permissions.user", "private": true },
+    "enviadoEn": { "type": "datetime" },
+    "aprobadoPor": { "type": "relation", "relation": "manyToOne", "target": "plugin::users-permissions.user", "private": true },
+    "aprobadoEn": { "type": "datetime" },
+    "motivoRechazo": { "type": "text" }
+  }
+}

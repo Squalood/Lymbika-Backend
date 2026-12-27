@@ -59,6 +59,9 @@
     },
     "direccion": {
       "type": "string"
+    },
+    "formatos": {
+      "type": "json"
     }
   }
 }
