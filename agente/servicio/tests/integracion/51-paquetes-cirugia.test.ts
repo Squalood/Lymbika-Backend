@@ -167,7 +167,8 @@ describe("prueba 51: paquetes de cirugía", () => {
   it("caso de 45 años: cuatro requisitos, documentos de EMA con «Falta formato»", async () => {
     const v = await vistaCaso();
     expect(v.edad).toBe(45);
-    expect(v.paquete).toMatchObject({ total: 149999, fichaInterna: true });
+    // El caso guarda el precio de Star pero es en EMA: se muestra el precio aprobado de EMA, sin cambiar el caso.
+    expect(v.paquete).toMatchObject({ total: 169999, precioDe: "Hospital EMA", avisoPrecio: null, fichaInterna: true });
     expect(v.paquete.honorarios).toBeUndefined();
     expect(v.requisitos.map((r: any) => [r.clave, r.aplica, r.estado])).toEqual([
       ["resonancia_lumbar", "siempre", "falta"],

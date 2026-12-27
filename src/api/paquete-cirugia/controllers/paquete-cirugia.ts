@@ -411,12 +411,26 @@ export default ({ strapi }) => {
     });
     const faltan = impideListo(reqs, Boolean(caso.fechaNacimiento));
     const rate = caso.paqueteCirugia;
+    // Un precio por hospital: si el caso es en otro hospital que el del precio guardado, se muestra el
+    // aprobado de ese hospital o se avisa. No se cambia el precio del caso.
+    let total: number | null = rate?.price != null ? Number(rate.price) : null;
+    const filas: HospitalFicha[] = ficha?.hospitales ?? [];
+    let precioDe: string | null = filas.find((h) => h.serviceRate === rate?.documentId)?.nombre ?? null;
+    let avisoPrecio: string | null = null;
+    const hospCaso: string | null = caso.hospital?.hospitalName ?? null;
+    if (rate && hospCaso && precioDe && precioDe !== hospCaso) {
+      const suya = filas.find((h) => h.nombre === hospCaso && h.serviceRate);
+      if (suya) {
+        total = (await preciosDe(ficha))[suya.serviceRate!] ?? null;
+        precioDe = hospCaso;
+      } else avisoPrecio = `Este precio es de ${precioDe}; el caso es en ${hospCaso}, que aún no tiene precio aprobado.`;
+    }
     return {
       caso: { documentId: caso.documentId, folio: caso.caseNumber, paciente: caso.fullName, estado: caso.estado },
       fechaNacimiento: caso.fechaNacimiento ?? null,
       edad,
       // El paciente ve solo el total; aquí tampoco van honorarios ni costos.
-      paquete: rate ? { documentId: rate.documentId, nombre: rate.package_label ?? rate.medical_service?.name ?? null, cirugia: rate.medical_service?.name ?? null, medico: rate.doctor?.doctorName ?? null, total: rate.price != null ? Number(rate.price) : null, fichaInterna: Boolean(ficha) } : null,
+      paquete: rate ? { documentId: rate.documentId, nombre: rate.package_label ?? rate.medical_service?.name ?? null, cirugia: rate.medical_service?.name ?? null, medico: rate.doctor?.doctorName ?? null, total, precioDe, avisoPrecio, fichaInterna: Boolean(ficha) } : null,
       hospital: caso.hospital ? { documentId: caso.hospital.documentId, nombre: caso.hospital.hospitalName } : null,
       cirujano: caso.selected_doctor ? { documentId: caso.selected_doctor.documentId, nombre: caso.selected_doctor.doctorName } : null,
       requisitos: reqs.map((r) => ({

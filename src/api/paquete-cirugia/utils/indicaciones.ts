@@ -75,7 +75,10 @@ export function avisosIndicaciones(i: Indicaciones, alergias: string | null | un
   const aines = leidos.filter((x) => x.r?.grupo === "aine");
   if (aines.length >= 2) {
     const mismo = new Set(aines.map((x) => x.r!.sustancia)).size === 1;
-    avisos.push({ tipo: "aine_doble", texto: `${mismo ? "El mismo antiinflamatorio dos veces" : "Dos antiinflamatorios juntos"}: ${aines.map((x) => nombrar(x.m.nombre, x.r!)).join(" y ")}.` });
+    const nombres = aines.map((x) => nombrar(x.m.nombre, x.r!));
+    const lista = nombres.length === 2 ? nombres.join(" y ") : `${nombres.slice(0, -1).join(", ")} y ${nombres[nombres.length - 1]}`;
+    const cuantos = aines.length === 2 ? "Dos" : String(aines.length);
+    avisos.push({ tipo: "aine_doble", texto: `${mismo ? `El mismo antiinflamatorio ${aines.length === 2 ? "dos" : cuantos} veces` : `${cuantos} antiinflamatorios juntos`}: ${lista}.` });
   }
   for (const { m, r } of leidos) {
     if (!r) avisos.push({ tipo: "no_revisado", texto: `No pude revisar: ${m.nombre}. No está en la lista de medicamentos que reconozco; revísalo tú.` });

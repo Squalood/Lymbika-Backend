@@ -163,6 +163,7 @@ describe("indicaciones médicas: avisan sin cambiar nada", () => {
     const av = (meds: any[]) => avisosIndicaciones(limpiarIndicaciones({ ...base, medicamentos: meds }), "Negadas");
     expect(av([m("Dynastat"), m("Ketorolaco")])).toEqual([{ tipo: "aine_doble", texto: "Dos antiinflamatorios juntos: Dynastat (parecoxib) y Ketorolaco." }]);
     expect(av([m("Dynastat"), m("Voltaren 75")])[0].texto).toBe("Dos antiinflamatorios juntos: Dynastat (parecoxib) y Voltaren 75 (diclofenaco).");
+    expect(av([m("Dynastat"), m("Ketorolaco"), m("Voltaren")])[0].texto).toBe("3 antiinflamatorios juntos: Dynastat (parecoxib), Ketorolaco y Voltaren (diclofenaco).");
     expect(av([m("Dolac"), m("Supradol")])[0].texto).toBe("El mismo antiinflamatorio dos veces: Dolac (ketorolaco) y Supradol (ketorolaco).");
     expect(av([m("Keflin", "")])[0]).toMatchObject({ tipo: "antibiotico_sin_duracion", texto: "Keflin (cefalotina): antibiótico sin duración." });
     expect(av([m("Xyzetol")])).toEqual([{ tipo: "no_revisado", texto: "No pude revisar: Xyzetol. No está en la lista de medicamentos que reconozco; revísalo tú." }]);
