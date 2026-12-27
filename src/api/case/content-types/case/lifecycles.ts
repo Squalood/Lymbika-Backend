@@ -4,6 +4,7 @@ import {
   siguienteNumeroDeCaso,
 } from "../../utils/identidad-caso";
 import { alertarUrgencia } from "../../../operacion/utils/alertas";
+import { etapaPorCirugiaRealizada, hoyJuarez } from "../../utils/etapa-cirugia";
 
 /**
  * Completa la identidad de un caso creado desde el panel de Strapi, donde el
@@ -44,6 +45,7 @@ export default {
   async beforeUpdate(event) {
     const data = event.params?.data;
     await marcarCotizacionPresentada(event);
+    await avanzarPorCirugiaRealizada(event);
     if (!data || !("estado" in data || "estadoContacto" in data)) return;
     try {
       const anterior = await strapi.db.query("api::case.case").findOne({
@@ -131,5 +133,24 @@ async function marcarCotizacionPresentada(event) {
     if (anterior && !anterior.quotePresented) data.cotizacionPresentadaEn = new Date().toISOString();
   } catch (error) {
     strapi.log.error(`[case.cotizacion] no se pudo marcar la fecha de la cotización: ${error.message}`);
+  }
+}
+
+/** Aplica `etapaPorCirugiaRealizada` en el update; nunca lanza. */
+async function avanzarPorCirugiaRealizada(event) {
+  const data = event.params?.data;
+  if (!data || !data.cirugiaRealizadaEn || "estado" in data) return;
+  try {
+    const anterior = await strapi.db.query("api::case.case").findOne({ where: event.params.where, select: ["estado", "cirugiaRealizadaEn"] });
+    const etapa = etapaPorCirugiaRealizada({
+      nueva: String(data.cirugiaRealizadaEn),
+      anterior: anterior?.cirugiaRealizadaEn ?? null,
+      estado: anterior?.estado ?? null,
+      trajoEstado: false,
+      hoy: hoyJuarez(),
+    });
+    if (etapa) data.estado = etapa;
+  } catch (error) {
+    strapi.log.error(`[case.cirugia] no se pudo avanzar la etapa por cirugía realizada: ${error.message}`);
   }
 }

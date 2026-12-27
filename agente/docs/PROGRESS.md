@@ -9,6 +9,18 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Punto 1: el médico activado entra a su espacio, no al panel de paciente — 26 de diciembre de 2026 (rama `fix/doctor-entra-a-su-espacio`, backend y frontend)
+
+**Reporte:** «activo a un doctor y al entrar ve el panel de paciente».
+
+- **Causa comprobada (Strapi local, datos sintéticos, capturas en `~/Desktop/fase1-captura/punto1-entrada/antes-*`):** `/dashboard` mostraba el panel de paciente a toda cuenta que `/cases` no dejara pasar. Cayeron ahí: (1) cuenta ligada a su ficha con rol de cliente (Authenticated); (2) cuenta registrada que aún no se ligaba; (3) **Strapi con error 500**, porque `verificarAcceso` tomaba cualquier estado distinto de 200/401 como «sin permiso». La cuenta bien activada sí entraba a Inicio. La causa exacta en producción falta confirmarla con la cuenta del reporte.
+- **Backend:** `operacion/utils/acceso-medico.ts` (`evaluarAcceso`, regla pura; `diagnosticarCuenta`: confirmada, no bloqueada, ficha ligada y publicada, rol con `case.find` y `users-permissions.me`). `GET /operacion/mi-acceso` (medico_activo, medico_pendiente con claves, equipo, en_revision, cliente) y `POST /operacion/solicitud-medico` (tarea `administracion` para dirección, idempotente; no da rol ni ficha). Las dos son `auth: false` y validan el JWT en el controller, como `pos-admin/mis-permisos`, para no agregar permisos a Authenticated. «Activar doctor» responde `listo` y `faltan`; `GET /operacion/configuracion` da `puedeEntrar` y `faltan` por cuenta de doctor.
+- **Frontend:** `/dashboard` con cuatro destinos y error aparte («No pudimos cargar tu cuenta» + Reintentar); «Tu cuenta de médico está en revisión» con el WhatsApp de site-config; liga para médicos `/signup?medico=1` (correo y Google) → `/dashboard/solicitud-medico`; «Doctores con cuenta» con «Puede entrar» / «Falta: …» y «Terminar de activar».
+- **Pruebas:** unit `acceso-medico.test.ts` (4) e integración 48 (5: sin sesión, paciente/equipo/médico, liga para médicos sin acceso a casos, activar con `listo`, el doctor A no abre casos del B). `probar.sh` completo: 106 archivos, 711 pasan y 1 omitida. Front: tsc, lint y build sin errores.
+- **No probado:** Google real (solo se verificó que la liga guarda `volver_a=/dashboard/solicitud-medico`); producción.
+
+**Revisión de Adrián:** sin revisión de Adrián.
+
 ### PM del grupo de WhatsApp: listas numeradas, «1 hecho», aviso a supervisión y marcador — 16 de diciembre de 2026 (rama `agente/vigia`, sin commit ni PR)
 
 **Pedido del Dr. Parra:** que el asistente sea project manager: que ande detrás de todo, que el equipo lo alimente sin llenar formularios y que haya un hook. Por el grupo («para que se sientan escuchados»), con todo el equipo (Adrián después); si alguien no se apega, a Adilene; al Dr. Parra, individual (pendiente: plantilla de Meta).
@@ -1002,6 +1014,17 @@ Pedido del Dr. Parra: «no supo los precios de las sucursales, no guardó un arc
 - Pruebas: unit `precios.test.ts`, integración 42 y 39 ampliada. Suite completa: 81 archivos, 587 pruebas, todas pasan.
 - Sin revisión de Adrián.
 
+## 2026-12-25 — Cirugía realizada avanza el caso a seguimiento (rama `feat/cirugia-realizada-avanza`)
+
+**Pedido del Dr. Parra («ok dale»):** que capturar la cirugía realizada baste; antes había que cambiar además la etapa y, si se olvidaba, los seguimientos de la cotización seguían saliendo.
+
+- Lifecycle de `case` (`avanzarPorCirugiaRealizada`): `cirugiaRealizadaEn` de vacía a fecha no futura, sin `estado` en la petición y caso antes de operar → `in_follow_up` (queda en la bitácora). Regla pura en `src/api/case/utils/etapa-cirugia.ts`.
+- **Pruebas** (Node 22, Strapi local SQLite, semilla sintética, puerto 1338): `probar.sh` pasada A 8/8; pasada B 104 archivos, 702 pasan y 1 omitida. Nuevas: unit `etapa-cirugia.test.ts` (4) y un caso en la prueba 47 (fecha futura no avanza; hoy avanza; regresar la etapa a mano y volver a guardar la misma fecha no la mueve). `tsc` limpio.
+- **Archivos compartidos:** `src/api/case/content-types/case/lifecycles.ts` y `src/api/case/utils/etapa-cirugia.ts` (nuevo). Sin cambios de esquema.
+- **Rollback:** revertir el commit; los casos que ya avanzaron se quedan en seguimiento (se regresan a mano si hiciera falta).
+
+**Revisión de Adrián:** sin revisión de Adrián.
+
 ## 2026-12-25 — Médico referente, coordinar sin consulta, seguimiento de cotizaciones y resultado de cirugías (rama `feat/resultado-cirugia`)
 Pedido del Dr. Parra (propuesta del 24-dic aprobada: «yes, comienza»).
 - `case` gana campos opcionales (solo se agregan): `doctorReferente` (médico que envió al paciente; `selected_doctor` queda como especialista o cirujano), `cotizacionPresentadaEn`, `cirugiaRealizadaEn`, `montoTotal` y, privados, `ingresoLymbika`, `montoCobrado` y `fechaCobro`. El médico no ve ni escribe montos ni cambia el referente (`CAMPOS_RESERVADOS` en `controllers/case.ts`).
@@ -1012,3 +1035,70 @@ Pedido del Dr. Parra (propuesta del 24-dic aprobada: «yes, comienza»).
 - Pruebas: unit `cotizacion-seguimiento.test.ts`, `asiste-a.test.ts` actualizada, integración 47. Suite completa: 103 archivos, 697 pruebas, todas pasan (Node 22).
 - Pendiente: pantalla del médico para coordinar a un paciente nuevo sin consulta (frontend) y captura de montos fuera del admin de Strapi.
 - Sin revisión de Adrián.
+
+## 2026-12-26 — Paquetes de cirugía: correcciones de PR #122/#183 (sin fusionar, sin revisión de Adrián)
+- Marcas: `utils/medicamentos.ts` reconoce sustancia y marcas usadas en México (AINE, antibióticos y otros frecuentes). «Dynastat + Ketorolaco» y «Dynastat + Voltaren» avisan; lo que no reconoce dice «No pude revisar: …». La lista está **pendiente de revisión de dirección médica** (`REVISADA = false`; la pantalla lo dice).
+- Un precio por hospital, pantalla de equipo y dirección (`/dashboard/asistente/paquetes/revisar/<id>`), % del equipo quirúrgico sobre honorarios (lo define dirección; no hay valor supuesto), «Faltan costos», consentimiento informado y resumen clínico con plantilla pendiente, paso «Resumen» antes de enviar.
+- Cambios de esquema para Adrián: **se quitó** `paquete-cirugia.precioPropuesto` (colección nueva, aún no está en producción); `costosLymbika` cambia de forma (por hospital, y `porcentajes` en la plantilla); `hospitales[]` (json) gana `serviceRate` y `aprobadoEn`. Ningún esquema existente cambia.
+
+## 2026-12-26 — Paquetes de cirugía: hernia de disco lumbar (rama `feat/paquetes-cirugia`, sin fusionar)
+Pedido del Dr. Parra (brief «PAQUETES DE CIRUGÍA» + corrección «LOS PAQUETES YA EXISTEN»). Solo hernia de disco lumbar; las demás esperan su aprobación.
+- **Inventario previo (solo lectura):** artifact «Inventario de paquetes publicados» y `~/Desktop/fase1-captura/paquetes/inventario-publicado.csv`. No se corrigió nada.
+- **`paquete-cirugia`** (colección nueva, sin borrador, sin core router ni permisos para Public/Authenticated): la ficha interna de un `service-rate` existente (relación de un solo sentido hacia el precio; máximo una por precio) o de un paquete nuevo hasta aprobarse. Lo publicado (nombre, precio, médico, incluye/no incluye) se lee del `service-rate`, no se copia. Plantilla por procedimiento (`esPlantilla`) y cada paquete guarda solo sus diferencias de requisitos. Honorarios, costos de Lymbika y precio propuesto son privados y solo los ven el cirujano dueño y el equipo. **Por qué colección nueva:** honorarios, costos e insumos no pueden vivir en `service-rate` (lo lee Public) y la plantilla por cirugía no es un precio. Repite solo las relaciones `medicalService`/`doctor` para la plantilla y el paquete nuevo.
+- **Rutas** `/paquetes-cirugia/*` con los permisos de `case` (find/update): perfil (sale de la especialidad; dirección lo corrige en `ajuste-operacion.perfilesMedicos`, con bitácora), plantilla y protocolo (contenido solo lo aprueba dirección médica; hoy va vacío: «pendiente de dirección médica»), opciones/crear/guardar/enviar/aprobar del paquete, y del caso: ver, paquete/hospital/fecha de nacimiento, requisito, «Que Lymbika lo consiga», «Listo para operar» y documento.
+- **Precio:** nunca cambia uno publicado. Si honorarios + costos no cuadran, tarea `decision_direccion` «Precio actual $X / precio propuesto $Y» para dirección. Solo `aprobar` con `cambiarPrecio: true` de dirección lo cambia, y queda en bitácora. Aprobar un paquete nuevo crea su `service-rate` (el paciente ve solo el total).
+- **Hospitales:** se proponen del concepto «Paciente X» del precio (misma convención que la página), del servicio o de la plantilla, siempre «por confirmar».
+- **Caso:** `case.paqueteCirugia` es el mismo `service-rate` de la cotización y la landing; el intake público acepta `paquete` (solo si es de ese procedimiento) y el caso nace con él. Requisitos = filas de `estudio` con `requisito`; estados Falta/Pedido/Recibido/Revisado/No aplica (motivo y autor). Sin fecha de nacimiento: «Falta fecha de nacimiento», no se supone menos de 40. «Listo para operar» solo lo marca el cirujano del caso y se quita solo (con bitácora y aviso) si cambia un requisito, el paquete, el hospital o la fecha. Los estados `falta`/`no_aplica` quedan fuera de snapshot, panorama y pendientes/vencidos de estudios.
+- **Documentos:** por hospital; sin formato autorizado con archivo, «Falta formato» (EMA: F-CIR-GM-006 e indicaciones declarados, sin archivo). Indicaciones médicas en la consulta del caso (tipo nuevo que solo escribe este controller; guardar la consulta los conserva): avisos de alergias sin capturar, dos AINE, antibiótico sin duración, unidades raras y texto cortado, sin cambiar nada. Firma solo el cirujano; cambiar después quita la firma.
+- **Cambios de esquema — para revisión de Adrián antes de fusionar** (todos aditivos):
+  1. Nueva colección `paquete-cirugia` (`paquetes_cirugia`).
+  2. `hospital.formatos` (json).
+  3. `case.paqueteCirugia` (→ service-rate), `case.fechaNacimiento` (date, privado), `case.listoParaOperarEn`, `case.listoParaOperarPor` (privado).
+  4. `estudio.estado` + `falta`, `no_aplica`; `estudio.requisito`, `estudio.noAplicaMotivo`, `estudio.noAplicaPor`.
+  5. `ajuste-operacion.perfilesMedicos` (json) — no estaba en la lista aprobada; es donde dirección corrige el perfil.
+- **Archivos compartidos tocados:** `case/controllers/case.ts` (intake acepta `paquete`), `consulta/controllers/consulta.ts` y `consulta/utils/consulta.ts` (conservar documentos de cirugía), `estudio/controllers/estudio.ts` (quitar «Listo»), `operacion/utils/snapshot.ts` y `panorama.ts` (excluir estados nuevos), semilla `sembrar-fase2.mjs` (datos sintéticos) y prueba 02 (folio P51 del doctor A).
+- **Pruebas** (Node 22, Strapi local SQLite, puerto 1352): `probar.sh` pasada A OK; pasada B 110 archivos, 748 pasan y 1 omitida. Nuevas: unit `paquete-cirugia.test.ts` (13) e integración 51 (13). `tsc` limpio.
+- **Falta (no se inventa):** archivos de formatos autorizados de cada hospital y el contenido del protocolo preoperatorio (dirección médica).
+- **Rollback:** revertir el commit; las columnas nuevas quedan vacías y no afectan lo existente.
+
+**Revisión de Adrián:** sin revisión de Adrián. Los cambios de esquema de arriba quedan marcados para su revisión antes de fusionar.
+
+## 2026-12-27 — Paquetes de cirugía, Fase 1 (PR #122 y #183, sin fusionar, sin revisión de Adrián)
+Autorización del Dr. Parra: «Autorizo avanzar con la Fase 1 en el backend del PR #122…». No se tocó inventario, facturación, cobros, integraciones externas ni la IA.
+- **Permisos separados** (`Permisos` en el controller): capturar costos, consultar costos, consultar márgenes, autorizar precios y publicar.
+  - Dirección (`nivelEquipo: direccion`) tiene los cinco.
+  - Quien dirección autorice (`user.verCostosPaquetes`) captura y consulta costos, sin márgenes ni precios.
+  - El resto del equipo ve hospitales, totales y qué falta; los médicos, nunca.
+  - El campo nace apagado; `PUT /users/:id` lo descarta (`strapi-server.ts`) y solo lo cambia `PUT /paquetes-cirugia/permisos` (dirección; un médico de la red no puede recibirlo; queda en la bitácora).
+  - Porcentajes y margen mínimo pasan de dirección médica a dirección (control financiero).
+- **Cotizaciones versionadas** (`case.cotizaciones`, `utils/cotizacion.ts`):
+  - `POST /paquetes-cirugia/caso/:caso/cotizacion` (equipo) congela conceptos, importe, hospital, vigencia escrita por quien emite y versión del precio;
+  - emitir otra pide motivo y deja la anterior «reemplazada»;
+  - cambiar el precio publicado crea una versión de precio (`costosLymbika.versionesPrecio`) y el caso dice «La cotización vN se respeta…».
+- **Rentabilidad:** costos incompletos, costos vencidos (`vigenteHasta`), pérdida, margen insuficiente y rentable.
+  - El margen mínimo en pesos y/o % lo configura dirección; sin él no hay «insuficiente» (no se supone umbral).
+  - Pérdida o margen insuficiente piden una segunda confirmación con motivo, al aprobar y al cambiar el precio.
+  - Con costos vencidos no se aprueba.
+  - Costos por categoría: hospital, implantes, insumos, proveedores y otros, con quién y cuándo los actualizó.
+- **Equipo quirúrgico:** referencias de 30 % (anestesiología), 20 % (primer ayudante) y 10 % (segundo ayudante) sobre honorarios, solo si participa. Dirección las cambia por cirugía o por paquete (`PUT /paquetes-cirugia/:id/porcentajes`).
+- **Integridad del caso:** las dos vías cerradas.
+  - `PUT /cases/:id` y `POST /cases` descartan paquete, cotizaciones, ajustes y autorización (`quitarDelPaquete` en `case.ts`).
+  - `PUT /paquetes-cirugia/caso/:caso` valida procedimiento, cirujano, hospital del paquete y precio de ese hospital.
+  - El caso hereda el procedimiento del paquete.
+- **Lo propio del paciente** (`case.ajustesPaquete`, `POST …/caso/:caso/ajuste`): estudio (entra como requisito), material o equipo, sin tocar plantilla ni paquete.
+- **Preparación administrativa ≠ autorización clínica:** la vista da `preparacion {completa, pendientes}` y `autorizacionClinica`. «Listo para operar» lo da solo el cirujano y solo con la preparación completa; el sistema nunca la da.
+- **Reversión:** interruptor `PAQUETES_CIRUGIA` (apagado = 404, datos intactos) y guía en `docs/paquetes-reversion.md`, probada en un entorno aislado.
+- **Esquema** (aditivo, solo los tres campos autorizados): `user.verCostosPaquetes` (boolean, privado, false), `case.cotizaciones` y `case.ajustesPaquete` (json, privados). Tipos regenerados.
+- **Archivos compartidos:**
+  - `case/controllers/case.ts`: descarta los campos del paquete; el intake respeta el interruptor.
+  - `users-permissions/strapi-server.ts`: descarta `verCostosPaquetes` en `PUT /users/:id`.
+  - Los dos `schema.json` y `sembrar-fase2.mjs`: precio sintético de otro cirujano.
+- **Pruebas** (Node 22, Strapi local SQLite):
+  - `probar.sh`: pasada A OK; pasada B con 110 archivos, 763 pasan y 1 omitida.
+  - Unit `paquete-cirugia.test.ts`: 21 pruebas.
+  - Integración 51 reescrita: permisos, rentabilidad, cotizaciones, ajustes, integridad, preparación vs. autorización.
+  - `tsc` del backend: 0 errores.
+  - Recorrido completo con datos sintéticos (capturas en `~/Desktop/fase1-captura/paquetes/fase1/`).
+- **Rollback:** `PAQUETES_CIRUGIA=0` o revertir el código conservando los esquemas (ver la guía).
+
+**Revisión de Adrián:** sin revisión de Adrián.

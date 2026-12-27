@@ -89,6 +89,11 @@
     "motivoCancelacion": {
       "type": "string"
     },
+    "atendidaPor": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "plugin::users-permissions.user"
+    },
     "caso": {
       "type": "relation",
       "relation": "manyToOne",
