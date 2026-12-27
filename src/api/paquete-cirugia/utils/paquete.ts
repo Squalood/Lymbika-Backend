@@ -128,10 +128,10 @@ export type Aplica = "siempre" | "por_edad" | "pedido_por_medico" | "falta_fecha
 
 export function aplicaEnCaso(r: Requisito, edad: number | null, pedidoPorMedico: boolean): Aplica {
   if ("siempre" in r.regla) return "siempre";
+  if (edad != null && edad >= r.regla.edadMin) return "por_edad";
   if (pedidoPorMedico) return "pedido_por_medico";
   // Sin fecha de nacimiento no se supone que tiene menos de la edad: queda marcado.
-  if (edad == null) return "falta_fecha";
-  return edad >= r.regla.edadMin ? "por_edad" : "no";
+  return edad == null ? "falta_fecha" : "no";
 }
 
 export type RequisitoCaso = Requisito & {

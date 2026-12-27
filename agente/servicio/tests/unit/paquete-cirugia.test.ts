@@ -44,6 +44,8 @@ describe("hernia de disco lumbar: requisitos", () => {
     expect(r.find((x) => x.clave === "vpo")!.aplica).toBe("no");
     const pedido = requisitosDelCaso(lumbar.requisitos, [{ documentId: "e1", requisito: "vpo", estado: "falta" }], 30);
     expect(pedido.find((x) => x.clave === "vpo")!.aplica).toBe("pedido_por_medico");
+    // A los 45, aunque ya haya fila (pedida o conseguida), aplica por edad.
+    expect(requisitosDelCaso(lumbar.requisitos, [{ documentId: "e2", requisito: "vpo", estado: "solicitado" }], 45).find((x) => x.clave === "vpo")!.aplica).toBe("por_edad");
   });
 
   it("sin fecha de nacimiento no supone menos de 40: «Falta fecha de nacimiento»", () => {
