@@ -84,6 +84,12 @@ describe("prueba 51: paquetes de cirugía", () => {
         costos: { "Star Médica": { hospital: 1 } }, // el médico no pone costos de Lymbika
       },
     });
+    // Sin Sí ni No del segundo ayudante no se envía (nunca cuenta como $0 en silencio).
+    const sin = await api(cirujano, "POST", `/paquetes-cirugia/${ficha}/enviar`);
+    expect(sin.status).toBe(400);
+    expect(sin.json.error.message).toBe("Di si participa (Sí o No): segundo ayudante.");
+    expect(g.json.data.renglones).toHaveLength(3);
+    await api(cirujano, "PUT", `/paquetes-cirugia/${ficha}`, { data: { equipoQuirurgico: [{ rol: "Primer ayudante" }, { rol: "Segundo ayudante", participa: false }, { rol: "Anestesiólogo" }] } });
     expect(g.status).toBe(200);
     expect(g.json.data.requisitos.map((r: any) => r.clave)).toContain("extra_electromiografia");
     // Al cirujano: hospital y total, sin costos ni margen.
@@ -122,8 +128,16 @@ describe("prueba 51: paquetes de cirugía", () => {
 
   it("dirección: aprueba por hospital, publica uno por hospital, pide cambios y cambia el precio aparte con confirmación", async () => {
     expect((await api(cirujano, "POST", `/paquetes-cirugia/${ficha}/aprobar`, { data: {} })).status).toBe(403);
-    const ap = await api(dir, "POST", `/paquetes-cirugia/${ficha}/aprobar`, { data: { hospitales: ["Star Médica", "Hospital EMA"] } });
+    // Star pierde $11,001 a su precio publicado: sin segunda confirmación y motivo no se aprueba.
+    const sinMotivo = await api(dir, "POST", `/paquetes-cirugia/${ficha}/aprobar`, { data: { hospitales: ["Star Médica", "Hospital EMA"], confirmarPerdida: true } });
+    expect(sinMotivo.status).toBe(400);
+    expect(sinMotivo.json.error.message).toBe("Pierdes $11,001 en Star Médica. Confirma la pérdida y escribe el motivo.");
+    const ap = await api(dir, "POST", `/paquetes-cirugia/${ficha}/aprobar`, {
+      data: { hospitales: ["Star Médica", "Hospital EMA"], confirmarPerdida: true, motivoPerdida: "Precio de lanzamiento por tres meses" },
+    });
     expect(ap.status).toBe(200);
+    const bit = (await api(dir, "GET", "/actividades?pageSize=50")).json.data ?? [];
+    expect(bit.some((x: any) => /Con pérdida \(Star Médica \$11,001\); motivo: Precio de lanzamiento por tres meses/.test(x.texto))).toBe(true);
     expect(ap.json.data.estado).toBe("en_revision"); // UME sigue pendiente
     expect(ap.json.data.publicados).toEqual([expect.objectContaining({ hospital: "Hospital EMA", precio: 169999 })]);
     // Star conserva su precio; EMA nace con «Paciente Hospital EMA» y sin honorarios a la vista.
@@ -137,7 +151,7 @@ describe("prueba 51: paquetes de cirugía", () => {
     // Cambiar el precio publicado: aparte y solo con confirmación.
     expect((await api(dir, "POST", `/paquetes-cirugia/${ficha}/precio`, { data: { hospital: "Star Médica", precio: 161000 } })).status).toBe(400);
     const cp = await api(dir, "POST", `/paquetes-cirugia/${ficha}/precio`, { data: { hospital: "Star Médica", precio: 161000, confirmar: true } });
-    expect(cp.json.data).toEqual({ hospital: "Star Médica", de: 149999, a: 161000 });
+    expect(cp.json.data).toEqual({ hospital: "Star Médica", de: 149999, a: 161000, perdida: null, costosCompletos: true });
     // Pedir cambios regresa el paquete al cirujano con el motivo.
     expect((await api(dir, "POST", `/paquetes-cirugia/${ficha}/cambios`, { data: {} })).status).toBe(400);
     expect((await api(dir, "POST", `/paquetes-cirugia/${ficha}/cambios`, { data: { motivo: "UME: confirma si operas ahí" } })).json.data).toMatchObject({ estado: "rechazado" });
@@ -145,16 +159,24 @@ describe("prueba 51: paquetes de cirugía", () => {
     expect(vm).toMatchObject({ estado: "rechazado", motivoRechazo: "UME: confirma si operas ahí" });
     expect(vm.renglones.find((r: any) => r.nombre === "Hospital EMA").aprobado).toBe(true);
     // Regresarlo a Star a su precio para los casos de abajo.
-    await api(dir, "POST", `/paquetes-cirugia/${ficha}/precio`, { data: { hospital: "Star Médica", precio: 149999, confirmar: true } });
+    // Bajar el precio a pérdida también pide segunda confirmación y motivo.
+    const baja = await api(dir, "POST", `/paquetes-cirugia/${ficha}/precio`, { data: { hospital: "Star Médica", precio: 149999, confirmar: true } });
+    expect(baja.json.error.message).toBe("Pierdes $11,001 en Star Médica. Confirma la pérdida y escribe el motivo.");
+    const ok = await api(dir, "POST", `/paquetes-cirugia/${ficha}/precio`, { data: { hospital: "Star Médica", precio: 149999, confirmar: true, confirmarPerdida: true, motivoPerdida: "Regresa al precio de la campaña" } });
+    expect(ok.json.data).toMatchObject({ a: 149999, perdida: 11001 });
   });
 
   it("paquete nuevo: no se aprueba incompleto; completo crea su service-rate", async () => {
     const n = await api(cirujano, "POST", "/paquetes-cirugia", { data: { cirugia: "cirugia-de-hernias-lumbares", nombre: "2 Niveles · Prueba" } });
     const id = n.json.data.documentId;
     expect(n.json.data.publicado).toBeNull();
-    await api(cirujano, "PUT", `/paquetes-cirugia/${id}`, { data: { hospitales: [{ nombre: "UME" }], honorarios: 90000, equipoQuirurgico: [{ rol: "Primer ayudante" }], nuevo: { nombre: "2 Niveles · Prueba", incluye: ["Honorarios del cirujano"], noIncluye: ["Estudios"] } } });
+    await api(cirujano, "PUT", `/paquetes-cirugia/${id}`, { data: { hospitales: [{ nombre: "UME" }], honorarios: 90000, equipoQuirurgico: [{ rol: "Primer ayudante" }, { rol: "Segundo ayudante", participa: false }, { rol: "Anestesiólogo", participa: false }], nuevo: { nombre: "2 Niveles · Prueba", incluye: ["Honorarios del cirujano"], noIncluye: ["Estudios"] } } });
     await api(cirujano, "POST", `/paquetes-cirugia/${id}/enviar`);
     expect((await api(dir, "POST", `/paquetes-cirugia/${id}/aprobar`, { data: {} })).json.error.message).toMatch(/^Faltan costos: UME \(Hospital, Insumos, Precio de Lymbika\)/);
+    // Paquete nuevo con pérdida: avisa y pide segunda confirmación (90,000 + 70,000 + 30,000 + 18,000 = 208,000).
+    const conPerdida = (await api(dir, "PUT", `/paquetes-cirugia/${id}`, { data: { costos: { UME: { hospital: 70000, insumos: 30000, precioPropuesto: 199999 } } } })).json.data;
+    expect(conPerdida.renglones[0]).toMatchObject({ perdida: 8001, aviso: "Pierdes $8,001 en UME. Precio de Lymbika $199,999 / costo interno $208,000." });
+    expect((await api(dir, "POST", `/paquetes-cirugia/${id}/aprobar`, { data: {} })).json.error.message).toBe("Pierdes $8,001 en UME. Confirma la pérdida y escribe el motivo.");
     await api(dir, "PUT", `/paquetes-cirugia/${id}`, { data: { costos: { UME: { hospital: 70000, insumos: 30000, precioPropuesto: 219999 } } } });
     const ap = (await api(dir, "POST", `/paquetes-cirugia/${id}/aprobar`, { data: {} })).json.data;
     expect(ap.estado).toBe("aprobado");

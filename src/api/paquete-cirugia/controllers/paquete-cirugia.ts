@@ -23,6 +23,9 @@ import {
   costosDe,
   porcentajesDe,
   renglonesPorHospital,
+  participaRol,
+  sinRespuestaDeEquipo,
+  ROLES_COSTO,
   hospitalDeConceptos,
   type HospitalFicha,
   edadEn,
@@ -248,6 +251,20 @@ export default ({ strapi }) => {
     } catch (error: any) {
       strapi.log.error(`[paquete-cirugia] bitácora: ${error.message}`);
     }
+  }
+
+  const pesosTxt = (n: number | null | undefined) => (n == null ? "sin precio" : `$${Math.round(n).toLocaleString("es-MX")}`);
+
+  /**
+   * Pérdida (margen negativo): dirección solo sigue con una segunda confirmación y un motivo,
+   * que quedan en la bitácora. Devuelve el motivo o el error para la pantalla.
+   */
+  function confirmarPerdida(b: any, perdidas: Array<{ hospital: string; perdida: number }>): { motivo: string | null; error: string | null } {
+    if (!perdidas.length) return { motivo: null, error: null };
+    const motivo = txt(b?.motivoPerdida, 500);
+    if (b?.confirmarPerdida !== true || !motivo || motivo.length < 5)
+      return { motivo: null, error: `${perdidas.map((x) => `Pierdes ${pesosTxt(x.perdida)} en ${x.hospital}`).join("; ")}. Confirma la pérdida y escribe el motivo.` };
+    return { motivo, error: null };
   }
 
   /** La tarea lleva la ruta de la pantalla de revisión; el panel del equipo la vuelve botón. */
@@ -687,7 +704,10 @@ export default ({ strapi }) => {
           datos.requisitos = { agregar: limpiarAgregados(b.requisitos.agregar), quitar };
         }
         if (Array.isArray(b.equipoQuirurgico))
-          datos.equipoQuirurgico = b.equipoQuirurgico.slice(0, 12).map((x: any) => ({ rol: txt(x?.rol, 80), nombre: txt(x?.nombre, 120) || null })).filter((x: any) => x.rol);
+          datos.equipoQuirurgico = b.equipoQuirurgico
+            .slice(0, 12)
+            .map((x: any) => ({ rol: txt(x?.rol, 80), nombre: txt(x?.nombre, 120) || null, ...(x?.participa === false ? { participa: false } : {}) }))
+            .filter((x: any) => x.rol);
         if (Array.isArray(b.seguimiento)) datos.seguimiento = listaTxt(b.seguimiento);
         if (b.nuevo && !f.serviceRate) datos.nuevo = { nombre: txt(b.nuevo.nombre, 160) || f.nuevo?.nombre || null, incluye: listaTxt(b.nuevo.incluye), noIncluye: listaTxt(b.nuevo.noIncluye) };
       }
@@ -703,6 +723,21 @@ export default ({ strapi }) => {
             actuales[nombre] = costosDe({ ...costosDe(actuales[nombre]), ...Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v === null || v === "" ? null : num(v)])) });
           }
           datos.costosLymbika = actuales;
+        }
+        // «¿Participa?» que el cirujano dejó sin responder (paquetes enviados antes de exigirlo).
+        if (b.participa && typeof b.participa === "object") {
+          const lista = [...(f.equipoQuirurgico ?? [])];
+          const respondidos: string[] = [];
+          for (const { clave, rol } of ROLES_COSTO) {
+            const v = (b.participa as any)[clave];
+            if (typeof v !== "boolean" || participaRol(lista, clave) !== null) continue;
+            lista.push({ rol, nombre: null, ...(v ? {} : { participa: false }) });
+            respondidos.push(`${rol}: ${v ? "sí" : "no"}`);
+          }
+          if (respondidos.length) {
+            datos.equipoQuirurgico = lista;
+            await bitacora(a.userId, null, `Paquetes: el equipo respondió «¿Participa?» (${respondidos.join(", ")})`, { participa: respondidos }, `paquete:participa:${f.documentId}`);
+          }
         }
         // El precio publicado sin hospital en sus conceptos: el equipo dice de cuál es (uno solo).
         if (typeof b.precioDeHospital === "string" && f.serviceRate) {
@@ -732,6 +767,8 @@ export default ({ strapi }) => {
       if (!f || f.esPlantilla) return ctx.notFound("Paquete no encontrado.");
       if (!["borrador", "rechazado"].includes(f.estado)) return ctx.badRequest("Ya se envió.");
       if (!(f.hospitales ?? []).length) return ctx.badRequest("Elige al menos un hospital.");
+      const sinRespuesta = sinRespuestaDeEquipo(f.equipoQuirurgico ?? []);
+      if (sinRespuesta.length) return ctx.badRequest(`Di si participa (Sí o No): ${sinRespuesta.join(", ").toLowerCase()}.`);
       await strapi.documents(UID).update({ documentId: f.documentId, data: { estado: "en_revision", enviadoEn: new Date().toISOString(), motivoRechazo: null } as any });
       const hoy = hoyLocal();
       const nombre = f.nuevo?.nombre ?? f.serviceRate?.package_label ?? f.medicalService?.name ?? "paquete";
@@ -771,6 +808,9 @@ export default ({ strapi }) => {
       if (!filas.length) return ctx.badRequest("No hay hospitales por aprobar.");
       const incompletos = filas.filter((r) => !r.serviceRate && r.faltan.length);
       if (incompletos.length) return ctx.badRequest(`Faltan costos: ${incompletos.map((r) => `${r.nombre} (${r.faltan.join(", ")})`).join("; ")}.`);
+      const perdidas = filas.filter((r) => r.perdida != null).map((r) => ({ hospital: r.nombre, perdida: r.perdida! }));
+      const pierde = confirmarPerdida(b, perdidas);
+      if (pierde.error) return ctx.badRequest(pierde.error);
       const base = f.serviceRate;
       const incluye = f.nuevo?.incluye ?? (base?.items ?? []).map((i: any) => i.text).filter((t: string) => t && !/^paciente\s/i.test(t));
       const noIncluye = f.nuevo?.noIncluye ?? (base?.noIncluye ?? []).map((i: any) => i.text).filter(Boolean);
@@ -805,8 +845,8 @@ export default ({ strapi }) => {
       await bitacora(
         a.userId,
         null,
-        `Paquetes: dirección aprobó ${etiqueta ?? f.medicalService?.name ?? "paquete"} en ${filas.map((r) => r.nombre).join(", ")}${publicados.length ? `; se publicó ${publicados.map((p) => `${p.hospital} a $${p.precio.toLocaleString("es-MX")}`).join(", ")}` : ""}`,
-        { aprobados: filas.map((r) => r.nombre), publicados },
+        `Paquetes: dirección aprobó ${etiqueta ?? f.medicalService?.name ?? "paquete"} en ${filas.map((r) => r.nombre).join(", ")}${publicados.length ? `; se publicó ${publicados.map((p) => `${p.hospital} a $${p.precio.toLocaleString("es-MX")}`).join(", ")}` : ""}${perdidas.length ? `. Con pérdida (${perdidas.map((x) => `${x.hospital} ${pesosTxt(x.perdida)}`).join(", ")}); motivo: ${pierde.motivo}` : ""}`,
+        { aprobados: filas.map((r) => r.nombre), publicados, ...(perdidas.length ? { perdidas, motivoPerdida: pierde.motivo } : {}) },
         `paquete:aprobado:${f.documentId}`,
       );
       ctx.body = { data: { estado: todos ? "aprobado" : "en_revision", publicados } };
@@ -845,15 +885,20 @@ export default ({ strapi }) => {
       if (!precio || precio < 1000) return ctx.badRequest("Precio no válido.");
       const actual = (await preciosDe(f))[h.serviceRate] ?? null;
       if (actual === precio) return ctx.badRequest("Es el mismo precio.");
+      // Con el precio nuevo, ¿pierde? (solo si se conocen todos los costos; si faltan, se dice).
+      const fila = (await renglones(f)).find((r) => r.nombre === h.nombre);
+      const perdidaNueva = fila && !fila.faltan.length && precio < fila.costo ? fila.costo - precio : null;
+      const pierde = confirmarPerdida(b, perdidaNueva != null ? [{ hospital: h.nombre, perdida: perdidaNueva }] : []);
+      if (pierde.error) return ctx.badRequest(pierde.error);
       await strapi.documents(RATE).update({ documentId: h.serviceRate, data: { price: precio } as any });
       await bitacora(
         a.userId,
         null,
-        `Paquetes: dirección cambió el precio publicado de ${f.serviceRate?.package_label ?? f.nuevo?.nombre ?? "paquete"} en ${h.nombre} de $${actual?.toLocaleString("es-MX") ?? "sin precio"} a $${precio.toLocaleString("es-MX")}`,
-        { serviceRate: h.serviceRate, hospital: h.nombre, precio: { de: actual, a: precio } },
+        `Paquetes: dirección cambió el precio publicado de ${f.serviceRate?.package_label ?? f.nuevo?.nombre ?? "paquete"} en ${h.nombre} de $${actual?.toLocaleString("es-MX") ?? "sin precio"} a $${precio.toLocaleString("es-MX")}${perdidaNueva != null ? `. Con pérdida de ${pesosTxt(perdidaNueva)}; motivo: ${pierde.motivo}` : fila?.faltan.length ? ". Costos incompletos: no se pudo calcular el margen" : ""}`,
+        { serviceRate: h.serviceRate, hospital: h.nombre, precio: { de: actual, a: precio }, ...(perdidaNueva != null ? { perdida: perdidaNueva, motivoPerdida: pierde.motivo } : {}) },
         `paquete:precio:${h.serviceRate}`,
       );
-      ctx.body = { data: { hospital: h.nombre, de: actual, a: precio } };
+      ctx.body = { data: { hospital: h.nombre, de: actual, a: precio, perdida: perdidaNueva, costosCompletos: Boolean(fila && !fila.faltan.length) } };
     },
 
     /** Porcentajes del equipo quirúrgico sobre honorarios, por cirugía. Los define dirección; no hay valores supuestos. */

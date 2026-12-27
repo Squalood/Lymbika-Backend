@@ -269,10 +269,13 @@ export type Renglon = {
   total: number | null;
   honorarios: number | null;
   costos: CostosHospital;
-  equipo: Array<{ clave: keyof Porcentajes; rol: string; aplica: boolean; porcentaje: number | null; monto: number | null }>;
+  /** `participa` null = el cirujano no dijo Sí ni No: falta, nunca cuenta como $0. */
+  equipo: Array<{ clave: keyof Porcentajes; rol: string; participa: boolean | null; aplica: boolean; porcentaje: number | null; monto: number | null }>;
   costo: number;
   margen: number | null;
   margenPct: number | null;
+  /** Lo que se pierde en este hospital (margen negativo), con o sin precio publicado. */
+  perdida: number | null;
   faltan: string[];
   aviso: string | null;
 };
@@ -280,6 +283,24 @@ export type Renglon = {
 const n0 = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
 const pesosTxt = (n: number | null) => (n == null ? "sin precio" : `$${n.toLocaleString("es-MX", { maximumFractionDigits: 0 })}`);
 const PALABRAS_ROL: Record<keyof Porcentajes, RegExp> = { primerAyudante: /^(primer )?ayudante$|primer ayudante/, segundoAyudante: /segundo ayudante/, anestesiologo: /anestesi/ };
+
+export type MiembroEquipo = { rol: string; nombre?: string | null; participa?: boolean | null };
+
+/**
+ * ¿Participa este rol? Sí si el cirujano lo eligió (o dijo Sí), No solo si lo dijo explícitamente;
+ * sin respuesta, null. Nunca se toma la ausencia como «no participa» (= $0 en silencio).
+ */
+export function participaRol(equipo: MiembroEquipo[], clave: keyof Porcentajes): boolean | null {
+  const filas = equipo.filter((e) => PALABRAS_ROL[clave].test(sinAcentos(e.rol ?? "")));
+  if (filas.some((e) => e.participa !== false)) return true;
+  if (filas.some((e) => e.participa === false)) return false;
+  return null;
+}
+
+/** Roles con costo sin Sí ni No. */
+export function sinRespuestaDeEquipo(equipo: MiembroEquipo[]): string[] {
+  return ROLES_COSTO.filter(({ clave }) => participaRol(equipo, clave) === null).map(({ rol }) => rol);
+}
 
 export function porcentajesDe(v: unknown): Porcentajes {
   const o = (v && typeof v === "object" ? (v as any) : {}) as Record<string, unknown>;
@@ -296,11 +317,10 @@ export function renglonesPorHospital(args: {
   hospitales: HospitalFicha[];
   honorarios: number | null;
   porcentajes: Porcentajes;
-  equipoQuirurgico: Array<{ rol: string }>;
+  equipoQuirurgico: MiembroEquipo[];
   costos: Record<string, unknown> | null | undefined;
   precios: Record<string, number | null>;
 }): Renglon[] {
-  const roles = args.equipoQuirurgico.map((e) => sinAcentos(e.rol));
   return args.hospitales.map((h) => {
     const c = costosDe(args.costos?.[h.nombre]);
     const precioActual = h.serviceRate ? (args.precios[h.serviceRate] ?? null) : null;
@@ -309,11 +329,13 @@ export function renglonesPorHospital(args: {
     if (c.hospital == null) faltan.push("Hospital");
     if (c.insumos == null) faltan.push("Insumos");
     const equipo = ROLES_COSTO.map(({ clave, rol }) => {
-      const aplica = roles.some((r) => PALABRAS_ROL[clave].test(r));
+      const participa = participaRol(args.equipoQuirurgico, clave);
+      const aplica = participa === true;
       const porcentaje = args.porcentajes[clave];
+      if (participa === null) faltan.push(`¿Participa ${rol.toLowerCase()}? (Sí o No)`);
       if (aplica && porcentaje == null) faltan.push(`Porcentaje de ${rol.toLowerCase()} (lo define dirección)`);
-      const monto = aplica && porcentaje != null && args.honorarios != null ? Math.round((args.honorarios * porcentaje) / 100) : aplica ? null : 0;
-      return { clave, rol, aplica, porcentaje, monto };
+      const monto = participa === false ? 0 : aplica && porcentaje != null && args.honorarios != null ? Math.round((args.honorarios * porcentaje) / 100) : null;
+      return { clave, rol, participa, aplica, porcentaje, monto };
     });
     const costo = (args.honorarios ?? 0) + (c.hospital ?? 0) + (c.insumos ?? 0) + (c.otros ?? 0) + equipo.reduce((t, e) => t + (e.monto ?? 0), 0);
     const total = c.precioPropuesto ?? precioActual;
@@ -321,10 +343,13 @@ export function renglonesPorHospital(args: {
     const completo = !faltan.length;
     const margen = completo && total != null ? total - costo : null;
     const margenPct = margen != null && total ? Math.round((margen / total) * 1000) / 10 : null;
+    const perdida = margen != null && margen < 0 ? -margen : null;
     let aviso: string | null = null;
-    // Solo con un precio publicado: si no alcanza o Lymbika propone otro, decide dirección.
+    // Con precio publicado: si no alcanza o Lymbika propone otro, decide dirección.
     if (completo && precioActual != null && (precioActual < costo || (c.precioPropuesto != null && c.precioPropuesto !== precioActual)))
       aviso = `Precio actual ${pesosTxt(precioActual)} / precio propuesto ${pesosTxt(c.precioPropuesto ?? costo)}. Costo interno ${pesosTxt(costo)}.`;
+    // Paquete nuevo con pérdida: también avisa.
+    else if (completo && perdida != null) aviso = `Pierdes ${pesosTxt(perdida)} en ${h.nombre}. Precio de Lymbika ${pesosTxt(total)} / costo interno ${pesosTxt(costo)}.`;
     return {
       nombre: h.nombre,
       hospital: h.hospital ?? null,
@@ -340,6 +365,7 @@ export function renglonesPorHospital(args: {
       costo,
       margen,
       margenPct,
+      perdida,
       faltan,
       aviso,
     };

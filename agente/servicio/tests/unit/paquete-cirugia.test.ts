@@ -4,6 +4,7 @@ import {
   PLANTILLAS,
   aEstudio,
   renglonesPorHospital,
+  sinRespuestaDeEquipo,
   edadEn,
   formatoDe,
   hospitalDeConceptos,
@@ -110,7 +111,7 @@ describe("hospitales, formatos, precio y perfil", () => {
       ],
       honorarios: 80000,
       porcentajes: { primerAyudante: null, segundoAyudante: null, anestesiologo: null },
-      equipoQuirurgico: [{ rol: "Primer ayudante" }, { rol: "Anestesiólogo" }],
+      equipoQuirurgico: [{ rol: "Primer ayudante" }, { rol: "Segundo ayudante", participa: false }, { rol: "Anestesiólogo" }],
       costos: { "Star Médica": { hospital: 30000, insumos: 15000 }, "Hospital EMA": { hospital: 35000, insumos: 15000, precioPropuesto: 169999 } },
       precios: { "rate-star": 149999 },
     };
@@ -123,10 +124,44 @@ describe("hospitales, formatos, precio y perfil", () => {
     const con = renglonesPorHospital({ ...base, porcentajes: { primerAyudante: 20, segundoAyudante: null, anestesiologo: 25 } });
     // Star: 80,000 + 30,000 + 15,000 + 16,000 (20 %) + 20,000 (25 %) = 161,000; segundo ayudante no lo pidió (0).
     expect(con[0]).toMatchObject({ costo: 161000, total: 149999, precioActual: 149999, margen: -11001, faltan: [] });
-    expect(con[0].equipo.find((e) => e.clave === "segundoAyudante")).toMatchObject({ aplica: false, monto: 0 });
+    expect(con[0].equipo.find((e) => e.clave === "segundoAyudante")).toMatchObject({ participa: false, aplica: false, monto: 0 });
+    expect(con[0].perdida).toBe(11001);
     expect(con[0].aviso).toBe("Precio actual $149,999 / precio propuesto $161,000. Costo interno $161,000.");
     // EMA: sin precio publicado; total = precio de Lymbika, sin aviso de precio actual.
-    expect(con[1]).toMatchObject({ costo: 166000, total: 169999, precioActual: null, margen: 3999, aviso: null, faltan: [] });
+    expect(con[1]).toMatchObject({ costo: 166000, total: 169999, precioActual: null, margen: 3999, perdida: null, aviso: null, faltan: [] });
+  });
+
+  it("anestesiólogo y ayudantes sin Sí ni No nunca cuentan como $0: faltan", () => {
+    const r = renglonesPorHospital({
+      hospitales: [{ nombre: "UME", hospital: null, estado: "por_confirmar", fuente: "medico" }],
+      honorarios: 80000,
+      porcentajes: { primerAyudante: 20, segundoAyudante: 10, anestesiologo: 25 },
+      equipoQuirurgico: [{ rol: "Primer ayudante" }, { rol: "Instrumentista" }],
+      costos: { UME: { hospital: 28000, insumos: 14000, precioPropuesto: 179999 } },
+      precios: {},
+    })[0];
+    expect(r.equipo.map((e) => [e.rol, e.participa, e.monto])).toEqual([
+      ["Primer ayudante", true, 16000],
+      ["Segundo ayudante", null, null],
+      ["Anestesiólogo", null, null],
+    ]);
+    expect(r.faltan).toEqual(["¿Participa segundo ayudante? (Sí o No)", "¿Participa anestesiólogo? (Sí o No)"]);
+    expect(r.margen).toBeNull();
+    expect(sinRespuestaDeEquipo([{ rol: "Primer ayudante" }, { rol: "Segundo ayudante", participa: false }])).toEqual(["Anestesiólogo"]);
+  });
+
+  it("paquete nuevo con margen negativo avisa «Pierdes $X»", () => {
+    const r = renglonesPorHospital({
+      hospitales: [{ nombre: "UME", hospital: null, estado: "por_confirmar", fuente: "medico" }],
+      honorarios: 80000,
+      porcentajes: { primerAyudante: 20, segundoAyudante: 10, anestesiologo: 25 },
+      equipoQuirurgico: [{ rol: "Primer ayudante" }, { rol: "Segundo ayudante", participa: false }, { rol: "Anestesiólogo", participa: false }],
+      costos: { UME: { hospital: 60000, insumos: 30000, precioPropuesto: 179999 } },
+      precios: {},
+    })[0];
+    // 80,000 + 60,000 + 30,000 + 16,000 = 186,000 > 179,999
+    expect(r).toMatchObject({ costo: 186000, precioActual: null, margen: -6001, perdida: 6001, faltan: [] });
+    expect(r.aviso).toBe("Pierdes $6,001 en UME. Precio de Lymbika $179,999 / costo interno $186,000.");
   });
 
   it("perfil por especialidad", () => {
