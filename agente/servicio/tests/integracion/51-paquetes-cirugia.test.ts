@@ -74,45 +74,93 @@ describe("prueba 51: paquetes de cirugía", () => {
     expect((await api(otroMedico, "GET", `/paquetes-cirugia/${ficha}`)).status).toBe(404);
   });
 
-  it("pasos 2–5 y lo de Lymbika: si no cuadra, decisión de dirección y el precio publicado no cambia", async () => {
+  it("un precio por hospital: el publicado queda en Star; EMA y UME necesitan todos sus costos", async () => {
     const g = await api(cirujano, "PUT", `/paquetes-cirugia/${ficha}`, {
       data: {
-        hospitales: [{ nombre: "Star Médica" }, { nombre: "Hospital EMA" }],
+        hospitales: [{ nombre: "Star Médica" }, { nombre: "Hospital EMA" }, { nombre: "UME" }],
         requisitos: { quitar: [], agregar: [{ nombre: "Electromiografía", tipo: "estudio" }] },
         honorarios: 80000,
-        equipoQuirurgico: [{ rol: "Ayudante" }, { rol: "Anestesiólogo" }],
-        costosLymbika: { hospital: 1 }, // el médico no pone costos de Lymbika
+        equipoQuirurgico: [{ rol: "Primer ayudante" }, { rol: "Anestesiólogo" }],
+        costos: { "Star Médica": { hospital: 1 } }, // el médico no pone costos de Lymbika
       },
     });
     expect(g.status).toBe(200);
-    expect(g.json.data.hospitales.every((h: any) => h.estado === "por_confirmar")).toBe(true);
     expect(g.json.data.requisitos.map((r: any) => r.clave)).toContain("extra_electromiografia");
-    expect(g.json.data.costosLymbika ?? null).toBeNull();
-    const l = await api(dir, "PUT", `/paquetes-cirugia/${ficha}`, { data: { costosLymbika: { hospital: 60000, insumos: 25000 }, precioPropuesto: 175000, honorarios: 1 } });
-    expect(l.json.data.honorarios).toBe(80000); // Lymbika no toca honorarios
-    expect(l.json.data.cuadre.aviso).toBe("Precio actual $149,999 / precio propuesto $175,000. Costo interno $165,000.");
-    const tareas = (await api(dir, "GET", "/tareas?tipo=decision_direccion&estado=abiertas&pageSize=200")).json.data;
-    expect(tareas.some((t: any) => /^Decisión de precio: 1 Nivel/.test(t.titulo))).toBe(true);
+    // Al cirujano: hospital y total, sin costos ni margen.
+    expect(g.json.data.renglones.map((r: any) => [r.nombre, r.total])).toEqual([["Star Médica", 149999], ["Hospital EMA", null], ["UME", null]]);
+    expect(g.json.data.renglones[0].costo).toBeUndefined();
+    expect(JSON.stringify(g.json.data)).not.toMatch(/margen|porcentajes/);
     expect((await api(cirujano, "POST", `/paquetes-cirugia/${ficha}/enviar`)).json.data).toMatchObject({ estado: "en_revision" });
-    expect((await api(cirujano, "POST", `/paquetes-cirugia/${ficha}/aprobar`, { data: {} })).status).toBe(403);
-    const ap = await api(dir, "POST", `/paquetes-cirugia/${ficha}/aprobar`, { data: {} });
-    expect(ap.json.data).toMatchObject({ estado: "aprobado", precioCambio: null });
-    const rate = await fetch(`${STRAPI_URL}/api/service-rates?filters[documentId][$eq]=${s.fase2.paquete.rateA}`).then((r) => r.json() as any);
-    expect(Number(rate.data[0].price)).toBe(149999);
+    // La tarea del equipo trae la ruta a la pantalla de revisión.
+    const t = (await api(dir, "GET", "/tareas?tipo=cotizacion&estado=abiertas&pageSize=200")).json.data.find((x: any) => /^Paquete de /.test(x.titulo));
+    expect(t.motivo).toContain(`/dashboard/asistente/paquetes/revisar/${ficha}`);
   });
 
-  it("paquete nuevo: guarda sus datos en la ficha y al aprobarse crea su service-rate", async () => {
+  it("equipo: costos por hospital; sin porcentajes de dirección dice «Faltan costos» y no se aprueba", async () => {
+    const r = await api(dir, "PUT", `/paquetes-cirugia/${ficha}`, {
+      data: {
+        honorarios: 1, // Lymbika no toca honorarios
+        costos: { "Star Médica": { hospital: 30000, insumos: 15000 }, "Hospital EMA": { hospital: 35000, insumos: 15000, precioPropuesto: 169999 } },
+      },
+    });
+    expect(r.json.data.honorarios).toBe(80000);
+    expect(r.json.data.faltanCostos).toEqual(
+      expect.arrayContaining(["Star Médica: Porcentaje de primer ayudante (lo define dirección)", "UME: Hospital", "UME: Precio de Lymbika"]),
+    );
+    const no = await api(dir, "POST", `/paquetes-cirugia/${ficha}/aprobar`, { data: { hospitales: ["Hospital EMA"] } });
+    expect(no.status).toBe(400);
+    expect(no.json.error.message).toMatch(/^Faltan costos: Hospital EMA/);
+    expect((await api(cirujano, "PUT", "/paquetes-cirugia/plantillas/cirugia-de-hernias-lumbares/porcentajes", { data: { primerAyudante: 20 } })).status).toBe(403);
+    expect((await api(dir, "PUT", "/paquetes-cirugia/plantillas/cirugia-de-hernias-lumbares/porcentajes", { data: { primerAyudante: 20, anestesiologo: 25 } })).json.data).toEqual({ primerAyudante: 20, segundoAyudante: null, anestesiologo: 25 });
+    const v = (await api(dir, "GET", `/paquetes-cirugia/${ficha}`)).json.data;
+    const star = v.renglones.find((x: any) => x.nombre === "Star Médica");
+    expect(star).toMatchObject({ costo: 161000, total: 149999, margen: -11001, faltan: [] });
+    expect(star.aviso).toBe("Precio actual $149,999 / precio propuesto $161,000. Costo interno $161,000.");
+    const tareas = (await api(dir, "GET", "/tareas?tipo=decision_direccion&estado=abiertas&pageSize=200")).json.data;
+    expect(tareas.some((t: any) => /^Decisión de precio: 1 Nivel · Sin instrumentación en Star Médica/.test(t.titulo))).toBe(true);
+  });
+
+  it("dirección: aprueba por hospital, publica uno por hospital, pide cambios y cambia el precio aparte con confirmación", async () => {
+    expect((await api(cirujano, "POST", `/paquetes-cirugia/${ficha}/aprobar`, { data: {} })).status).toBe(403);
+    const ap = await api(dir, "POST", `/paquetes-cirugia/${ficha}/aprobar`, { data: { hospitales: ["Star Médica", "Hospital EMA"] } });
+    expect(ap.status).toBe(200);
+    expect(ap.json.data.estado).toBe("en_revision"); // UME sigue pendiente
+    expect(ap.json.data.publicados).toEqual([expect.objectContaining({ hospital: "Hospital EMA", precio: 169999 })]);
+    // Star conserva su precio; EMA nace con «Paciente Hospital EMA» y sin honorarios a la vista.
+    const star = await fetch(`${STRAPI_URL}/api/service-rates?filters[documentId][$eq]=${s.fase2.paquete.rateA}`).then((r) => r.json() as any);
+    expect(Number(star.data[0].price)).toBe(149999);
+    const ema = await fetch(`${STRAPI_URL}/api/service-rates?filters[documentId][$eq]=${ap.json.data.publicados[0].serviceRate}&populate=items`).then((r) => r.json() as any);
+    expect(Number(ema.data[0].price)).toBe(169999);
+    expect(ema.data[0].items.map((i: any) => i.text)).toContain("Paciente Hospital EMA");
+    // «Honorarios del cirujano» es un concepto público del paquete; el monto y el margen no salen.
+    expect(JSON.stringify(ema.data[0])).not.toMatch(/"honorarios"|80000|margen|costo/i);
+    // Cambiar el precio publicado: aparte y solo con confirmación.
+    expect((await api(dir, "POST", `/paquetes-cirugia/${ficha}/precio`, { data: { hospital: "Star Médica", precio: 161000 } })).status).toBe(400);
+    const cp = await api(dir, "POST", `/paquetes-cirugia/${ficha}/precio`, { data: { hospital: "Star Médica", precio: 161000, confirmar: true } });
+    expect(cp.json.data).toEqual({ hospital: "Star Médica", de: 149999, a: 161000 });
+    // Pedir cambios regresa el paquete al cirujano con el motivo.
+    expect((await api(dir, "POST", `/paquetes-cirugia/${ficha}/cambios`, { data: {} })).status).toBe(400);
+    expect((await api(dir, "POST", `/paquetes-cirugia/${ficha}/cambios`, { data: { motivo: "UME: confirma si operas ahí" } })).json.data).toMatchObject({ estado: "rechazado" });
+    const vm = (await api(cirujano, "GET", `/paquetes-cirugia/${ficha}`)).json.data;
+    expect(vm).toMatchObject({ estado: "rechazado", motivoRechazo: "UME: confirma si operas ahí" });
+    expect(vm.renglones.find((r: any) => r.nombre === "Hospital EMA").aprobado).toBe(true);
+    // Regresarlo a Star a su precio para los casos de abajo.
+    await api(dir, "POST", `/paquetes-cirugia/${ficha}/precio`, { data: { hospital: "Star Médica", precio: 149999, confirmar: true } });
+  });
+
+  it("paquete nuevo: no se aprueba incompleto; completo crea su service-rate", async () => {
     const n = await api(cirujano, "POST", "/paquetes-cirugia", { data: { cirugia: "cirugia-de-hernias-lumbares", nombre: "2 Niveles · Prueba" } });
     const id = n.json.data.documentId;
     expect(n.json.data.publicado).toBeNull();
-    await api(cirujano, "PUT", `/paquetes-cirugia/${id}`, { data: { honorarios: 90000, nuevo: { nombre: "2 Niveles · Prueba", incluye: ["Honorarios del cirujano"], noIncluye: ["Estudios"] } } });
+    await api(cirujano, "PUT", `/paquetes-cirugia/${id}`, { data: { hospitales: [{ nombre: "UME" }], honorarios: 90000, equipoQuirurgico: [{ rol: "Primer ayudante" }], nuevo: { nombre: "2 Niveles · Prueba", incluye: ["Honorarios del cirujano"], noIncluye: ["Estudios"] } } });
     await api(cirujano, "POST", `/paquetes-cirugia/${id}/enviar`);
-    expect((await api(dir, "POST", `/paquetes-cirugia/${id}/aprobar`, { data: {} })).status).toBe(400); // falta precio de Lymbika
-    await api(dir, "PUT", `/paquetes-cirugia/${id}`, { data: { costosLymbika: { hospital: 70000, insumos: 30000 }, precioPropuesto: 199999 } });
+    expect((await api(dir, "POST", `/paquetes-cirugia/${id}/aprobar`, { data: {} })).json.error.message).toMatch(/^Faltan costos: UME \(Hospital, Insumos, Precio de Lymbika\)/);
+    await api(dir, "PUT", `/paquetes-cirugia/${id}`, { data: { costos: { UME: { hospital: 70000, insumos: 30000, precioPropuesto: 219999 } } } });
     const ap = (await api(dir, "POST", `/paquetes-cirugia/${id}/aprobar`, { data: {} })).json.data;
-    const rate = await fetch(`${STRAPI_URL}/api/service-rates?filters[documentId][$eq]=${ap.serviceRate}&populate=items`).then((r) => r.json() as any);
+    expect(ap.estado).toBe("aprobado");
+    const rate = await fetch(`${STRAPI_URL}/api/service-rates?filters[documentId][$eq]=${ap.publicados[0].serviceRate}&populate=items`).then((r) => r.json() as any);
     expect(rate.data[0]).toMatchObject({ package_label: "2 Niveles · Prueba" });
-    expect(Number(rate.data[0].price)).toBe(199999);
+    expect(Number(rate.data[0].price)).toBe(219999);
     expect(JSON.stringify(rate.data[0])).not.toMatch(/90000|honorarios":/);
   });
 
@@ -132,7 +180,10 @@ describe("prueba 51: paquetes de cirugía", () => {
     expect(v.documentos.map((d: any) => [d.clave, d.formato])).toEqual([
       ["nota_posquirurgica", "falta_formato"],
       ["indicaciones_medicas", "falta_formato"],
+      ["consentimiento_informado", "plantilla_pendiente"],
+      ["resumen_clinico", "plantilla_pendiente"],
     ]);
+    expect(v.listaMedicamentosRevisada).toBe(false);
     expect(v.puedeConfirmar).toBe(true);
     expect((await api(otroMedico, "GET", `/paquetes-cirugia/caso/${caso}`)).status).toBe(404);
   });
@@ -202,6 +253,10 @@ describe("prueba 51: paquetes de cirugía", () => {
     expect((await api(cirujano, "PUT", ruta, { data: { firmar: true } })).json.data).toMatchObject({ estado: "listo" });
     const cambio = (await api(cirujano, "PUT", ruta, { data: { datos: { ...datos, dieta: "Dieta normal" } } })).json.data;
     expect(cambio).toMatchObject({ estado: "borrador", firmadoEn: null });
+    // Marca + genérico también avisa.
+    const marcas = (await api(cirujano, "PUT", ruta, { data: { datos: { ...datos, medicamentos: [{ nombre: "Dynastat", dosis: "40 mg", via: "IV", frecuencia: "cada 12 horas", duracion: "48 horas" }, datos.medicamentos[0]] } } })).json.data;
+    expect(marcas.avisos.map((a: any) => a.texto)).toContain("Dos antiinflamatorios juntos: Dynastat (parecoxib) y Ketorolaco.");
+    expect((await api(cirujano, "PUT", `/paquetes-cirugia/caso/${caso}/documento/consentimiento_informado`, { data: {} })).json.error.message).toBe("Plantilla pendiente de aprobar por dirección médica.");
     // La nota posquirúrgica espera el formato del hospital.
     expect((await api(cirujano, "PUT", `/paquetes-cirugia/caso/${caso}/documento/nota_posquirurgica`, { data: {} })).status).toBe(400);
   });

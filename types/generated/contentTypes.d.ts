@@ -2406,7 +2406,6 @@ export interface ApiPaqueteCirugiaPaqueteCirugia
       'manyToOne',
       'api::paquete-cirugia.paquete-cirugia'
     >;
-    precioPropuesto: Schema.Attribute.Decimal & Schema.Attribute.Private;
     publishedAt: Schema.Attribute.DateTime;
     requisitos: Schema.Attribute.JSON;
     seguimiento: Schema.Attribute.JSON;

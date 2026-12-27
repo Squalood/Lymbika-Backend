@@ -1036,6 +1036,11 @@ Pedido del Dr. Parra (propuesta del 24-dic aprobada: «yes, comienza»).
 - Pendiente: pantalla del médico para coordinar a un paciente nuevo sin consulta (frontend) y captura de montos fuera del admin de Strapi.
 - Sin revisión de Adrián.
 
+## 2026-12-26 — Paquetes de cirugía: correcciones de PR #122/#183 (sin fusionar, sin revisión de Adrián)
+- Marcas: `utils/medicamentos.ts` reconoce sustancia y marcas usadas en México (AINE, antibióticos y otros frecuentes). «Dynastat + Ketorolaco» y «Dynastat + Voltaren» avisan; lo que no reconoce dice «No pude revisar: …». La lista está **pendiente de revisión de dirección médica** (`REVISADA = false`; la pantalla lo dice).
+- Un precio por hospital, pantalla de equipo y dirección (`/dashboard/asistente/paquetes/revisar/<id>`), % del equipo quirúrgico sobre honorarios (lo define dirección; no hay valor supuesto), «Faltan costos», consentimiento informado y resumen clínico con plantilla pendiente, paso «Resumen» antes de enviar.
+- Cambios de esquema para Adrián: **se quitó** `paquete-cirugia.precioPropuesto` (colección nueva, aún no está en producción); `costosLymbika` cambia de forma (por hospital, y `porcentajes` en la plantilla); `hospitales[]` (json) gana `serviceRate` y `aprobadoEn`. Ningún esquema existente cambia.
+
 ## 2026-12-26 — Paquetes de cirugía: hernia de disco lumbar (rama `feat/paquetes-cirugia`, sin fusionar)
 Pedido del Dr. Parra (brief «PAQUETES DE CIRUGÍA» + corrección «LOS PAQUETES YA EXISTEN»). Solo hernia de disco lumbar; las demás esperan su aprobación.
 - **Inventario previo (solo lectura):** artifact «Inventario de paquetes publicados» y `~/Desktop/fase1-captura/paquetes/inventario-publicado.csv`. No se corrigió nada.

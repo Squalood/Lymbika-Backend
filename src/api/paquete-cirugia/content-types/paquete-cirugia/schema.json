@@ -26,7 +26,6 @@
     "nuevo": { "type": "json" },
     "honorarios": { "type": "decimal", "private": true },
     "costosLymbika": { "type": "json", "private": true },
-    "precioPropuesto": { "type": "decimal", "private": true },
     "autor": { "type": "relation", "relation": "manyToOne", "target": "plugin::users-permissions.user", "private": true },
     "enviadoEn": { "type": "datetime" },
     "aprobadoPor": { "type": "relation", "relation": "manyToOne", "target": "plugin::users-permissions.user", "private": true },

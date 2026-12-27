@@ -13,6 +13,7 @@ export default {
     { method: 'GET', path: '/paquetes-cirugia/opciones', handler: 'paquete-cirugia.opciones', config: leer },
     { method: 'GET', path: '/paquetes-cirugia/plantillas/:servicio', handler: 'paquete-cirugia.verPlantilla', config: leer },
     { method: 'PUT', path: '/paquetes-cirugia/plantillas/:servicio/protocolo', handler: 'paquete-cirugia.aprobarProtocolo', config: escribir },
+    { method: 'PUT', path: '/paquetes-cirugia/plantillas/:servicio/porcentajes', handler: 'paquete-cirugia.porcentajes', config: escribir },
     { method: 'GET', path: '/paquetes-cirugia/caso/:caso', handler: 'paquete-cirugia.verCaso', config: leer },
     { method: 'PUT', path: '/paquetes-cirugia/caso/:caso', handler: 'paquete-cirugia.guardarCaso', config: escribir },
     { method: 'PUT', path: '/paquetes-cirugia/caso/:caso/requisito/:clave', handler: 'paquete-cirugia.requisito', config: escribir },
@@ -25,5 +26,7 @@ export default {
     { method: 'PUT', path: '/paquetes-cirugia/:id', handler: 'paquete-cirugia.guardar', config: escribir },
     { method: 'POST', path: '/paquetes-cirugia/:id/enviar', handler: 'paquete-cirugia.enviar', config: escribir },
     { method: 'POST', path: '/paquetes-cirugia/:id/aprobar', handler: 'paquete-cirugia.aprobar', config: escribir },
+    { method: 'POST', path: '/paquetes-cirugia/:id/cambios', handler: 'paquete-cirugia.pedirCambios', config: escribir },
+    { method: 'POST', path: '/paquetes-cirugia/:id/precio', handler: 'paquete-cirugia.cambiarPrecio', config: escribir },
   ],
 };

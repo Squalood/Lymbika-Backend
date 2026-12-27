@@ -26,7 +26,12 @@ export type Requisito = {
 
 export type Diferencias = { agregar?: Requisito[]; quitar?: string[] };
 
-export type DocumentoPlantilla = { clave: string; nombre: string };
+/**
+ * `hospital`: lo pone el formato autorizado del hospital («Falta formato» si no hay).
+ * `lymbika`: plantilla propia (consentimiento, resumen clínico); hasta que dirección médica la
+ * apruebe, «Plantilla pendiente de aprobar». Nunca se redacta sola.
+ */
+export type DocumentoPlantilla = { clave: string; nombre: string; origen?: "hospital" | "lymbika"; plantillaAprobadaPor?: string | null; plantillaAprobadaEn?: string | null };
 
 export type Plantilla = {
   /** Slug del medical-service al que pertenece. */
@@ -54,8 +59,10 @@ export const PLANTILLAS: Plantilla[] = [
       { clave: "vpo", nombre: "Valoración preoperatoria (VPO)", tipo: "valoracion", regla: { edadMin: 40 } },
     ],
     documentos: [
-      { clave: "nota_posquirurgica", nombre: "Nota posquirúrgica" },
-      { clave: "indicaciones_medicas", nombre: "Indicaciones médicas" },
+      { clave: "nota_posquirurgica", nombre: "Nota posquirúrgica", origen: "hospital" },
+      { clave: "indicaciones_medicas", nombre: "Indicaciones médicas", origen: "hospital" },
+      { clave: "consentimiento_informado", nombre: "Consentimiento informado", origen: "lymbika" },
+      { clave: "resumen_clinico", nombre: "Resumen clínico", origen: "lymbika" },
     ],
   },
 ];
@@ -229,23 +236,114 @@ export function formatoDe(formatos: unknown, clave: string): { estado: "autoriza
   return { estado: f?.autorizado && f.archivo ? "autorizado" : "falta_formato", formato: f };
 }
 
-// ── Precio ─────────────────────────────────────────────────────────────────────────────────
-
-export type Costos = { hospital?: number | null; insumos?: number | null; otros?: number | null };
+// ── Precio por hospital ────────────────────────────────────────────────────────────────────
 
 /**
- * ¿Cuadran honorarios + costos internos con el precio publicado? Nunca cambia el precio: si no
- * cuadra, devuelve el aviso para dirección con «precio actual / precio propuesto».
+ * Un precio por hospital (26-dic-2026, Dr. Parra): si el cirujano elige tres hospitales, dirección
+ * ve tres renglones con su costo y su total, y se publica un service-rate por hospital aprobado.
+ * Un precio ya publicado queda solo en su hospital.
+ *
+ * Costo = honorarios + hospital + insumos + otros + equipo quirúrgico (primer ayudante, segundo
+ * ayudante y anestesiólogo, cada uno un porcentaje de los honorarios que define dirección por
+ * cirugía; no se supone ninguno). Si falta algo: «Faltan costos». Nunca cambia un precio.
  */
-export function cuadre(precioActual: number | null, honorarios: number | null, costos: Costos | null, precioPropuesto: number | null) {
-  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : 0);
-  const costo = num(honorarios) + num(costos?.hospital) + num(costos?.insumos) + num(costos?.otros);
-  const completo = honorarios != null && costos?.hospital != null && costos?.insumos != null;
-  if (!completo) return { completo, costo, cuadra: null as boolean | null, aviso: null as string | null };
-  const cuadra = precioActual != null && precioActual >= costo && (precioPropuesto == null || precioPropuesto === precioActual);
-  const fmt = (n: number | null) => (n == null ? "sin precio" : `$${n.toLocaleString("es-MX")}`);
-  const aviso = cuadra ? null : `Precio actual ${fmt(precioActual)} / precio propuesto ${fmt(precioPropuesto ?? costo)}. Costo interno ${fmt(costo)}.`;
-  return { completo, costo, cuadra, aviso };
+
+export type Porcentajes = { primerAyudante: number | null; segundoAyudante: number | null; anestesiologo: number | null };
+export const ROLES_COSTO: Array<{ clave: keyof Porcentajes; rol: string }> = [
+  { clave: "primerAyudante", rol: "Primer ayudante" },
+  { clave: "segundoAyudante", rol: "Segundo ayudante" },
+  { clave: "anestesiologo", rol: "Anestesiólogo" },
+];
+export type CostosHospital = { hospital: number | null; insumos: number | null; otros: number | null; precioPropuesto: number | null };
+export type HospitalFicha = { nombre: string; hospital: string | null; estado: "por_confirmar" | "confirmado"; fuente: string; serviceRate?: string | null; aprobadoEn?: string | null };
+
+export type Renglon = {
+  nombre: string;
+  hospital: string | null;
+  estado: HospitalFicha["estado"];
+  serviceRate: string | null;
+  aprobado: boolean;
+  precioActual: number | null;
+  precioPropuesto: number | null;
+  /** Lo que verá el paciente: el propuesto si hay, si no el publicado. */
+  total: number | null;
+  honorarios: number | null;
+  costos: CostosHospital;
+  equipo: Array<{ clave: keyof Porcentajes; rol: string; aplica: boolean; porcentaje: number | null; monto: number | null }>;
+  costo: number;
+  margen: number | null;
+  margenPct: number | null;
+  faltan: string[];
+  aviso: string | null;
+};
+
+const n0 = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null);
+const pesosTxt = (n: number | null) => (n == null ? "sin precio" : `$${n.toLocaleString("es-MX", { maximumFractionDigits: 0 })}`);
+const PALABRAS_ROL: Record<keyof Porcentajes, RegExp> = { primerAyudante: /^(primer )?ayudante$|primer ayudante/, segundoAyudante: /segundo ayudante/, anestesiologo: /anestesi/ };
+
+export function porcentajesDe(v: unknown): Porcentajes {
+  const o = (v && typeof v === "object" ? (v as any) : {}) as Record<string, unknown>;
+  const p = (x: unknown) => (typeof x === "number" && x >= 0 && x <= 100 ? x : null);
+  return { primerAyudante: p(o.primerAyudante), segundoAyudante: p(o.segundoAyudante), anestesiologo: p(o.anestesiologo) };
+}
+
+export function costosDe(v: unknown): CostosHospital {
+  const o = (v && typeof v === "object" ? (v as any) : {}) as Record<string, unknown>;
+  return { hospital: n0(o.hospital), insumos: n0(o.insumos), otros: n0(o.otros), precioPropuesto: n0(o.precioPropuesto) };
+}
+
+export function renglonesPorHospital(args: {
+  hospitales: HospitalFicha[];
+  honorarios: number | null;
+  porcentajes: Porcentajes;
+  equipoQuirurgico: Array<{ rol: string }>;
+  costos: Record<string, unknown> | null | undefined;
+  precios: Record<string, number | null>;
+}): Renglon[] {
+  const roles = args.equipoQuirurgico.map((e) => sinAcentos(e.rol));
+  return args.hospitales.map((h) => {
+    const c = costosDe(args.costos?.[h.nombre]);
+    const precioActual = h.serviceRate ? (args.precios[h.serviceRate] ?? null) : null;
+    const faltan: string[] = [];
+    if (args.honorarios == null) faltan.push("Honorarios del cirujano");
+    if (c.hospital == null) faltan.push("Hospital");
+    if (c.insumos == null) faltan.push("Insumos");
+    const equipo = ROLES_COSTO.map(({ clave, rol }) => {
+      const aplica = roles.some((r) => PALABRAS_ROL[clave].test(r));
+      const porcentaje = args.porcentajes[clave];
+      if (aplica && porcentaje == null) faltan.push(`Porcentaje de ${rol.toLowerCase()} (lo define dirección)`);
+      const monto = aplica && porcentaje != null && args.honorarios != null ? Math.round((args.honorarios * porcentaje) / 100) : aplica ? null : 0;
+      return { clave, rol, aplica, porcentaje, monto };
+    });
+    const costo = (args.honorarios ?? 0) + (c.hospital ?? 0) + (c.insumos ?? 0) + (c.otros ?? 0) + equipo.reduce((t, e) => t + (e.monto ?? 0), 0);
+    const total = c.precioPropuesto ?? precioActual;
+    if (total == null) faltan.push("Precio de Lymbika");
+    const completo = !faltan.length;
+    const margen = completo && total != null ? total - costo : null;
+    const margenPct = margen != null && total ? Math.round((margen / total) * 1000) / 10 : null;
+    let aviso: string | null = null;
+    // Solo con un precio publicado: si no alcanza o Lymbika propone otro, decide dirección.
+    if (completo && precioActual != null && (precioActual < costo || (c.precioPropuesto != null && c.precioPropuesto !== precioActual)))
+      aviso = `Precio actual ${pesosTxt(precioActual)} / precio propuesto ${pesosTxt(c.precioPropuesto ?? costo)}. Costo interno ${pesosTxt(costo)}.`;
+    return {
+      nombre: h.nombre,
+      hospital: h.hospital ?? null,
+      estado: h.estado,
+      serviceRate: h.serviceRate ?? null,
+      aprobado: Boolean(h.aprobadoEn),
+      precioActual,
+      precioPropuesto: c.precioPropuesto,
+      total,
+      honorarios: args.honorarios,
+      costos: c,
+      equipo,
+      costo,
+      margen,
+      margenPct,
+      faltan,
+      aviso,
+    };
+  });
 }
 
 // ── Perfil del médico ──────────────────────────────────────────────────────────────────────

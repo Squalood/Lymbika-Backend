@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   PLANTILLAS,
   aEstudio,
-  cuadre,
+  renglonesPorHospital,
   edadEn,
   formatoDe,
   hospitalDeConceptos,
@@ -101,12 +101,32 @@ describe("hospitales, formatos, precio y perfil", () => {
     expect(formatoDe([{ clave: "nota_posquirurgica", nombre: "Nota", archivo: "x.pdf", autorizado: true }], "nota_posquirurgica").estado).toBe("autorizado");
   });
 
-  it("nunca cambia el precio: si no cuadra, aviso «precio actual / precio propuesto»", () => {
-    expect(cuadre(149999, 60000, { hospital: 50000 }, null).completo).toBe(false);
-    expect(cuadre(149999, 60000, { hospital: 50000, insumos: 20000 }, null)).toMatchObject({ cuadra: true, aviso: null, costo: 130000 });
-    const c = cuadre(149999, 80000, { hospital: 60000, insumos: 25000 }, 175000);
-    expect(c.cuadra).toBe(false);
-    expect(c.aviso).toMatch(/^Precio actual \$149,999 \/ precio propuesto \$175,000\. Costo interno \$165,000\.$/);
+  it("un renglón por hospital: el precio publicado queda en su hospital; los demás necesitan todos sus costos", () => {
+    const base = {
+      hospitales: [
+        { nombre: "Star Médica", hospital: "h-star", estado: "confirmado" as const, fuente: "concepto", serviceRate: "rate-star" },
+        { nombre: "Hospital EMA", hospital: "h-ema", estado: "por_confirmar" as const, fuente: "medico" },
+        { nombre: "UME", hospital: null, estado: "por_confirmar" as const, fuente: "medico" },
+      ],
+      honorarios: 80000,
+      porcentajes: { primerAyudante: null, segundoAyudante: null, anestesiologo: null },
+      equipoQuirurgico: [{ rol: "Primer ayudante" }, { rol: "Anestesiólogo" }],
+      costos: { "Star Médica": { hospital: 30000, insumos: 15000 }, "Hospital EMA": { hospital: 35000, insumos: 15000, precioPropuesto: 169999 } },
+      precios: { "rate-star": 149999 },
+    };
+    const sinPct = renglonesPorHospital(base);
+    expect(sinPct.map((r) => r.nombre)).toEqual(["Star Médica", "Hospital EMA", "UME"]);
+    // No se supone el porcentaje: falta y no hay margen.
+    expect(sinPct[0].faltan).toEqual(["Porcentaje de primer ayudante (lo define dirección)", "Porcentaje de anestesiólogo (lo define dirección)"]);
+    expect(sinPct[0].margen).toBeNull();
+    expect(sinPct[2].faltan).toEqual(["Hospital", "Insumos", "Porcentaje de primer ayudante (lo define dirección)", "Porcentaje de anestesiólogo (lo define dirección)", "Precio de Lymbika"]);
+    const con = renglonesPorHospital({ ...base, porcentajes: { primerAyudante: 20, segundoAyudante: null, anestesiologo: 25 } });
+    // Star: 80,000 + 30,000 + 15,000 + 16,000 (20 %) + 20,000 (25 %) = 161,000; segundo ayudante no lo pidió (0).
+    expect(con[0]).toMatchObject({ costo: 161000, total: 149999, precioActual: 149999, margen: -11001, faltan: [] });
+    expect(con[0].equipo.find((e) => e.clave === "segundoAyudante")).toMatchObject({ aplica: false, monto: 0 });
+    expect(con[0].aviso).toBe("Precio actual $149,999 / precio propuesto $161,000. Costo interno $161,000.");
+    // EMA: sin precio publicado; total = precio de Lymbika, sin aviso de precio actual.
+    expect(con[1]).toMatchObject({ costo: 166000, total: 169999, precioActual: null, margen: 3999, aviso: null, faltan: [] });
   });
 
   it("perfil por especialidad", () => {
@@ -136,6 +156,18 @@ describe("indicaciones médicas: avisan sin cambiar nada", () => {
     // No cambia nada de lo escrito.
     expect(i.medicamentos[1].duracion).toBe("");
     expect(i.medicamentos[3].dosis).toBe("40 cucharadas");
+  });
+
+  it("reconoce marca + genérico y marca + marca; lo desconocido dice «No pude revisar»", () => {
+    const m = (nombre: string, duracion = "48 horas") => ({ nombre, dosis: "40 mg", via: "IV", frecuencia: "cada 12 horas", duracion });
+    const av = (meds: any[]) => avisosIndicaciones(limpiarIndicaciones({ ...base, medicamentos: meds }), "Negadas");
+    expect(av([m("Dynastat"), m("Ketorolaco")])).toEqual([{ tipo: "aine_doble", texto: "Dos antiinflamatorios juntos: Dynastat (parecoxib) y Ketorolaco." }]);
+    expect(av([m("Dynastat"), m("Voltaren 75")])[0].texto).toBe("Dos antiinflamatorios juntos: Dynastat (parecoxib) y Voltaren 75 (diclofenaco).");
+    expect(av([m("Dolac"), m("Supradol")])[0].texto).toBe("El mismo antiinflamatorio dos veces: Dolac (ketorolaco) y Supradol (ketorolaco).");
+    expect(av([m("Keflin", "")])[0]).toMatchObject({ tipo: "antibiotico_sin_duracion", texto: "Keflin (cefalotina): antibiótico sin duración." });
+    expect(av([m("Xyzetol")])).toEqual([{ tipo: "no_revisado", texto: "No pude revisar: Xyzetol. No está en la lista de medicamentos que reconozco; revísalo tú." }]);
+    // «Amoxicilina con ácido clavulánico» no se confunde con amoxicilina sola; Tempra se reconoce y no avisa.
+    expect(av([m("Augmentin"), m("Tempra")])).toEqual([]);
   });
 
   it("texto cortado y nada que avisar cuando todo está completo", () => {

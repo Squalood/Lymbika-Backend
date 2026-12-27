@@ -20,7 +20,11 @@ import {
   PLANTILLAS,
   aEstudio,
   ETIQUETA,
-  cuadre,
+  costosDe,
+  porcentajesDe,
+  renglonesPorHospital,
+  hospitalDeConceptos,
+  type HospitalFicha,
   edadEn,
   estadoDeEstudio,
   formatoDe,
@@ -39,6 +43,7 @@ import {
 } from "../utils/paquete";
 import { avisosIndicaciones, limpiarIndicaciones, textoIndicaciones } from "../utils/indicaciones";
 import { TEXTO_QUITADO, quitarListo as quitarListoComun } from "../utils/listo";
+import { REVISADA as LISTA_MEDICAMENTOS_REVISADA } from "../utils/medicamentos";
 
 const UID = "api::paquete-cirugia.paquete-cirugia" as any;
 const RATE = "api::service-rate.service-rate" as any;
@@ -115,8 +120,13 @@ export default ({ strapi }) => {
   /** La plantilla del procedimiento guardada; si no existe y está en el código, la crea. */
   async function plantilla(servicio: any) {
     const [p] = await strapi.documents(UID).findMany({ filters: { esPlantilla: true, medicalService: { documentId: servicio.documentId } } as any, limit: 1 });
-    if (p) return p;
     const base = plantillaDe(servicio.slug);
+    if (p) {
+      // Documentos que se agregaron a la plantilla del código después de guardarla: se suman, sin tocar los aprobados.
+      const faltan = (base?.documentos ?? []).filter((d) => !(p.documentos ?? []).some((x: any) => x.clave === d.clave));
+      if (!faltan.length) return p;
+      return strapi.documents(UID).update({ documentId: p.documentId, data: { documentos: [...(p.documentos ?? []), ...faltan] } as any });
+    }
     if (!base) return null;
     const hospitales = await strapi.db.query("api::hospital.hospital").findMany({ select: ["documentId", "hospitalName"], limit: 200 });
     return strapi.documents(UID).create({
@@ -141,14 +151,47 @@ export default ({ strapi }) => {
     plantilla: { fields: ["documentId", "nombre", "requisitos", "documentos", "hospitales"] },
   };
 
-  /** Lo que la pantalla ve: lo del service-rate se lee de ahí, no se copia. */
-  function vistaFicha(f: any, a: Acceso) {
+  /** Precios publicados de los service-rate de la ficha (el suyo y los que se crearon por hospital). */
+  async function preciosDe(f: any): Promise<Record<string, number | null>> {
+    const ids = [...new Set([f.serviceRate?.documentId, ...(f.hospitales ?? []).map((h: any) => h.serviceRate)].filter(Boolean))];
+    if (!ids.length) return {};
+    const filas = await strapi.db.query(RATE).findMany({ where: { documentId: { $in: ids } }, select: ["documentId", "price"] });
+    return Object.fromEntries(filas.map((r: any) => [r.documentId, r.price != null ? Number(r.price) : null]));
+  }
+
+  /** Porcentajes del equipo quirúrgico de la plantilla (campo privado: no sale en `populate`). */
+  async function porcentajesDeFicha(f: any) {
+    const id = f.esPlantilla ? f.documentId : f.plantilla?.documentId;
+    if (!id) return porcentajesDe(null);
+    const fila = await strapi.db.query(UID).findOne({ where: { documentId: id }, select: ["costosLymbika"] });
+    return porcentajesDe(fila?.costosLymbika?.porcentajes);
+  }
+
+  /** Renglones por hospital con su costo, total y margen (ver `renglonesPorHospital`). */
+  async function renglones(f: any) {
+    return renglonesPorHospital({
+      hospitales: (f.hospitales ?? []) as HospitalFicha[],
+      honorarios: f.honorarios != null ? Number(f.honorarios) : null,
+      porcentajes: await porcentajesDeFicha(f),
+      equipoQuirurgico: f.equipoQuirurgico ?? [],
+      costos: f.costosLymbika && typeof f.costosLymbika === "object" ? f.costosLymbika : null,
+      precios: await preciosDe(f),
+    });
+  }
+
+  /**
+   * Lo que la pantalla ve: lo del service-rate se lee de ahí, no se copia. Costos, margen y
+   * porcentajes solo el equipo; el cirujano ve sus honorarios y el total de cada hospital.
+   */
+  async function vistaFicha(f: any, a: Acceso) {
     const rate = f.serviceRate;
     const base: Requisito[] = f.esPlantilla ? (f.requisitos ?? []) : (f.plantilla?.requisitos ?? []);
     const requisitos = f.esPlantilla ? base : requisitosDelPaquete(base, f.requisitos as Diferencias);
     const precioActual = rate?.price != null ? Number(rate.price) : null;
-    const c = cuadre(precioActual, f.honorarios != null ? Number(f.honorarios) : null, f.costosLymbika, f.precioPropuesto != null ? Number(f.precioPropuesto) : null);
-    const internos = a.equipo || (a.doctor && f.doctor?.documentId === a.doctor.documentId && !a.doctor.asistente);
+    const esDueno = Boolean(a.doctor && f.doctor?.documentId === a.doctor.documentId && !a.doctor.asistente);
+    const filas = f.esPlantilla ? [] : await renglones(f);
+    const porcentajes = a.equipo ? await porcentajesDeFicha(f) : null;
+    const faltanCostos = [...new Set(filas.flatMap((r) => r.faltan.map((x) => `${r.nombre}: ${x}`)))];
     return {
       documentId: f.documentId,
       nombre: f.nombre ?? f.nuevo?.nombre ?? rate?.package_label ?? f.medicalService?.name ?? null,
@@ -159,6 +202,8 @@ export default ({ strapi }) => {
       publicado: rate
         ? { documentId: rate.documentId, precio: precioActual, paquete: rate.package_label ?? null, incluye: (rate.items ?? []).map((i: any) => i.text).filter(Boolean), noIncluye: (rate.noIncluye ?? []).map((i: any) => i.text).filter(Boolean) }
         : null,
+      // El precio publicado no dice de qué hospital es: el equipo lo asigna antes de aprobar.
+      precioSinHospital: Boolean(rate && !(f.hospitales ?? []).some((h: any) => h.serviceRate === rate.documentId)),
       nuevo: f.nuevo ?? null,
       hospitales: f.hospitales ?? f.plantilla?.hospitales ?? [],
       requisitos,
@@ -167,8 +212,15 @@ export default ({ strapi }) => {
       equipoQuirurgico: f.equipoQuirurgico ?? [],
       equipoInsumos: f.equipoInsumos ?? [],
       seguimiento: f.seguimiento ?? [],
-      // Honorarios y costos: solo el cirujano dueño y el equipo. Nunca salen a la página.
-      ...(internos ? { honorarios: f.honorarios != null ? Number(f.honorarios) : null, costosLymbika: f.costosLymbika ?? null, precioPropuesto: f.precioPropuesto != null ? Number(f.precioPropuesto) : null, cuadre: c } : {}),
+      ...(a.equipo
+        ? { honorarios: f.honorarios != null ? Number(f.honorarios) : null, renglones: filas, porcentajes, faltanCostos }
+        : esDueno
+          ? {
+              honorarios: f.honorarios != null ? Number(f.honorarios) : null,
+              // Al cirujano: hospital, total y si ya se aprobó; sin costos de Lymbika ni margen.
+              renglones: filas.map((r) => ({ nombre: r.nombre, estado: r.estado, aprobado: r.aprobado, total: r.total, precioActual: r.precioActual, serviceRate: r.serviceRate })),
+            }
+          : {}),
       enviadoEn: f.enviadoEn ?? null,
       aprobadoEn: f.aprobadoEn ?? null,
       motivoRechazo: f.motivoRechazo ?? null,
@@ -198,8 +250,11 @@ export default ({ strapi }) => {
     }
   }
 
-  /** Una decisión de dirección por ficha y por aviso (si el aviso cambia, sale otra). */
-  async function avisarPrecio(f: any, aviso: string, autorId: number) {
+  /** La tarea lleva la ruta de la pantalla de revisión; el panel del equipo la vuelve botón. */
+  const rutaRevisar = (id: string) => `Abrir: /dashboard/asistente/paquetes/revisar/${id}`;
+
+  /** Una decisión de dirección por ficha, hospital y aviso (si el aviso cambia, sale otra). */
+  async function avisarPrecio(f: any, hospital: string, aviso: string, autorId: number) {
     try {
       const direccion = await strapi.db.query(USER).findOne({ where: { nivelEquipo: "direccion", blocked: { $ne: true } }, select: ["id"], orderBy: { id: "asc" } });
       const huella = [...aviso].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
@@ -207,13 +262,13 @@ export default ({ strapi }) => {
       await crearTareaServidor(
         strapi,
         {
-          titulo: `Decisión de precio: ${nombre}${f.doctor?.doctorName ? ` (${f.doctor.doctorName})` : ""}. ${aviso}`.slice(0, 200),
+          titulo: `Decisión de precio: ${nombre} en ${hospital}${f.doctor?.doctorName ? ` (${f.doctor.doctorName})` : ""}. ${aviso}`.slice(0, 200),
           tipo: "decision_direccion",
           origen: "medico",
           prioridad: "normal",
           vencimiento: sumarDias(hoyLocal(), 2),
-          motivo: `${aviso} El precio publicado no cambia hasta que dirección lo apruebe en el paquete.`,
-          opKey: `paquete:${f.documentId}:precio:${huella}`,
+          motivo: `${aviso} El precio publicado no cambia hasta que dirección lo apruebe en el paquete. ${rutaRevisar(f.documentId)}`,
+          opKey: `paquete:${f.documentId}:precio:${hospital}:${huella}`.slice(0, 200),
           responsableFijoId: direccion?.id ?? null,
           autorId,
           minutos: 10,
@@ -250,7 +305,12 @@ export default ({ strapi }) => {
     const servicio = await servicioPorSlugOId(rate?.medical_service?.documentId ?? caso.medical_service?.documentId);
     if (!servicio) return { requisitos: [], ficha: null, plantillaDoc: null, documentos: [] };
     const p = await plantilla(servicio);
-    const [ficha] = rate ? await strapi.documents(UID).findMany({ filters: { serviceRate: { documentId: rate.documentId }, esPlantilla: false } as any, limit: 1 }) : [null];
+    // La ficha del precio del caso: la de ese service-rate o la que lo creó para un hospital.
+    const ficha = rate
+      ? ((await strapi.documents(UID).findMany({ filters: { esPlantilla: false, medicalService: { documentId: servicio.documentId } } as any, populate: { serviceRate: { fields: ["documentId"] } } as any, limit: 200 })) as any[]).find(
+          (f) => f.serviceRate?.documentId === rate.documentId || (f.hospitales ?? []).some((h: any) => h.serviceRate === rate.documentId),
+        ) ?? null
+      : null;
     const base: Requisito[] = p?.requisitos ?? [];
     return { requisitos: requisitosDelPaquete(base, ficha?.requisitos), ficha: ficha ?? null, plantillaDoc: p, documentos: ficha?.documentos ?? p?.documentos ?? [] };
   }
@@ -331,13 +391,16 @@ export default ({ strapi }) => {
     const edad = edadEn(caso.fechaNacimiento, hoy);
     const reqs = requisitosDelCaso(requisitos, estudios, edad);
     const formatos = caso.hospital?.formatos ?? null;
-    const docs = (documentos as Array<{ clave: string; nombre: string }>).map((d) => {
+    const docs = (documentos as Array<{ clave: string; nombre: string; origen?: string; plantillaAprobadaEn?: string | null }>).map((d) => {
       const guardado = (Array.isArray(consulta?.documentos) ? consulta.documentos : []).find((x: any) => x?.clave === d.clave) ?? null;
       const f = caso.hospital ? formatoDe(formatos, d.clave) : { estado: "falta_formato" as const, formato: null };
+      // Consentimiento y resumen clínico: plantilla de Lymbika que aprueba dirección médica; no del hospital.
+      const deLymbika = d.origen === "lymbika";
       return {
         clave: d.clave,
         nombre: d.nombre,
-        formato: caso.hospital ? f.estado : "sin_hospital",
+        origen: deLymbika ? "lymbika" : "hospital",
+        formato: deLymbika ? (d.plantillaAprobadaEn ? "autorizado" : "plantilla_pendiente") : caso.hospital ? f.estado : "sin_hospital",
         codigo: f.formato?.codigo ?? null,
         estado: guardado ? (guardado.firmadoEn ? "listo" : "borrador") : "falta",
         datos: guardado?.datos ?? null,
@@ -372,6 +435,8 @@ export default ({ strapi }) => {
         actualizado: r.estudio?.updatedAt ?? null,
       })),
       documentos: docs,
+      // La lista de marcas y sustancias de los avisos aún no la revisa dirección médica.
+      listaMedicamentosRevisada: LISTA_MEDICAMENTOS_REVISADA,
       consulta: consulta ? { documentId: consulta.documentId, folio: consulta.folio, alergias: consulta.alergias ?? null } : null,
       listo: caso.listoParaOperarEn ? { en: caso.listoParaOperarEn, por: caso.listoParaOperarPor ? nombreDeUsuario(caso.listoParaOperarPor) : null } : null,
       faltanParaListo: faltan,
@@ -387,10 +452,10 @@ export default ({ strapi }) => {
       const a = await acceso(ctx);
       if (!a) return;
       if (!a.doctor) {
-        ctx.body = { data: { perfil: null, especialidad: null, corregido: false, equipo: true } };
+        ctx.body = { data: { perfil: null, especialidad: null, corregido: false, equipo: true, direccion: a.direccion, direccionMedica: a.direccionMedica } };
         return;
       }
-      ctx.body = { data: { ...(await perfilDelDoctor(a.doctor.documentId, a.userId)), equipo: a.equipo } };
+      ctx.body = { data: { ...(await perfilDelDoctor(a.doctor.documentId, a.userId)), equipo: a.equipo, direccion: a.direccion, direccionMedica: a.direccionMedica } };
     },
 
     /** Dirección corrige el perfil que sale de la especialidad (null = volver al de la especialidad). */
@@ -423,7 +488,7 @@ export default ({ strapi }) => {
       const p = await plantilla(servicio);
       if (!p) return ctx.notFound("Esta cirugía aún no tiene plantilla de Lymbika.");
       const [f] = await strapi.documents(UID).findMany({ filters: { documentId: p.documentId } as any, populate: POP_FICHA as any, limit: 1 });
-      ctx.body = { data: vistaFicha(f, a) };
+      ctx.body = { data: await vistaFicha(f, a) };
     },
 
     /** Contenido del protocolo: lo configura y aprueba dirección médica. */
@@ -466,7 +531,8 @@ export default ({ strapi }) => {
           populate: { doctor: { fields: ["documentId", "doctorName"] }, items: true } as any,
           limit: 50,
         });
-        const fichas = await strapi.documents(UID).findMany({ filters: { serviceRate: { documentId: { $in: rates.map((r: any) => r.documentId) } } } as any, fields: ["documentId", "estado"] as any, populate: { serviceRate: { fields: ["documentId"] } } as any, limit: 100 });
+        const fichas = await strapi.documents(UID).findMany({ filters: { esPlantilla: false, medicalService: { documentId: servicio.documentId } } as any, fields: ["documentId", "estado", "hospitales"] as any, populate: { serviceRate: { fields: ["documentId"] } } as any, limit: 200 });
+        const fichaDe = (rateId: string) => fichas.find((f: any) => f.serviceRate?.documentId === rateId || (f.hospitales ?? []).some((h: any) => h.serviceRate === rateId))?.documentId ?? null;
         out.push({
           cirugia: { documentId: servicio.documentId, nombre: servicio.name, slug: servicio.slug, plantilla: pl.nombre },
           precios: rates
@@ -479,7 +545,7 @@ export default ({ strapi }) => {
               deLymbika: !r.doctor,
               suyo: Boolean(r.doctor && r.doctor.documentId === a.doctor?.documentId),
               conceptos: (r.items ?? []).map((i: any) => i.text).filter(Boolean),
-              ficha: fichas.find((f: any) => f.serviceRate?.documentId === r.documentId)?.documentId ?? null,
+              ficha: fichaDe(r.documentId),
             })),
         });
       }
@@ -495,7 +561,7 @@ export default ({ strapi }) => {
         filtros.doctor = { documentId: a.doctor!.documentId };
       } else if (ctx.query?.estado) filtros.estado = String(ctx.query.estado);
       const filas = await strapi.documents(UID).findMany({ filters: filtros, populate: POP_FICHA as any, sort: ["updatedAt:desc"], limit: 100 });
-      ctx.body = { data: filas.map((f: any) => vistaFicha(f, a)) };
+      ctx.body = { data: await Promise.all(filas.map((f: any) => vistaFicha(f, a))) };
     },
 
     async ver(ctx) {
@@ -504,7 +570,7 @@ export default ({ strapi }) => {
       const f = await fichaVisible(a, ctx.params.id);
       if (!f) return ctx.notFound("Paquete no encontrado.");
       if (!a.equipo && !f.esPlantilla && !(await esCirujano(a))) return ctx.forbidden("Los paquetes completos son para cirujanos.");
-      ctx.body = { data: vistaFicha(f, a) };
+      ctx.body = { data: await vistaFicha(f, a) };
     },
 
     /**
@@ -529,14 +595,20 @@ export default ({ strapi }) => {
         if (!a.equipo && rate.doctor?.documentId !== a.doctor!.documentId) rate = null; // el de Lymbika solo sirve de punto de partida
       }
       if (rate) {
-        const [previa] = await strapi.documents(UID).findMany({ filters: { serviceRate: { documentId: rate.documentId } } as any, populate: POP_FICHA as any, limit: 1 });
+        // Una ficha por precio: la de ese service-rate o la que lo creó para un hospital.
+        const delServicio = await strapi.documents(UID).findMany({ filters: { esPlantilla: false, medicalService: { documentId: servicio.documentId } } as any, populate: POP_FICHA as any, limit: 200 });
+        const previa = delServicio.find((f: any) => f.serviceRate?.documentId === rate.documentId || (f.hospitales ?? []).some((h: any) => h.serviceRate === rate.documentId));
         if (previa) {
-          ctx.body = { data: vistaFicha(previa, a) };
+          ctx.body = { data: await vistaFicha(previa, a) };
           return;
         }
       }
       const hospitales = await strapi.db.query("api::hospital.hospital").findMany({ select: ["documentId", "hospitalName"], limit: 200 });
-      const propuestos = proponerHospitales((rate?.items ?? []).map((i: any) => i.text), (servicio.hospitals ?? []).map((h: any) => h.hospitalName), rate ? [] : (p.hospitales ?? []).map((h: any) => h.nombre), hospitales);
+      const conceptos = (rate?.items ?? []).map((i: any) => i.text);
+      const propuestos: HospitalFicha[] = proponerHospitales(conceptos, (servicio.hospitals ?? []).map((h: any) => h.hospitalName), rate ? [] : (p.hospitales ?? []).map((h: any) => h.nombre), hospitales);
+      // El precio publicado queda solo en el hospital que nombra su concepto; si no nombra ninguno, lo asigna el equipo.
+      const delPrecio = rate ? hospitalDeConceptos(conceptos) : null;
+      for (const h of propuestos) if (delPrecio && h.nombre === delPrecio && h.fuente === "concepto") h.serviceRate = rate.documentId;
       const doctorId = a.doctor && !a.doctor.asistente ? a.doctor.documentId : (typeof body.doctor === "string" && ID.test(body.doctor) ? body.doctor : null);
       const f = await strapi.documents(UID).create({
         data: {
@@ -552,7 +624,7 @@ export default ({ strapi }) => {
         } as any,
       });
       const [completa] = await strapi.documents(UID).findMany({ filters: { documentId: f.documentId } as any, populate: POP_FICHA as any, limit: 1 });
-      ctx.body = { data: vistaFicha(completa, a) };
+      ctx.body = { data: await vistaFicha(completa, a) };
     },
 
     /**
@@ -572,16 +644,28 @@ export default ({ strapi }) => {
       if (esDueno || a.equipo) {
         if (Array.isArray(b.hospitales)) {
           const fichas = await strapi.db.query("api::hospital.hospital").findMany({ select: ["documentId", "hospitalName"], limit: 200 });
-          datos.hospitales = b.hospitales
+          const previos: HospitalFicha[] = f.hospitales ?? [];
+          const elegidos: HospitalFicha[] = b.hospitales
             .slice(0, 10)
             .map((h: any) => {
               const ficha = fichas.find((x: any) => x.documentId === h?.hospital) ?? fichas.find((x: any) => x.hospitalName === h?.nombre);
               const nombre = ficha?.hospitalName ?? txt(h?.nombre, 120);
               if (!nombre) return null;
-              // El médico elige; confirmar el enlace con el precio es del equipo.
-              return { nombre, hospital: ficha?.documentId ?? null, estado: a.equipo && h?.estado === "confirmado" ? "confirmado" : "por_confirmar", fuente: a.equipo ? (h?.fuente ?? "medico") : "medico" };
+              const previo = previos.find((x) => x.nombre === nombre);
+              // El médico elige; confirmar el hospital es del equipo. El precio y la aprobación de cada renglón se conservan.
+              return {
+                nombre,
+                hospital: ficha?.documentId ?? null,
+                estado: a.equipo ? (h?.estado === "confirmado" ? "confirmado" : "por_confirmar") : (previo?.estado ?? "por_confirmar"),
+                fuente: previo?.fuente ?? (a.equipo ? "equipo" : "medico"),
+                serviceRate: previo?.serviceRate ?? null,
+                aprobadoEn: previo?.aprobadoEn ?? null,
+              };
             })
             .filter(Boolean);
+          // Un renglón con precio publicado no se borra: el precio sigue en la página.
+          for (const h of previos) if (h.serviceRate && !elegidos.some((x) => x.nombre === h.nombre)) elegidos.push(h);
+          datos.hospitales = elegidos;
         }
         if (b.requisitos && typeof b.requisitos === "object") {
           const base: Requisito[] = f.plantilla?.requisitos ?? [];
@@ -596,15 +680,33 @@ export default ({ strapi }) => {
       if (esDueno && "honorarios" in b) datos.honorarios = num(b.honorarios);
       if (a.equipo) {
         if (Array.isArray(b.equipoInsumos)) datos.equipoInsumos = listaTxt(b.equipoInsumos);
-        if (b.costosLymbika && typeof b.costosLymbika === "object") datos.costosLymbika = { hospital: num(b.costosLymbika.hospital), insumos: num(b.costosLymbika.insumos), otros: num(b.costosLymbika.otros) };
-        if ("precioPropuesto" in b) datos.precioPropuesto = num(b.precioPropuesto);
+        // Costos y precio de Lymbika por hospital: { "Star Médica": { hospital, insumos, otros, precioPropuesto } }.
+        if (b.costos && typeof b.costos === "object") {
+          const nombres = ((datos.hospitales ?? f.hospitales ?? []) as HospitalFicha[]).map((h) => h.nombre);
+          const actuales = f.costosLymbika && typeof f.costosLymbika === "object" ? { ...f.costosLymbika } : {};
+          for (const [nombre, c] of Object.entries(b.costos as Record<string, any>)) {
+            if (!nombres.includes(nombre) || !c || typeof c !== "object") continue;
+            actuales[nombre] = costosDe({ ...costosDe(actuales[nombre]), ...Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v === null || v === "" ? null : num(v)])) });
+          }
+          datos.costosLymbika = actuales;
+        }
+        // El precio publicado sin hospital en sus conceptos: el equipo dice de cuál es (uno solo).
+        if (typeof b.precioDeHospital === "string" && f.serviceRate) {
+          const lista: HospitalFicha[] = (datos.hospitales ?? f.hospitales ?? []).map((h: HospitalFicha) => ({ ...h }));
+          if (!lista.some((h) => h.nombre === b.precioDeHospital)) return ctx.badRequest("Ese hospital no está en el paquete.");
+          for (const h of lista) {
+            if (h.serviceRate === f.serviceRate.documentId) h.serviceRate = null;
+            if (h.nombre === b.precioDeHospital) h.serviceRate = f.serviceRate.documentId;
+          }
+          datos.hospitales = lista;
+        }
       } else if (Array.isArray(b.equipoInsumos)) datos.equipoInsumos = listaTxt(b.equipoInsumos); // lo que el médico pide; Lymbika le pone costo
       if (f.estado === "rechazado" && esDueno) datos.estado = "borrador";
       await strapi.documents(UID).update({ documentId: f.documentId, data: datos });
       const [nuevo] = await strapi.documents(UID).findMany({ filters: { documentId: f.documentId } as any, populate: POP_FICHA as any, limit: 1 });
-      const vista: any = vistaFicha(nuevo, a);
-      // Costos que no cuadran con el precio publicado: decisión de dirección, nunca un cambio de precio.
-      if (nuevo.serviceRate && vista.cuadre?.aviso) await avisarPrecio(nuevo, vista.cuadre.aviso, a.userId);
+      const vista: any = await vistaFicha(nuevo, a);
+      // Costos que no cuadran con un precio publicado: decisión de dirección, nunca un cambio de precio.
+      for (const r of await renglones(nuevo)) if (r.aviso) await avisarPrecio(nuevo, r.nombre, r.aviso, a.userId);
       ctx.body = { data: vista };
     },
 
@@ -626,7 +728,7 @@ export default ({ strapi }) => {
           tipo: "cotizacion",
           vencimiento: sumarDias(hoy, 3),
           origen: "medico",
-          motivo: `Hospitales: ${(f.hospitales ?? []).map((h: any) => h.nombre).join(", ")}. Los honorarios están en la ficha interna.`,
+          motivo: `Hospitales: ${(f.hospitales ?? []).map((h: any) => h.nombre).join(", ")}. Captura hospital, insumos y equipo quirúrgico de cada uno; dirección aprueba. ${rutaRevisar(f.documentId)}`,
           opKey: `paquete:${f.documentId}:lymbika:${f.enviadoEn ? Date.parse(f.enviadoEn) : 0}`.slice(0, 200),
           autorId: a.userId,
         },
@@ -636,9 +738,9 @@ export default ({ strapi }) => {
     },
 
     /**
-     * Dirección aprueba o rechaza. Aprobar un paquete nuevo crea su service-rate (el paciente ve
-     * solo el total). Un precio publicado solo cambia con `cambiarPrecio: true` de dirección y queda
-     * en bitácora.
+     * Dirección aprueba por hospital (por omisión, todos los que faltan). Un renglón con precio
+     * publicado se aprueba sin tocar el precio. Uno sin precio publicado necesita todos sus costos
+     * y el precio de Lymbika, y al aprobarse crea su service-rate (el paciente ve solo el total).
      */
     async aprobar(ctx) {
       const a = await acceso(ctx);
@@ -647,40 +749,122 @@ export default ({ strapi }) => {
       const f = await fichaVisible(a, ctx.params.id);
       if (!f || f.esPlantilla) return ctx.notFound("Paquete no encontrado.");
       if (f.estado !== "en_revision") return ctx.badRequest("El paquete no está en revisión.");
+      const vista: any = await vistaFicha(f, a);
+      if (vista.precioSinHospital) return ctx.badRequest("Primero indica de qué hospital es el precio publicado.");
       const b = ctx.request.body?.data ?? {};
-      if (b.aprobar === false) {
-        const motivo = txt(b.motivo, 500);
-        if (!motivo) return ctx.badRequest("Escribe por qué no se aprueba.");
-        await strapi.documents(UID).update({ documentId: f.documentId, data: { estado: "rechazado", motivoRechazo: motivo } as any });
-        ctx.body = { data: { estado: "rechazado" } };
-        return;
+      const pedidos: string[] | null = Array.isArray(b.hospitales) ? b.hospitales.map((x: unknown) => txt(x, 120)) : null;
+      const filas = (await renglones(f)).filter((r) => !r.aprobado && (!pedidos || pedidos.includes(r.nombre)));
+      if (!filas.length) return ctx.badRequest("No hay hospitales por aprobar.");
+      const incompletos = filas.filter((r) => !r.serviceRate && r.faltan.length);
+      if (incompletos.length) return ctx.badRequest(`Faltan costos: ${incompletos.map((r) => `${r.nombre} (${r.faltan.join(", ")})`).join("; ")}.`);
+      const base = f.serviceRate;
+      const incluye = f.nuevo?.incluye ?? (base?.items ?? []).map((i: any) => i.text).filter((t: string) => t && !/^paciente\s/i.test(t));
+      const noIncluye = f.nuevo?.noIncluye ?? (base?.noIncluye ?? []).map((i: any) => i.text).filter(Boolean);
+      const etiqueta = f.nuevo?.nombre ?? base?.package_label ?? null;
+      const ahora = new Date().toISOString();
+      const lista: HospitalFicha[] = (f.hospitales ?? []).map((h: HospitalFicha) => ({ ...h }));
+      const publicados: Array<{ hospital: string; serviceRate: string; precio: number }> = [];
+      for (const r of filas) {
+        const h = lista.find((x) => x.nombre === r.nombre)!;
+        if (!h.serviceRate) {
+          const nuevo = await strapi.documents(RATE).create({
+            data: {
+              medical_service: f.medicalService?.documentId,
+              ...(f.doctor?.documentId ? { doctor: f.doctor.documentId } : {}),
+              price: r.total,
+              package_label: etiqueta,
+              requiereCirugia: true,
+              items: [{ text: `Paciente ${r.nombre}` }, ...incluye.map((t: string) => ({ text: t }))],
+              noIncluye: noIncluye.map((t: string) => ({ text: t })),
+            } as any,
+          });
+          h.serviceRate = nuevo.documentId;
+          publicados.push({ hospital: r.nombre, serviceRate: nuevo.documentId, precio: r.total! });
+        }
+        h.aprobadoEn = ahora;
       }
-      const precioPropuesto = f.precioPropuesto != null ? Number(f.precioPropuesto) : null;
-      let rateId = f.serviceRate?.documentId ?? null;
-      let precioCambio: { de: number | null; a: number } | null = null;
-      if (!rateId) {
-        if (precioPropuesto == null) return ctx.badRequest("Falta el precio que pone Lymbika.");
-        const h = (f.hospitales ?? [])[0];
-        const r = await strapi.documents(RATE).create({
-          data: {
-            medical_service: f.medicalService?.documentId,
-            ...(f.doctor?.documentId ? { doctor: f.doctor.documentId } : {}),
-            price: precioPropuesto,
-            package_label: f.nuevo?.nombre ?? null,
-            requiereCirugia: true,
-            items: [...(h ? [{ text: `Paciente ${h.nombre}` }] : []), ...(f.nuevo?.incluye ?? []).map((t: string) => ({ text: t }))],
-            noIncluye: (f.nuevo?.noIncluye ?? []).map((t: string) => ({ text: t })),
-          } as any,
-        });
-        rateId = r.documentId;
-        await bitacora(a.userId, null, `Paquetes: dirección aprobó «${f.nuevo?.nombre ?? "paquete nuevo"}» y se publicó a $${precioPropuesto.toLocaleString("es-MX")}`, { serviceRate: rateId, precio: precioPropuesto }, `paquete:publicado:${f.documentId}`);
-      } else if (b.cambiarPrecio === true && precioPropuesto != null && precioPropuesto !== Number(f.serviceRate.price)) {
-        precioCambio = { de: f.serviceRate.price != null ? Number(f.serviceRate.price) : null, a: precioPropuesto };
-        await strapi.documents(RATE).update({ documentId: rateId, data: { price: precioPropuesto } as any });
-        await bitacora(a.userId, null, `Paquetes: dirección cambió el precio publicado de ${f.serviceRate.package_label ?? f.medicalService?.name ?? rateId} de $${precioCambio.de?.toLocaleString("es-MX") ?? "sin precio"} a $${precioPropuesto.toLocaleString("es-MX")}`, { serviceRate: rateId, precio: precioCambio }, `paquete:precio:${rateId}`);
+      const todos = lista.every((h) => h.aprobadoEn);
+      await strapi.documents(UID).update({
+        documentId: f.documentId,
+        data: { hospitales: lista, estado: todos ? "aprobado" : "en_revision", ...(todos ? { aprobadoPor: a.userId, aprobadoEn: ahora } : {}), motivoRechazo: null } as any,
+      });
+      await bitacora(
+        a.userId,
+        null,
+        `Paquetes: dirección aprobó ${etiqueta ?? f.medicalService?.name ?? "paquete"} en ${filas.map((r) => r.nombre).join(", ")}${publicados.length ? `; se publicó ${publicados.map((p) => `${p.hospital} a $${p.precio.toLocaleString("es-MX")}`).join(", ")}` : ""}`,
+        { aprobados: filas.map((r) => r.nombre), publicados },
+        `paquete:aprobado:${f.documentId}`,
+      );
+      ctx.body = { data: { estado: todos ? "aprobado" : "en_revision", publicados } };
+    },
+
+    /** «Pedir cambios»: vuelve al cirujano con el motivo. */
+    async pedirCambios(ctx) {
+      const a = await acceso(ctx);
+      if (!a) return;
+      if (!a.direccion) return ctx.forbidden("Solo dirección pide cambios.");
+      const f = await fichaVisible(a, ctx.params.id);
+      if (!f || f.esPlantilla) return ctx.notFound("Paquete no encontrado.");
+      if (f.estado !== "en_revision") return ctx.badRequest("El paquete no está en revisión.");
+      const motivo = txt(ctx.request.body?.data?.motivo, 500);
+      if (!motivo) return ctx.badRequest("Escribe qué cambios pides.");
+      await strapi.documents(UID).update({ documentId: f.documentId, data: { estado: "rechazado", motivoRechazo: motivo } as any });
+      await bitacora(a.userId, null, `Paquetes: dirección pidió cambios en ${f.serviceRate?.package_label ?? f.nuevo?.nombre ?? "paquete"}: ${motivo}`, { motivo }, `paquete:cambios:${f.documentId}`);
+      ctx.body = { data: { estado: "rechazado" } };
+    },
+
+    /**
+     * «Cambiar precio publicado», aparte de aprobar y con confirmación explícita: cambia el
+     * service-rate de un hospital y queda en bitácora con el antes y el después.
+     */
+    async cambiarPrecio(ctx) {
+      const a = await acceso(ctx);
+      if (!a) return;
+      if (!a.direccion) return ctx.forbidden("Solo dirección cambia un precio publicado.");
+      const f = await fichaVisible(a, ctx.params.id);
+      if (!f || f.esPlantilla) return ctx.notFound("Paquete no encontrado.");
+      const b = ctx.request.body?.data ?? {};
+      if (b.confirmar !== true) return ctx.badRequest("Confirma el cambio del precio publicado.");
+      const h = ((f.hospitales ?? []) as HospitalFicha[]).find((x) => x.nombre === txt(b.hospital, 120));
+      if (!h?.serviceRate) return ctx.badRequest("Ese hospital no tiene precio publicado.");
+      const precio = num(b.precio);
+      if (!precio || precio < 1000) return ctx.badRequest("Precio no válido.");
+      const actual = (await preciosDe(f))[h.serviceRate] ?? null;
+      if (actual === precio) return ctx.badRequest("Es el mismo precio.");
+      await strapi.documents(RATE).update({ documentId: h.serviceRate, data: { price: precio } as any });
+      await bitacora(
+        a.userId,
+        null,
+        `Paquetes: dirección cambió el precio publicado de ${f.serviceRate?.package_label ?? f.nuevo?.nombre ?? "paquete"} en ${h.nombre} de $${actual?.toLocaleString("es-MX") ?? "sin precio"} a $${precio.toLocaleString("es-MX")}`,
+        { serviceRate: h.serviceRate, hospital: h.nombre, precio: { de: actual, a: precio } },
+        `paquete:precio:${h.serviceRate}`,
+      );
+      ctx.body = { data: { hospital: h.nombre, de: actual, a: precio } };
+    },
+
+    /** Porcentajes del equipo quirúrgico sobre honorarios, por cirugía. Los define dirección; no hay valores supuestos. */
+    async porcentajes(ctx) {
+      const a = await acceso(ctx);
+      if (!a) return;
+      if (!a.direccion && !a.direccionMedica) return ctx.forbidden("Los porcentajes los define dirección.");
+      const servicio = await servicioPorSlugOId(ctx.params.servicio);
+      const p = servicio ? await plantilla(servicio) : null;
+      if (!p) return ctx.notFound("Plantilla no encontrada.");
+      const b = ctx.request.body?.data ?? {};
+      const guardado = (await strapi.db.query(UID).findOne({ where: { documentId: p.documentId }, select: ["costosLymbika"] }))?.costosLymbika ?? {};
+      const actuales = porcentajesDe(guardado.porcentajes);
+      for (const k of ["primerAyudante", "segundoAyudante", "anestesiologo"] as const) {
+        if (!(k in b)) continue;
+        const v = b[k] === null || b[k] === "" ? null : Number(b[k]);
+        if (v !== null && !(Number.isFinite(v) && v >= 0 && v <= 100)) return ctx.badRequest("Porcentaje entre 0 y 100.");
+        actuales[k] = v;
       }
-      await strapi.documents(UID).update({ documentId: f.documentId, data: { estado: "aprobado", serviceRate: rateId, aprobadoPor: a.userId, aprobadoEn: new Date().toISOString(), motivoRechazo: null } as any });
-      ctx.body = { data: { estado: "aprobado", serviceRate: rateId, precioCambio } };
+      await strapi.documents(UID).update({ documentId: p.documentId, data: { costosLymbika: { ...guardado, porcentajes: actuales } } as any });
+      await bitacora(a.userId, null, `Plantilla ${p.nombre}: porcentajes del equipo quirúrgico ${JSON.stringify(actuales)}`, { porcentajes: actuales }, `porcentajes:${p.documentId}`);
+      // Con los porcentajes ya puestos, los paquetes en revisión pueden dejar de cuadrar: aviso a dirección.
+      const enRevision = await strapi.documents(UID).findMany({ filters: { esPlantilla: false, estado: "en_revision", plantilla: { documentId: p.documentId } } as any, populate: POP_FICHA as any, limit: 200 });
+      for (const f of enRevision) for (const r of await renglones(f)) if (r.aviso) await avisarPrecio(f, r.nombre, r.aviso, a.userId);
+      ctx.body = { data: actuales };
     },
 
     // ── Caso ─────────────────────────────────────────────────────────────────────────────
@@ -844,7 +1028,8 @@ export default ({ strapi }) => {
       const { documentos } = await requisitosBase(caso);
       const d = (documentos as Array<{ clave: string; nombre: string }>).find((x) => x.clave === clave);
       if (!d) return ctx.notFound("Ese documento no es del paquete.");
-      if (clave !== "indicaciones_medicas") return ctx.badRequest("Este documento espera el formato autorizado del hospital.");
+      if (clave !== "indicaciones_medicas")
+        return ctx.badRequest((d as any).origen === "lymbika" ? "Plantilla pendiente de aprobar por dirección médica." : "Este documento espera el formato autorizado del hospital.");
       const b = ctx.request.body?.data ?? {};
       const firmar = b.firmar === true;
       if (firmar && !esSuCirujano(a, caso)) return ctx.forbidden("Firma el cirujano del caso.");
@@ -872,7 +1057,7 @@ export default ({ strapi }) => {
       if (i >= 0) lista[i] = doc;
       else lista.push(doc);
       await strapi.documents(CONSULTA).update({ documentId: consulta.documentId, data: { documentos: lista } as any });
-      ctx.body = { data: { ...doc, estado: doc.firmadoEn ? "listo" : "borrador", avisos: avisosIndicaciones(datos, consulta.alergias) } };
+      ctx.body = { data: { ...doc, estado: doc.firmadoEn ? "listo" : "borrador", avisos: avisosIndicaciones(datos, consulta.alergias), listaMedicamentosRevisada: LISTA_MEDICAMENTOS_REVISADA } };
     },
   };
 };

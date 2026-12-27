@@ -4,6 +4,8 @@
  * escrito. Decide el médico.
  */
 
+import { reconocer } from "./medicamentos";
+
 export type Medicamento = { nombre: string; dosis: string; via: string; frecuencia: string; duracion: string };
 export type Indicaciones = { dieta: string; soluciones: string[]; cuidados: string[]; medicamentos: Medicamento[] };
 
@@ -37,15 +39,8 @@ export function textoIndicaciones(i: Indicaciones): string {
 
 const sin = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-const AINE = ["ketorolaco", "diclofenaco", "ibuprofeno", "naproxeno", "meloxicam", "celecoxib", "etoricoxib", "parecoxib", "ketoprofeno", "dexketoprofeno", "indometacina", "piroxicam", "acido acetilsalicilico", "aspirina", "nimesulida", "lornoxicam"];
-const ANTIBIOTICO = [
-  "cefalotina", "cefazolina", "ceftriaxona", "cefuroxima", "cefalexina", "cefotaxima", "cefepima", "amoxicilina", "ampicilina", "dicloxacilina", "penicilina", "clindamicina",
-  "ciprofloxacino", "levofloxacino", "moxifloxacino", "metronidazol", "vancomicina", "gentamicina", "amikacina", "azitromicina", "claritromicina", "doxiciclina",
-  "trimetoprim", "sulfametoxazol", "meropenem", "imipenem", "ertapenem", "piperacilina", "linezolid", "nitrofurantoina",
-];
 const UNIDADES = /^(mg|g|gr|mcg|µg|ug|ml|mL|l|ui|u|meq|mg\/kg|mcg\/kg|gotas?|tabletas?|tab|capsulas?|cap|ampolletas?|amp|sobres?|puff|disparos?|%|aplicaci[oó]n(es)?|unidades?)$/i;
 
-const contiene = (nombre: string, lista: string[]) => lista.find((x) => sin(nombre).includes(x)) ?? null;
 
 /** ¿Termina como si se hubiera cortado? («cada», «por», «de», guion o paréntesis abierto). */
 function cortado(s: string): boolean {
@@ -67,15 +62,24 @@ function unidadRara(dosis: string): string | null {
   return UNIDADES.test(unidad) ? null : `unidad «${unidad}»`;
 }
 
-export type Aviso = { tipo: "alergias" | "aine_doble" | "antibiotico_sin_duracion" | "unidad" | "cortado"; texto: string };
+export type Aviso = { tipo: "alergias" | "aine_doble" | "antibiotico_sin_duracion" | "unidad" | "cortado" | "no_revisado"; texto: string };
+
+/** «Ketorolaco» o «Dynastat (parecoxib)»: así se nombra cada uno en el aviso. */
+const nombrar = (escrito: string, r: { sustancia: string; marca: string | null }) => (r.marca ? `${escrito.trim()} (${r.sustancia})` : escrito.trim());
 
 export function avisosIndicaciones(i: Indicaciones, alergias: string | null | undefined): Aviso[] {
   const avisos: Aviso[] = [];
   if (!alergias || !alergias.trim()) avisos.push({ tipo: "alergias", texto: "Alergias sin capturar." });
-  const aines = [...new Set(i.medicamentos.map((m) => contiene(m.nombre, AINE)).filter((x): x is string => Boolean(x)))];
-  if (aines.length >= 2) avisos.push({ tipo: "aine_doble", texto: `Dos antiinflamatorios juntos: ${aines.join(" y ")}.` });
-  for (const m of i.medicamentos) {
-    if (contiene(m.nombre, ANTIBIOTICO) && !m.duracion) avisos.push({ tipo: "antibiotico_sin_duracion", texto: `${m.nombre}: antibiótico sin duración.` });
+  const leidos = i.medicamentos.map((m) => ({ m, r: reconocer(m.nombre) }));
+  // Marca + genérico, marca + marca o el mismo dos veces: cuenta cada renglón que sea antiinflamatorio.
+  const aines = leidos.filter((x) => x.r?.grupo === "aine");
+  if (aines.length >= 2) {
+    const mismo = new Set(aines.map((x) => x.r!.sustancia)).size === 1;
+    avisos.push({ tipo: "aine_doble", texto: `${mismo ? "El mismo antiinflamatorio dos veces" : "Dos antiinflamatorios juntos"}: ${aines.map((x) => nombrar(x.m.nombre, x.r!)).join(" y ")}.` });
+  }
+  for (const { m, r } of leidos) {
+    if (!r) avisos.push({ tipo: "no_revisado", texto: `No pude revisar: ${m.nombre}. No está en la lista de medicamentos que reconozco; revísalo tú.` });
+    else if (r.grupo === "antibiotico" && !m.duracion) avisos.push({ tipo: "antibiotico_sin_duracion", texto: `${nombrar(m.nombre, r)}: antibiótico sin duración.` });
     const u = unidadRara(m.dosis);
     if (u) avisos.push({ tipo: "unidad", texto: `${m.nombre}: ${u}.` });
   }
