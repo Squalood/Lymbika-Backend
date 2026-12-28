@@ -39,7 +39,8 @@ export async function cargarConsultas(strapi: any, desdeIso: string, hastaIso: s
     strapi.db
       .query("api::consulta.consulta")
       .findMany({
-        where: { fecha: { $gte: desdeIso } },
+        // Las consultas de EJEMPLO (primera vez del médico) no cuentan.
+        where: { fecha: { $gte: desdeIso }, $or: [{ esEjemplo: false }, { esEjemplo: { $null: true } }] },
         select: ["fecha", ...(extra.detalle ? ["receta", "pedidoEstado"] : [])],
         populate: {
           doctor: { select: ["documentId", "doctorName"] },
