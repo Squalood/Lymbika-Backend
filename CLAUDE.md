@@ -213,3 +213,9 @@ En este repo trabajan Adrián (con Claude Code) y el agente del asistente, que e
   - `PUT /cases/:id` ya no escribe nada del paquete.
   - Preparación administrativa ≠ autorización clínica: solo la da el cirujano.
   - Interruptor `PAQUETES_CIRUGIA=0`; guía en `docs/paquetes-reversion.md`.
+
+## Agente proactivo del médico (28-dic-2026, rama `agente/proactivo-medico`, sin revisión de Adrián)
+- Interruptor por médico: `AGENTE_PROACTIVO_MEDICOS` = slugs de doctores separados por coma; sin la variable, apagado para todos (`interruptorActivo`). `probar.sh` lo enciende para los doctores sintéticos A y B.
+- Avisos = entregas `tipo: aviso_medico` (`estadoAviso`, `pospuestoHasta`, `tarea`), solo de su médico. **Toda lectura nueva de entregas del equipo debe excluirlas** con `SIN_AVISOS_MEDICO` (`entrega/utils/avisos-medico.ts`). Rutas en `entrega/routes/aviso-medico.ts`: `GET /avisos-medico`, `POST /avisos-medico/:id/responder|revisado|enterado`, `GET/POST /avisos-medico/clinico/:caso`.
+- Se calculan al leer (sin cron), máx. 3 nuevos al día. Las escrituras del paquete pasan por sus acciones con `llamar()` (`entrega/utils/llamar.ts`) bajo el usuario del médico.
+- Datos críticos (lado, nivel, alergias, medicamentos, dosis): la confirmación guarda huella, quién y cuándo, nunca el valor. Alergias en `consulta.alergias`; medicamentos y dosis en las indicaciones; lado y nivel en `case.confirmacionesClinicas.valores`. Pruebas: unit `avisos-medico`, `clinico-cirugia`; integración 52 y 53. Bitácora en `agente/docs/PROGRESS.md`.
