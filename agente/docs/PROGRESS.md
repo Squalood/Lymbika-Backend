@@ -17,6 +17,20 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 - **Ejemplo:** `POST /consultas` con `esEjemplo: true` crea (o devuelve, uno por cuenta) una consulta «EJEMPLO · Paciente de prueba», sin teléfono ni caso; editarla no le pone caso ni teléfono ni la desmarca. Pedido a farmacia, seguimiento, referencia y «Coordinar» responden 400 (no hay tareas ni avisos). Fuera de panorama y puntos (`consultas-agendadas.ts`), del resumen de su práctica, de las consultas del día (`practica`) y de sus medicamentos frecuentes. Reglas puras en `consulta/utils/primera-vez.ts`.
 - **Pruebas:** unit `primera-vez.test.ts` (5) e integración 50 (4). `probar.sh` completo: 110 archivos, 731 pasan, 1 omitida.
 
+### «Activar» confirma el correo del doctor si dirección lo dice — 26 de diciembre de 2026 (rama `feat/confirmar-correo-doctor`, backend y frontend)
+
+**Pedido del Dr. Parra:** «hoy "Activar" rechaza la cuenta si el correo no está confirmado. Permite que dirección lo confirme ahí mismo, con la pregunta "¿Confirmas que este correo es del doctor?", y que quede en la bitácora».
+
+- **Reproducido (Strapi local, datos sintéticos):** `POST /operacion/configuracion/doctores` con una cuenta `confirmed: false` respondía 400 «Esa cuenta no ha confirmado su correo; pide al doctor que lo confirme primero.».
+- **Backend (`activarDoctor`):** con la cuenta sin confirmar y sin `confirmarCorreo: true`, no escribe nada y devuelve `requiereConfirmarCorreo` y `pregunta`. Hace esa pregunta solo después de las demás revisiones (bloqueada, dirección, rol ajeno, ya ligada), para no preguntar por una cuenta que igual se rechaza. Con `confirmarCorreo: true` (exactamente `true`), confirma el correo, liga la ficha y da el rol en una sola escritura. Además agrega a la bitácora de Configuración «correo … confirmado por dirección como de …», con quién lo hizo. Solo dirección puede hacerlo, igual que activar.
+- **Frontend (Configuración › Doctores):** muestra la pregunta en un diálogo con el correo, el doctor, «Queda en la bitácora que tú lo confirmaste», «Cancelar» y «Sí, es del doctor». Capturas en `~/Desktop/fase1-captura/punto1-entrada/confirmar-correo/`.
+- **Pruebas:** integración 49 (3 pruebas):
+  - sin confirmar: pregunta y no escribe nada, incluso con `confirmarCorreo: "si"`;
+  - otra persona del equipo recibe 403;
+  - con la confirmación: entra, sale en la bitácora y la segunda vez no pregunta.
+
+  La semilla `fase2` suma la «Dra. Sintética E» y una cuenta sin confirmar (`porActivar`); la prueba 43 deja esa ficha libre. `probar.sh` completo: 109 archivos, 725 pasan y 1 omitida. Front: tsc, lint y build sin errores.
+
 **Revisión de Adrián:** sin revisión de Adrián.
 
 ### Punto 1: el médico activado entra a su espacio, no al panel de paciente — 26 de diciembre de 2026 (rama `fix/doctor-entra-a-su-espacio`, backend y frontend)

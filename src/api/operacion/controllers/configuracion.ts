@@ -549,8 +549,6 @@ export default ({ strapi }) => {
         if (halladas.length > 1) throw new Invalido("Hay más de una cuenta con ese correo; revísalas en el admin de Strapi.");
         const u = halladas[0];
         if (u.blocked) throw new Invalido("Esa cuenta está desactivada; actívala primero.");
-        // Ligarla da acceso a pacientes: el correo tiene que ser de quien dice.
-        if (!u.confirmed) throw new Invalido("Esa cuenta no ha confirmado su correo; pide al doctor que lo confirme primero.");
         if (["direccion", "direccion_medica", "control"].includes(u.nivelEquipo)) throw new Invalido("Esa cuenta es de dirección o supervisión: ligarla a un doctor le quitaría la vista de los demás casos.");
         // Un rol de fuera del equipo (p. ej. Cajero del POS) se perdería al cambiarlo.
         if (u.role && !["authenticated", "public"].includes(u.role.type) && !roles.some((r) => r.id === u.role.id)) throw new Invalido(`Esa cuenta ya tiene el rol ${u.role.name}; cámbialo en el admin de Strapi si de verdad es del doctor.`);
@@ -558,7 +556,26 @@ export default ({ strapi }) => {
         const otra = cuentas.find((c: any) => c.doctor.documentId === ficha.documentId && c.id !== u.id);
         if (otra) throw new Invalido(`${String(ficha.doctorName).trim()} ya tiene otra cuenta ligada (${otra.email}).`);
 
-        await strapi.documents(USER).update({ documentId: u.documentId, data: { doctor: ficha.documentId, role: rol.id } as any });
+        // Ligarla da acceso a pacientes: el correo tiene que ser de quien dice. Si la cuenta no lo
+        // confirmó, dirección puede confirmarlo aquí (26-dic-2026, Dr. Parra): la primera vez no se
+        // escribe nada y se devuelve la pregunta; solo con `confirmarCorreo: true` se confirma, en la
+        // misma escritura que liga la ficha, y queda en la bitácora con quién lo confirmó. Va después
+        // de las demás revisiones para no preguntar por una cuenta que de todos modos se rechaza.
+        const confirmarCorreo = !u.confirmed;
+        if (confirmarCorreo && d.confirmarCorreo !== true) {
+          return {
+            documentId: u.documentId,
+            email: u.email,
+            doctor: { documentId: ficha.documentId, nombre: ficha.doctorName },
+            requiereConfirmarCorreo: true,
+            pregunta: "¿Confirmas que este correo es del doctor?",
+            listo: false,
+            faltan: [{ clave: "confirmar", texto: "No ha confirmado su correo." }],
+          };
+        }
+
+        await strapi.documents(USER).update({ documentId: u.documentId, data: { doctor: ficha.documentId, role: rol.id, ...(confirmarCorreo ? { confirmed: true } : {}) } as any });
+        if (confirmarCorreo) await registrar(ctx.state.user.id, "Doctores", u.documentId, `correo ${u.email} confirmado por dirección como de ${String(ficha.doctorName).trim()}`, soloCambios({ correoConfirmado: false }, { correoConfirmado: true }));
         const cambios = soloCambios({ doctor: u.doctor?.documentId, rol: u.role?.name }, { doctor: ficha.documentId, rol: rol.nombre });
         if (Object.keys(cambios).length) await registrar(ctx.state.user.id, "Doctores", u.documentId, `${String(ficha.doctorName).trim()} activado (${u.email})`, cambios);
         // «Listo» solo si el servidor comprueba que ya puede entrar (rol con casos y `me`, cuenta

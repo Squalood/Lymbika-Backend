@@ -39,7 +39,8 @@ describe("prueba 43: activar doctor", () => {
     expect(antes.cuentasDoctor.map((c: any) => c.doctor.documentId)).toContain(s.doctores.A.documentId);
     expect(antes.roles.find((r: any) => r.id === antes.rolDoctor)?.nombre).toBe("Especialista (prueba)");
     const usados = new Set(antes.cuentasDoctor.map((c: any) => c.doctor.documentId));
-    const ficha = antes.doctores.find((d: any) => !usados.has(d.documentId));
+    // La ficha de la prueba 49 (cuenta sin confirmar) queda para esa prueba.
+    const ficha = antes.doctores.find((d: any) => !usados.has(d.documentId) && d.documentId !== s.fase2.porActivar?.doctor);
     expect(ficha).toBeTruthy();
 
     // Solo dirección, y una cuenta por ficha.

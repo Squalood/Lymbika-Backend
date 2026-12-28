@@ -57,3 +57,69 @@ describe("decisiones vencidas", () => {
     expect(pideDecision({ ...t, tipo: "datos" }, HOY)).toBe(false);
   });
 });
+
+// ── Ventas con pérdida y catálogo bajo el costo (27-dic-2026) ───────────────
+import { accionCatalogo, catalogoBajoCosto, ventasConPerdida, type Renglon } from "../../../../src/api/operacion/utils/farmacias.ts";
+
+const renglon = (extra: Partial<Renglon> = {}): Renglon => ({
+  fecha: "2026-12-15T18:00:00.000Z", producto: "Producto A", cantidad: 1, totalLine: 116, tax: "iva16", unitCost: 80,
+  precioManual: false, precioLista: null, esMembresia: false, operador: "Caja 1", ...extra,
+});
+
+describe("ventas con pérdida", () => {
+  it("compara subtotal sin IVA contra el costo y da la causa", () => {
+    const r = ventasConPerdida(
+      [
+        renglon(), // 100 sin IVA vs 80: gana
+        renglon({ producto: "Sibofix", totalLine: 115, tax: "iva0", unitCost: 150 }), // lista bajo costo: pierde 35
+        renglon({ producto: "Veridex", totalLine: 108, tax: "iva8", unitCost: 130, precioManual: true, precioLista: 180 }), // manual: pierde 30
+        renglon({ producto: "Insulina", cantidad: 2, totalLine: 400, tax: "iva0", unitCost: 210, esMembresia: true }), // membresía: pierde 20
+        renglon({ producto: "Redondeo", totalLine: 100, tax: "iva0", unitCost: 100.3 }), // < 50 centavos: no
+        renglon({ producto: "Sin costo", totalLine: 10, unitCost: null }),
+        renglon({ producto: "Fuera de rango", fecha: "2026-12-01T18:00:00.000Z", totalLine: 1, unitCost: 100 }),
+      ],
+      "2026-12-10",
+      "2026-12-17",
+    );
+    expect(r.map((x) => [x.producto, x.causa, Math.round(x.perdida)])).toEqual([
+      ["Sibofix", "lista", 35],
+      ["Veridex", "manual", 30],
+      ["Insulina", "membresia", 20],
+    ]);
+  });
+
+  it("la revisión de la farmacia vuelve la pérdida una tarea con causa y detalle", () => {
+    const r = revisarFarmacia(base({ ventas: [venta("2026-12-14"), venta("2026-12-15"), venta("2026-12-16")], renglones: [renglon({ producto: "Sibofix", totalLine: 115, tax: "iva0", unitCost: 150 })] }), HOY);
+    const a = r.acciones.find((x) => x.clave === "perdida")!;
+    expect(a.titulo).toBe("R+C Delicias: 1 venta por debajo del costo ($35)");
+    expect(a.tipo).toBe("farmacia");
+    expect(a.motivo).toMatch(/precio de lista menor al costo: 1/);
+    expect(a.motivo).toMatch(/Sibofix ×1: cobrado \$115\.00 sin IVA, costo \$150\.00/);
+    expect(r.lineas.some((l) => l.startsWith("Ventas con pérdida 7 días: 1 renglones"))).toBe(true);
+  });
+
+  it("sin pérdidas no agrega línea ni tarea", () => {
+    const r = revisarFarmacia(base({ renglones: [renglon()] }), HOY);
+    expect(r.acciones.find((x) => x.clave === "perdida")).toBeUndefined();
+  });
+});
+
+describe("catálogo bajo el costo de compra", () => {
+  it("usa ultimoCosto, no priceMember, y marca mostrador y miembro", () => {
+    const ps = [
+      { productName: "Bien", price: 150, priceMember: 120, ultimoCosto: 100 },
+      { productName: "Miembro bajo", price: 150, priceMember: 90, ultimoCosto: 100 },
+      { productName: "Mostrador bajo", price: 75, priceMember: 121, ultimoCosto: 110 },
+      { productName: "Sin compra", price: 75, priceMember: 121, ultimoCosto: null },
+    ];
+    const b = catalogoBajoCosto(ps);
+    expect(b.map((x) => [x.productName, x.mostradorBajo, x.miembroBajo])).toEqual([
+      ["Mostrador bajo", true, false],
+      ["Miembro bajo", false, true],
+    ]);
+    const a = accionCatalogo(ps)!;
+    expect(a.titulo).toBe("Catálogo: 2 productos con precio menor al costo de compra");
+    expect(a.motivo).toMatch(/Mostrador bajo el costo: 1; miembro bajo el costo: 1/);
+    expect(accionCatalogo([ps[0], ps[3]])).toBeNull();
+  });
+});
