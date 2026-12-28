@@ -1126,3 +1126,17 @@ Autorización del Dr. Parra: «Autorizo avanzar con la Fase 1 en el backend del 
 - **Rollback:** `PAQUETES_CIRUGIA=0` o revertir el código conservando los esquemas (ver la guía).
 
 **Revisión de Adrián:** sin revisión de Adrián.
+
+## 2026-12-28 — Agente proactivo del médico, fase 1 (rama `agente/proactivo-medico`, PR back #124 y front #187, borradores, sin fusionar)
+Pedido del Dr. Parra: el asistente detecta, prepara, pregunta, ejecuta y avisa cómo terminó. El médico no llena, confirma. Todo detrás de `AGENTE_PROACTIVO_MEDICOS` (slugs de doctores separados por coma; sin la variable, apagado para todos).
+- **A. Caso de cirugía completo (hecho y probado):** falta un estudio → aviso → «Sí, hazlo» (usa «Que Lymbika lo consiga») → tarea con responsable y fecha (2 días, nunca el día de la cirugía) → el equipo lo marca recibido → el aviso dice «Llegó… Falta que lo revises» → «Ya lo revisé». Reglas 4 y 5: «Ahora no» con cirugía a ≤ 72 h crea tarea urgente del equipo; tarea vencida avisa primero al responsable y a dirección y el médico ve «Va retrasado» con la nueva fecha.
+- **B. Inicio con máximo 3 avisos por perfil (hecho y probado):** cirujano (lo que falta por cirugía), clínico (resultados sin revisar, pacientes que no volvieron), general (referidos: sin cita, ya valorado, ya operado). Solo sus pacientes.
+- **C. Entrada única para preparar la cirugía (hecho y probado, foto no):** `GET/POST /avisos-medico/clinico/:caso`. Lado, nivel y alergias leídos de lo escrito o dictado, «por confirmar»; preguntas de una en una (máx. 3); si cambia un valor se borra su confirmación; «Igual que la última vez» solo copia lo no crítico; «Que lo llene mi asistente / Lymbika» con revisión del médico (`tarea.revisionMedico`).
+- **D. Consulta con receta en ≤ 5 toques: no hecha.** Pasar lo dictado a receta depende del modelo y en local no hay llave (no se toca `.env`); no se pudo medir ni probar con honestidad.
+- **Regla 1:** `aviso_medico` fuera de snapshot, Mi trabajo, Configuración y `/entregas` (`SIN_AVISOS_MEDICO`); correo `solo_panel`.
+- **Esquema (aditivo, los 7 campos aprobados):** `entrega.tipo` += `aviso_medico`, `entrega.estadoAviso`, `entrega.pospuestoHasta`, `entrega.tarea`; `tarea.revisionMedico`; `consulta.faltantes`, `consulta.confirmaciones`; `case.confirmacionesClinicas` (privado).
+- **Pruebas:** `probar.sh` 118 archivos, 823 pasan y 1 omitida; unit `avisos-medico` (10) y `clinico-cirugia` (8); integración 52 y 53; `tsc` y build local OK. Recorridos en Chrome a 390 px con datos sintéticos (capturas en `~/Desktop/agente-proactivo-fase1/`).
+- **Limitaciones conocidas:** solo SQLite (sin probar en Postgres); los avisos y el aviso de retraso se calculan al abrir Inicio (sin cron); quien asiste al médico no ve avisos todavía; un aviso cerrado no se reabre si la condición vuelve; el interruptor es variable de entorno (sin pantalla); foto en la entrada única sin hacer.
+- **Rollback:** quitar `AGENTE_PROACTIVO_MEDICOS` (todo apagado, datos intactos) o revertir los commits de la rama.
+
+**Revisión de Adrián:** sin revisión de Adrián.

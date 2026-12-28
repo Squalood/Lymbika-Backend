@@ -59,6 +59,7 @@ import { analizarAtrasadas } from "../utils/atrasadas";
 import { resolverSolas } from "../utils/deteccion";
 import { cargarCortes } from "../utils/cortes";
 import { cargarContradicciones } from "../utils/contradicciones";
+import { SIN_AVISOS_MEDICO } from "../../entrega/utils/avisos-medico";
 
 const PESO_PRIORIDAD: Record<string, number> = { urgente: 0, alta: 1, normal: 2 };
 const ESCALAMIENTOS: TipoEscalamiento[] = ["operativo", "clinico", "precio", "direccion", "urgencia", "contacto"];
@@ -234,7 +235,7 @@ export default {
         populate: { caso: { select: ["documentId", "caseNumber", "fullName"], populate: { medical_service: { select: ["name"] } } } },
       }),
       strapi.db.query("api::entrega.entrega").findMany({
-        where: { destinatario: { id: user.id }, fecha: { $gte: sumarDias(hoy, -6) } },
+        where: { destinatario: { id: user.id }, fecha: { $gte: sumarDias(hoy, -6) }, ...SIN_AVISOS_MEDICO },
         orderBy: [{ createdAt: "desc" }],
         limit: 30,
         select: ["documentId", "tipo", "fecha", "titulo", "contenido", "respondidaEn", "createdAt"],

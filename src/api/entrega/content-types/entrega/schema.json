@@ -35,7 +35,8 @@
         "vigia",
         "grupo",
         "tablero",
-        "semana"
+        "semana",
+        "aviso_medico"
       ],
       "required": true
     },
@@ -81,6 +82,25 @@
       "type": "string",
       "required": true,
       "unique": true
+    },
+    "estadoAviso": {
+      "type": "enumeration",
+      "enum": [
+        "propuesto",
+        "aceptado",
+        "cambiado",
+        "ahora_no",
+        "en_curso",
+        "terminado"
+      ]
+    },
+    "pospuestoHasta": {
+      "type": "date"
+    },
+    "tarea": {
+      "type": "relation",
+      "relation": "manyToOne",
+      "target": "api::tarea.tarea"
     }
   }
 }

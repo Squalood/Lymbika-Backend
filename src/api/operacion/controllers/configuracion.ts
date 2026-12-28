@@ -40,6 +40,7 @@ import { AcuerdoInvalido, normalizarAcuerdos } from "../utils/acuerdos";
 import { leerLineasPOS } from "../utils/metricas-pos";
 import { sumarDias } from "../../case/utils/fechas";
 import { diagnosticarCuenta } from "../utils/acceso-medico";
+import { SIN_AVISOS_MEDICO } from "../../entrega/utils/avisos-medico";
 
 const USER = "plugin::users-permissions.user";
 const AGENDA = "api::agenda-medico.agenda-medico";
@@ -355,7 +356,7 @@ export default ({ strapi }) => {
             populate: { responsable: { select: ["documentId"] }, respaldo: { select: ["documentId"] } },
           }),
           leerAjustes(strapi),
-          strapi.db.query("api::entrega.entrega").findMany({ select: ["opKey", "createdAt"], orderBy: [{ createdAt: "desc" }], limit: 1000 }),
+          strapi.db.query("api::entrega.entrega").findMany({ where: SIN_AVISOS_MEDICO, select: ["opKey", "createdAt"], orderBy: [{ createdAt: "desc" }], limit: 1000 }),
           strapi.db.query("api::actividad.actividad").findMany({
             where: { tipo: "sistema", caso: { id: { $null: true } }, opKey: { $startsWith: "config:" } },
             orderBy: [{ fecha: "desc" }],
