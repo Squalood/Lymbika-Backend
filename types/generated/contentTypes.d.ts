@@ -1130,6 +1130,10 @@ export interface ApiCitaCita extends Struct.CollectionTypeSchema {
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
+    usuario: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
     zona: Schema.Attribute.Enumeration<
       ['America/Ciudad_Juarez', 'America/Chihuahua']
     > &

@@ -5,6 +5,8 @@
  * - POST /citas                                                         apartar (nace "apartada")
  * - GET  /citas/pase/:token                                             pase de cita del paciente
  * - POST /citas/pase/:token/cancelar                                    el paciente cancela
+ * - POST /citas/pase/:token/vincular                                   guardarla en la cuenta con sesión
+ * - GET  /citas/mias                                                    citas de la cuenta con sesión
  * - GET  /citas/pase/:token/calendario.ics                              agregar a su calendario
  *
  * Confirmar no es público: lo hace el equipo en el admin (Content Manager → Cita → estado).
@@ -14,6 +16,7 @@
 
 import { factories } from "@strapi/strapi";
 import { citasApartadas } from "../../operacion/utils/citas-apartadas";
+import { usuarioDeSesion } from "../../operacion/utils/acceso-medico";
 import {
   FORMATO_TOKEN,
   agendaDesdeRegistro,
@@ -83,17 +86,17 @@ async function ocupadosDelMedico(strapi: any, doctor: string, duracion: number, 
   return unirOcupados(citas, enCasos, duracion);
 }
 
+const POPULATE_PASE = {
+  doctor: {
+    fields: ["doctorName", "slug"],
+    populate: { landing: { populate: { hospital: { fields: ["hospitalName", "direccion"] } } } },
+  },
+  usuario: { fields: ["id"] },
+};
+
 async function citaPorToken(strapi: any, token: unknown) {
   if (typeof token !== "string" || !FORMATO_TOKEN.test(token)) return null;
-  return strapi.documents(CITA).findFirst({
-    filters: { token: { $eq: token } },
-    populate: {
-      doctor: {
-        fields: ["doctorName", "slug"],
-        populate: { landing: { populate: { hospital: { fields: ["hospitalName", "direccion"] } } } },
-      },
-    },
-  });
+  return strapi.documents(CITA).findFirst({ filters: { token: { $eq: token } }, populate: POPULATE_PASE });
 }
 
 /** Lo que ve el paciente con su token. Armado a mano: nada de teléfono, notas ni token. */
@@ -114,6 +117,8 @@ function pase(c: any) {
     paciente: c.nombre,
     paraQuien: c.paraQuien ?? null,
     puedeCancelar: futura && VIGENTES.includes(c.estado),
+    // Solo si ya está en alguna cuenta, nunca en cuál.
+    enCuenta: Boolean(c.usuario),
   };
 }
 
@@ -210,6 +215,42 @@ export default factories.createCoreController(CITA, ({ strapi }) => ({
       }
       strapi.log.error("[cita.apartar] no se pudo guardar la cita");
       return ctx.internalServerError("No pudimos apartar tu cita. Intenta de nuevo o escríbenos por WhatsApp.");
+    });
+  },
+
+  /** Citas de la cuenta con sesión, la más reciente primero. Cada una con su token: es de quien la pide. */
+  async mias(ctx) {
+    ctx.set("Cache-Control", "no-store");
+    const usuario = await usuarioDeSesion(strapi, ctx);
+    if (!usuario) return ctx.unauthorized("Inicia sesión para ver tus citas.");
+    const citas = await strapi.documents(CITA).findMany({
+      filters: { usuario: { id: { $eq: usuario.id } } },
+      populate: POPULATE_PASE,
+      sort: ["inicio:desc"],
+      limit: 100,
+    } as any);
+    ctx.body = { data: citas.map((c: any) => ({ ...pase(c), token: c.token })) };
+  },
+
+  /**
+   * Guarda la cita en la cuenta con sesión. La autoriza tener el token (quien apartó), nunca que
+   * coincidan correo o teléfono: cualquiera puede escribir los de otra persona. No cambia de dueño.
+   */
+  async vincular(ctx) {
+    const usuario = await usuarioDeSesion(strapi, ctx);
+    if (!usuario) return ctx.unauthorized("Inicia sesión para guardar tu cita.");
+    const previa = await citaPorToken(strapi, ctx.params.token);
+    if (!previa) return ctx.notFound("Cita no encontrada.");
+    return enFila(previa.doctor?.slug ?? previa.documentId, async () => {
+      const c = await citaPorToken(strapi, ctx.params.token);
+      if (!c) return ctx.notFound("Cita no encontrada.");
+      if (c.usuario && c.usuario.id !== usuario.id) {
+        ctx.status = 409;
+        ctx.body = { error: { status: 409, message: "Esta cita ya está guardada en otra cuenta." } };
+        return;
+      }
+      if (!c.usuario) await strapi.documents(CITA).update({ documentId: c.documentId, data: { usuario: usuario.id } as any });
+      ctx.body = pase({ ...c, usuario });
     });
   },
 
