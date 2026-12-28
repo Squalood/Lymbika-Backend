@@ -1129,6 +1129,10 @@ export interface ApiCitaCita extends Struct.CollectionTypeSchema {
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
+    usuario: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    >;
     zona: Schema.Attribute.Enumeration<
       ['America/Ciudad_Juarez', 'America/Chihuahua']
     > &
@@ -4071,7 +4075,6 @@ export interface PluginUsersPermissionsUser
     membershipManual: Schema.Attribute.Boolean &
       Schema.Attribute.DefaultTo<false>;
     membreteMedico: Schema.Attribute.JSON & Schema.Attribute.Private;
-    primeraVezMedico: Schema.Attribute.JSON & Schema.Attribute.Private;
     nivelEquipo: Schema.Attribute.Enumeration<
       ['operativo', 'control', 'tecnico', 'direccion_medica', 'direccion']
     >;
@@ -4080,6 +4083,7 @@ export interface PluginUsersPermissionsUser
       Schema.Attribute.SetMinMaxLength<{
         minLength: 6;
       }>;
+    primeraVezMedico: Schema.Attribute.JSON & Schema.Attribute.Private;
     provider: Schema.Attribute.String;
     publishedAt: Schema.Attribute.DateTime;
     resetPasswordToken: Schema.Attribute.String & Schema.Attribute.Private;
