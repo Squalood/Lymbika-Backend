@@ -12,5 +12,8 @@ export default {
     { method: "POST", path: "/avisos-medico/:id/responder", handler: "aviso-medico.responder", config: escribir },
     { method: "POST", path: "/avisos-medico/:id/revisado", handler: "aviso-medico.revisado", config: escribir },
     { method: "POST", path: "/avisos-medico/:id/enterado", handler: "aviso-medico.enterado", config: escribir },
+    // Datos clínicos de la cirugía que confirma el cirujano (entrada única: escribir o dictar).
+    { method: "GET", path: "/avisos-medico/clinico/:caso", handler: "clinico-medico.ver", config: leer },
+    { method: "POST", path: "/avisos-medico/clinico/:caso", handler: "clinico-medico.guardar", config: escribir },
   ],
 };

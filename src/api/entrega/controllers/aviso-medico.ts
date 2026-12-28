@@ -385,7 +385,9 @@ export default ({ strapi }) => {
       }
       // Encargo al equipo: cuando la tarea termina, el aviso dice cómo terminó.
       if (g.tarea && accion !== "conseguir" && estado !== "terminado" && ["hecha", "cancelada"].includes(g.tarea.estado)) {
-        await guardar(g.documentId, { estadoAviso: "terminado", contenido: { ...c, resultado: g.tarea.estado === "hecha" ? "Listo: Lymbika lo resolvió." : "El equipo lo canceló." } });
+        // Lo que llenó otro por él (p. ej. indicaciones): lo revisa antes de darlo por bueno.
+        const hecho = c.revision ? `${String(g.tarea.responsable || "Lymbika").split(/\s+/)[0]} llenó ${c.que ?? "lo que pediste"}. Falta que lo revises.` : "Listo: Lymbika lo resolvió.";
+        await guardar(g.documentId, { estadoAviso: "terminado", contenido: { ...c, resultado: g.tarea.estado === "hecha" ? hecho : "El equipo lo canceló." } });
         g.estado = "terminado";
         continue;
       }
@@ -415,6 +417,8 @@ export default ({ strapi }) => {
       resultado: c.resultado ?? null,
       seguimiento: g.estado === "terminado" ? null : seguimiento,
       porEquipo: Boolean(c.porEquipo),
+      /** Terminado por otro (asistente o Lymbika): pide «Ya lo revisé» en vez de «Entendido». */
+      revisar: Boolean(c.revision) && g.estado === "terminado" && g.tarea?.estado === "hecha",
     };
   }
 
@@ -595,6 +599,8 @@ export default ({ strapi }) => {
         const e = await strapi.db.query(ESTUDIO).findOne({ where: { documentId: c.estudio, caso: filtroCasoDeDoctor(a.doctor) }, select: ["id"] });
         if (!e) return ctx.notFound("Estudio no encontrado.");
         await strapi.db.query(ESTUDIO).update({ where: { id: e.id }, data: { revisadoEn: new Date().toISOString() } });
+      } else if (c.revision && g.tarea?.documentId) {
+        await strapi.db.query(TAREA).update({ where: { documentId: g.tarea.documentId }, data: { revisionMedico: "aprobada" } });
       } else return ctx.badRequest("Este aviso no es de un estudio.");
       await cerrar(g, "Revisado por el médico.");
       ctx.body = { data: { cerrado: true } };
