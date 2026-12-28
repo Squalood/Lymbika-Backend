@@ -336,6 +336,10 @@
     "ajustesPaquete": {
       "type": "json",
       "private": true
+    },
+    "confirmacionesClinicas": {
+      "type": "json",
+      "private": true
     }
   }
 }

@@ -368,7 +368,15 @@ const rateLumbarB = await strapi.documents("api::service-rate.service-rate").cre
 });
 const paquete = { caso: casoPaquete, hospitales: hospPaquete, servicio: herniaLumbar, rateA: rateLumbarA.documentId, rateLymbika: rateLumbarLymbika.documentId, rateB: rateLumbarB.documentId, doctorC };
 
-semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC, pos, paquete, porActivar };
+// ── Agente proactivo del médico (prueba 52, 28-dic-2026) ─────────────────────
+// Paciente que refirió el doctor B y que coordinación pasó con el doctor A; fue a su valoración ayer.
+// El médico no puede cambiar `selected_doctor` (lo hace coordinación en el admin): por eso va en la semilla.
+const referidoB = await strapi.documents("api::case.case").create({
+  data: { ...base, caseNumber: "LYM-TEST-R52", fullName: "Paciente Sintético Referido", estado: "in_assessment", selected_doctor: doctorA, doctorReferente: doctorB, citaConsulta: instante(d(-1)), nextAction: null, nextActionDue: null },
+});
+const proactivo = { referidoB: referidoB.documentId };
+
+semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC, pos, paquete, porActivar, proactivo };
 fs.writeFileSync(archivoSemilla, JSON.stringify(semilla, null, 2));
 console.log(`[sembrar-fase2] listo: ${Object.keys(equipo).length} personas, ${Object.keys(casos).length} casos, ${Object.keys(tareas).length} tareas, 3 estudios, ${Object.keys(procedimientos).length} procedimientos (hoy ${hoy}).`);
 await strapi.destroy();

@@ -10,6 +10,7 @@ import { incluirCasosDePrueba } from "../../resumen/utils/datos";
 import { leerAjustes } from "./ajustes";
 import { combinarProyectos, type Proyecto } from "./proyectos";
 import { sumarDias } from "../../case/utils/fechas";
+import { SIN_AVISOS_MEDICO } from "../../entrega/utils/avisos-medico";
 
 export type CasoOp = {
   id: number;
@@ -148,7 +149,8 @@ export async function cargarSnapshot(strapi: any, hoy: string): Promise<Snapshot
       populate: { caso: { select: ["documentId", "caseNumber"] }, autor: { select: ["id"] } },
     }),
     strapi.db.query("api::entrega.entrega").findMany({
-      where: { fecha: { $eq: hoy } },
+      // Los avisos del médico son solo suyos: nunca cuentan en resúmenes ni rutinas del equipo.
+      where: { $and: [{ fecha: { $eq: hoy } }, SIN_AVISOS_MEDICO] },
       select: ["tipo", "fecha", "respondidaEn"],
       populate: { destinatario: { select: ["id"] } },
     }),

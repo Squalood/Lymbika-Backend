@@ -182,6 +182,14 @@
     "criterio": {
       "type": "text",
       "maxLength": 300
+    },
+    "revisionMedico": {
+      "type": "enumeration",
+      "enum": [
+        "pendiente",
+        "aprobada",
+        "devuelta"
+      ]
     }
   }
 }

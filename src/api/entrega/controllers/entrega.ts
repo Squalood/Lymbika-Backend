@@ -10,6 +10,7 @@
 import { factories } from "@strapi/strapi";
 import { esFechaValida } from "../../case/utils/alcance";
 import { miembroPorId } from "../../operacion/utils/equipo";
+import { SIN_AVISOS_MEDICO } from "../utils/avisos-medico";
 
 const UID = "api::entrega.entrega";
 const TIPOS = ["manana", "brief", "excepciones", "reporte_dia", "pregunta", "supervision", "planeacion", "wbr", "alerta", "cierre", "recordatorio", "vencidos", "mejoras", "plan", "reparto", "propuestas", "resumen_dia", "vigia", "grupo", "tablero"];
@@ -31,7 +32,8 @@ export default factories.createCoreController(UID, ({ strapi }) => ({
   async mias(ctx) {
     const user = ctx.state.user;
     if (!user) return ctx.unauthorized();
-    const filtros: any[] = [{ destinatario: { id: { $eq: user.id } } }];
+    // Los avisos del médico tienen su propia ruta (/avisos-medico): aquí nunca salen.
+    const filtros: any[] = [{ destinatario: { id: { $eq: user.id } } }, SIN_AVISOS_MEDICO];
     if (ctx.query.fecha !== undefined) {
       if (!esFechaValida(ctx.query.fecha)) return ctx.badRequest("fecha debe ser YYYY-MM-DD.");
       filtros.push({ fecha: { $eq: ctx.query.fecha } });

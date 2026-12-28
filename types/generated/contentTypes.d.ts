@@ -835,6 +835,7 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
         'other',
       ]
     >;
+    confirmacionesClinicas: Schema.Attribute.JSON & Schema.Attribute.Private;
     consent: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
     consentAt: Schema.Attribute.DateTime;
     coordinator: Schema.Attribute.Relation<
@@ -1305,6 +1306,7 @@ export interface ApiConsultaConsulta extends Struct.CollectionTypeSchema {
       'manyToOne',
       'api::service-rate.service-rate'
     >;
+    confirmaciones: Schema.Attribute.JSON;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;
@@ -1316,6 +1318,7 @@ export interface ApiConsultaConsulta extends Struct.CollectionTypeSchema {
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'borrador'>;
     exploracion: Schema.Attribute.Text;
+    faltantes: Schema.Attribute.JSON;
     farmacia: Schema.Attribute.Relation<'manyToOne', 'api::pharmacy.pharmacy'>;
     fecha: Schema.Attribute.DateTime;
     folio: Schema.Attribute.String &
@@ -1598,6 +1601,9 @@ export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
       'manyToOne',
       'plugin::users-permissions.user'
     >;
+    estadoAviso: Schema.Attribute.Enumeration<
+      ['propuesto', 'aceptado', 'cambiado', 'ahora_no', 'en_curso', 'terminado']
+    >;
     fecha: Schema.Attribute.Date & Schema.Attribute.Required;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
@@ -1608,12 +1614,14 @@ export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
     opKey: Schema.Attribute.String &
       Schema.Attribute.Required &
       Schema.Attribute.Unique;
+    pospuestoHasta: Schema.Attribute.Date;
     publishedAt: Schema.Attribute.DateTime;
     respondidaEn: Schema.Attribute.DateTime;
     respuesta: Schema.Attribute.Text &
       Schema.Attribute.SetMinMaxLength<{
         maxLength: 4000;
       }>;
+    tarea: Schema.Attribute.Relation<'manyToOne', 'api::tarea.tarea'>;
     texto: Schema.Attribute.Text;
     tipo: Schema.Attribute.Enumeration<
       [
@@ -1638,6 +1646,7 @@ export interface ApiEntregaEntrega extends Struct.CollectionTypeSchema {
         'grupo',
         'tablero',
         'semana',
+        'aviso_medico',
       ]
     > &
       Schema.Attribute.Required;
@@ -3470,6 +3479,9 @@ export interface ApiTareaTarea extends Struct.CollectionTypeSchema {
       'manyToOne',
       'plugin::users-permissions.user'
     >;
+    revisionMedico: Schema.Attribute.Enumeration<
+      ['pendiente', 'aprobada', 'devuelta']
+    >;
     tipoTrabajo: Schema.Attribute.Enumeration<
       [
         'seguimiento',
@@ -4071,7 +4083,6 @@ export interface PluginUsersPermissionsUser
     membershipManual: Schema.Attribute.Boolean &
       Schema.Attribute.DefaultTo<false>;
     membreteMedico: Schema.Attribute.JSON & Schema.Attribute.Private;
-    primeraVezMedico: Schema.Attribute.JSON & Schema.Attribute.Private;
     nivelEquipo: Schema.Attribute.Enumeration<
       ['operativo', 'control', 'tecnico', 'direccion_medica', 'direccion']
     >;
@@ -4080,6 +4091,7 @@ export interface PluginUsersPermissionsUser
       Schema.Attribute.SetMinMaxLength<{
         minLength: 6;
       }>;
+    primeraVezMedico: Schema.Attribute.JSON & Schema.Attribute.Private;
     provider: Schema.Attribute.String;
     publishedAt: Schema.Attribute.DateTime;
     resetPasswordToken: Schema.Attribute.String & Schema.Attribute.Private;
