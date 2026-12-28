@@ -52,6 +52,17 @@ const corto = (nombre: string | null | undefined) => {
   const p = String(nombre ?? "").trim().split(/\s+/).filter(Boolean);
   return p.length ? p.slice(0, 2).join(" ") : "tu paciente";
 };
+/**
+ * Para cuándo conseguir un requisito: en 2 días, pero nunca el día de la cirugía o después
+ * (un día antes; si la cirugía es mañana u hoy, hoy mismo).
+ */
+export function fechaObjetivo(cirugia: string | null | undefined, hoy: string) {
+  const normal = sumarDias(hoy, 2);
+  if (!cirugia) return normal;
+  const antes = sumarDias(cirugia.slice(0, 10), -1);
+  return antes < normal ? (antes > hoy ? antes : hoy) : normal;
+}
+
 const rutaCirugia = (caso: string) => `/dashboard/asistente/cirugia/${caso}`;
 const rutaCaso = (caso: string) => `/dashboard/asistente/pacientes?caso=${caso}`;
 
@@ -143,9 +154,9 @@ export default ({ strapi }) => {
           out.push({
             ...base,
             clave: `req:${caso.documentId}:${r.clave}`,
-            texto: `A ${base.paciente} le falta ${r.nombre.charAt(0).toLowerCase()}${r.nombre.slice(1)}`,
+            texto: `Falta ${r.nombre.charAt(0).toLowerCase()}${r.nombre.slice(1)} de ${base.paciente}`,
             detalle: `${cuando}${pendientes.length === 1 ? " Es lo único que falta para tu autorización." : ""}`,
-            preparado: `Preparé: Lymbika lo consigue para el ${fechaCorta(sumarDias(hoy, 2))} y te aviso cuando llegue.`,
+            preparado: `Preparé: Lymbika lo consigue para el ${fechaCorta(fechaObjetivo(cirugia, hoy))} y te aviso cuando llegue.`,
             accion: { tipo: "conseguir", requisito: r.clave },
             prioridad: cirugiaCercana(cirugia, hoy) ? 3 : 2,
           });
@@ -510,10 +521,12 @@ export default ({ strapi }) => {
       const res = await llamar(strapi, PAQUETES, "conseguir", { id: a.userId }, { caso: c.caso, clave: accion.requisito });
       if (res.status !== 200) return ctx.badRequest(res.mensaje ?? "No se pudo pedir. No se hizo nada.");
       tareaId = res.body?.tarea ?? null;
-      if (tareaId && (r.fecha || asistenteId)) {
-        await strapi.db.query(TAREA).update({ where: { documentId: tareaId }, data: { ...(r.fecha ? { vencimiento: r.fecha } : {}), ...(asistenteId ? { responsable: asistenteId } : {}) } });
+      // «Que Lymbika lo consiga» pone 2 días; con la cirugía cerca, antes (o la fecha que eligió).
+      const fecha = r.fecha ?? fechaObjetivo(c.cirugia, hoy);
+      if (tareaId && (fecha !== sumarDias(hoy, 2) || asistenteId)) {
+        await strapi.db.query(TAREA).update({ where: { documentId: tareaId }, data: { vencimiento: fecha, ...(asistenteId ? { responsable: asistenteId } : {}) } });
         const t = await strapi.db.query(TAREA).findOne({ where: { documentId: tareaId }, populate: { estudio: { select: ["documentId"] } } });
-        if (t?.estudio?.documentId) await strapi.db.query(ESTUDIO).update({ where: { documentId: t.estudio.documentId }, data: { ...(r.fecha ? { fechaPrometida: r.fecha } : {}), ...(asistenteId ? { responsable: asistenteId } : {}) } });
+        if (t?.estudio?.documentId) await strapi.db.query(ESTUDIO).update({ where: { documentId: t.estudio.documentId }, data: { fechaPrometida: fecha, ...(asistenteId ? { responsable: asistenteId } : {}) } });
       }
     } else if (accion.tipo === "tarea") {
       const alta = await crearTareaServidor(

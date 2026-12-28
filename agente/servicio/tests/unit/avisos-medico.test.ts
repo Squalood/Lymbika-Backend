@@ -123,3 +123,14 @@ describe("confirmaciones clínicas", () => {
     expect(limpiarConfirmaciones(null, { lado: "x" })).toEqual({});
   });
 });
+
+describe("fecha para conseguir un requisito", async () => {
+  const { fechaObjetivo } = await import("../../../../src/api/entrega/controllers/aviso-medico.ts");
+  it("2 días, pero nunca el día de la cirugía", () => {
+    expect(fechaObjetivo(null, hoy)).toBe("2026-12-30");
+    expect(fechaObjetivo("2027-01-10", hoy)).toBe("2026-12-30");
+    expect(fechaObjetivo("2026-12-30", hoy)).toBe("2026-12-29");
+    expect(fechaObjetivo("2026-12-29", hoy)).toBe(hoy);
+    expect(fechaObjetivo("2026-12-28", hoy)).toBe(hoy);
+  });
+});

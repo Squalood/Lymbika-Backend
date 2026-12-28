@@ -72,7 +72,7 @@ describe("prueba 52: agente proactivo del médico", () => {
     const cerca = delCaso(d.avisos, casoCerca);
     const lejos = delCaso(d.avisos, casoLejos);
     expect(cerca).toMatchObject({ estado: "propuesto", accion: "conseguir", requisito: "resonancia_lumbar" });
-    expect(cerca.texto).toMatch(/le falta resonancia/i);
+    expect(cerca.texto).toMatch(/^Falta resonancia .+ de Paciente Sintético/i);
     expect(cerca.detalle).toMatch(/Es lo único que falta/);
     expect(lejos).toMatchObject({ estado: "propuesto", accion: "conseguir", requisito: "rx_dinamicas_lumbar" });
     expect(lejos.preparado).toMatch(/^Preparé: Lymbika lo consigue/);
