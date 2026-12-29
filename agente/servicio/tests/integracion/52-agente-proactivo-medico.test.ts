@@ -238,7 +238,8 @@ describe("prueba 52: agente proactivo del médico", () => {
     // El doctor A ya usó su cupo de hoy: un caso nuevo con algo faltante no genera un 4.º aviso hoy.
     const extra = await casoConPaquete("Paciente Sintético Extra", "6560005205", 5, "rx_dinamicas_lumbar");
     const d = await avisos(cirujano);
-    expect(d.avisos.length).toBeLessThanOrEqual(3);
+    // Máximo 3 sin contar urgentes por decidir (regla del 28-dic-2026); el extra (no urgente) no sale hoy.
+    expect(d.avisos.filter((a: any) => !a.urgente).length).toBeLessThanOrEqual(3);
     expect(delCaso(d.avisos, extra)).toBeUndefined();
   });
 });

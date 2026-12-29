@@ -93,7 +93,7 @@ export default ({ strapi }) => {
       pregunta,
       opciones: pregunta ? RESPUESTAS_REALIZADA.map((r) => ({ valor: r, texto: TEXTO_RESPUESTA[r], pideFecha: r === "si_otra_fecha" })) : [],
       registro: registro.slice(-5).map((r) => ({ respuesta: TEXTO_RESPUESTA[r.respuesta], nombre: r.nombre, en: r.en, origen: r.origen, realizadaEn: r.realizadaEn ?? null, nuevaFecha: r.nuevaFecha ?? null })),
-      tareasPreoperatorias: (await propuestas(caso)).map((t) => ({ id: t.documentId, titulo: t.titulo })),
+      tareasPreoperatorias: (await propuestas(caso)).map((t) => ({ id: t.documentId, titulo: t.titulo, marcada: t.marcada })),
     };
   }
 
@@ -202,7 +202,7 @@ export default ({ strapi }) => {
         if (!permitidas.has(id)) continue;
         await strapi.db.query(TAREA).update({
           where: { documentId: id },
-          data: { estado: "cancelada", completadaEn: ahora, evidencia: `Ya no hacía falta: la cirugía se realizó el ${fechaCorta(String(caso.cirugiaRealizadaEn).slice(0, 10))}. La cerró ${q.nombre}.`.slice(0, 1000) },
+          data: { estado: "cancelada", completadaEn: ahora, evidencia: `Ya no hacía falta: la cirugía se realizó el ${fechaCorta(diaDe(caso.cirugiaRealizadaEn)!)}. La cerró ${q.nombre}.`.slice(0, 1000) },
         });
         cerradas++;
       }

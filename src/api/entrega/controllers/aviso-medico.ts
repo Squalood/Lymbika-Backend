@@ -19,7 +19,7 @@ import { doctorDelUsuario, filtroCasoDeDoctor, nombreDeUsuario, type DoctorAsign
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { contextoDeAsignacion, crearTareaServidor } from "../../operacion/utils/tareas";
 import { llamar } from "../utils/llamar";
-import { preguntarRealizada, type Registro } from "../utils/cirugia-pasada";
+import { diaDe, preguntarRealizada, type Registro } from "../utils/cirugia-pasada";
 import {
   TIPO_AVISO,
   cirugiaCercana,
@@ -60,7 +60,7 @@ const corto = (nombre: string | null | undefined) => {
 export function fechaObjetivo(cirugia: string | null | undefined, hoy: string) {
   const normal = sumarDias(hoy, 2);
   if (!cirugia) return normal;
-  const antes = sumarDias(cirugia.slice(0, 10), -1);
+  const antes = sumarDias(diaDe(cirugia)!, -1);
   return antes < normal ? (antes > hoy ? antes : hoy) : normal;
 }
 
@@ -140,7 +140,7 @@ function motor(strapi: any) {
         }
       }),
     );
-    const out = vistas.filter(Boolean).map((x: any) => ({ ...x, cirugia: x.caso.surgeryDate ? String(x.caso.surgeryDate).slice(0, 10) : null, pasada: false, preguntar: false })) as Array<{ caso: any; vista: any; cirugia: string | null; pasada: boolean; preguntar: boolean }>;
+    const out = vistas.filter(Boolean).map((x: any) => ({ ...x, cirugia: diaDe(x.caso.surgeryDate), pasada: false, preguntar: false })) as Array<{ caso: any; vista: any; cirugia: string | null; pasada: boolean; preguntar: boolean }>;
     // Fecha pasada sin «realizada»: no es atraso, es una pregunta («¿Ya se realizó?»).
     for (const x of out) {
       if (!x.cirugia || x.cirugia >= hoy) continue;
@@ -247,7 +247,7 @@ function motor(strapi: any) {
       if (!segs.length) continue;
       const s = segs[segs.length - 1];
       const mismo = (o: any) => (c.caso?.documentId && o.caso?.documentId === c.caso.documentId) || (normalizar(o.pacienteNombre) && normalizar(o.pacienteNombre) === normalizar(c.pacienteNombre));
-      const volvio = consultas.some((o: any) => o.documentId !== c.documentId && mismo(o) && String(o.fecha).slice(0, 10) >= String(c.fecha).slice(0, 10) && String(o.fecha) > String(c.fecha));
+      const volvio = consultas.some((o: any) => o.documentId !== c.documentId && mismo(o) && diaDe(o.fecha)! >= diaDe(c.fecha)! && String(o.fecha) > String(c.fecha));
       if (volvio) continue;
       out.push({
         clave: `seg:${c.documentId}:${s.fecha}`,
@@ -287,9 +287,9 @@ function motor(strapi: any) {
       // Si él mismo lo atiende, no es un referido.
       if (c.selected_doctor?.documentId === a.doctor.documentId) continue;
       const base = { caso: c.documentId, folio: c.caseNumber ?? null, paciente: corto(c.fullName), href: rutaCaso(c.documentId), cirugia: null };
-      const desde = String(c.createdAt).slice(0, 10);
-      const cita = c.citaConsulta ? String(c.citaConsulta).slice(0, 10) : null;
-      const operado = c.cirugiaRealizadaEn ? String(c.cirugiaRealizadaEn).slice(0, 10) : null;
+      const desde = diaDe(c.createdAt)!;
+      const cita = diaDe(c.citaConsulta);
+      const operado = diaDe(c.cirugiaRealizadaEn);
       if (operado && operado >= sumarDias(hoy, -14) && operado <= hoy) {
         out.push({
           ...base,

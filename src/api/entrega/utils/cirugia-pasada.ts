@@ -10,6 +10,7 @@
  */
 
 import { ANTES_DE_OPERAR } from "../../case/utils/etapa-cirugia";
+import { diaLocal } from "../../case/utils/fechas";
 
 export type RespuestaRealizada = "si_ese_dia" | "si_otra_fecha" | "reprogramada" | "cancelada";
 export const RESPUESTAS_REALIZADA: RespuestaRealizada[] = ["si_ese_dia", "si_otra_fecha", "reprogramada", "cancelada"];
@@ -34,7 +35,12 @@ export type Registro = {
 
 export type CasoPasado = { surgeryDate?: string | null; cirugiaRealizadaEn?: string | null; estado?: string | null; registro?: Registro[] | null };
 
-export const diaDe = (f: string | null | undefined) => (f ? String(f).slice(0, 10) : null);
+/**
+ * Día de Ciudad Juárez de una fecha. `surgeryDate` se guarda en UTC: una cirugía a las 17:30 o a las
+ * 23:00 de Juárez ya es el día siguiente en UTC, así que nunca se corta el texto (`slice(0, 10)`).
+ * Una fecha sola (YYYY-MM-DD, como `cirugiaRealizadaEn`) ya es el día.
+ */
+export const diaDe = (f: string | null | undefined) => (!f ? null : /^\d{4}-\d{2}-\d{2}$/.test(String(f)) ? String(f) : diaLocal(String(f)));
 
 /**
  * ¿Hay que preguntar «¿Ya se realizó?»? La fecha pasó (antes de hoy), no hay `cirugiaRealizadaEn`,
@@ -76,26 +82,39 @@ export type TareaAbierta = { documentId: string; titulo: string | null; tipoTrab
 /** Cobro: nunca se propone cerrar. */
 const COBRO_TIPOS = ["pagos", "facturacion", "depositos", "conciliacion", "honorarios", "cotizacion"];
 const COBRO = /\b(?:cobr\w*|pag[oa]\w*|factur\w*|anticipo|saldo|deposit\w*|honorario\w*|cotizaci\w*)\b/;
-/** Estudios y seguimiento: tampoco (un resultado pendiente o el control después de operar siguen). */
+/** Estudios: tampoco (un resultado pendiente o por revisar sigue). */
 const ESTUDIO_TIPOS = ["estudio", "revision_estudio"];
-const SEGUIMIENTO = /\b(?:seguimiento|posoperatori\w*|postoperatori\w*|post ?quirurgic\w*|posquirurgic\w*|revision|control|retiro de puntos|curacion|resultado\w*|patologia|biopsia)\b/;
-/** Lo que solo servía antes de operar. */
-const PREOPERATORIO = /\b(?:preoperatori\w*|prequirurgic\w*|antes de (?:la )?cirugia|preanestesic\w*|valoracion (?:pre|anest)\w*|autorizacion|programar (?:la )?cirugia|confirmar (?:la )?cirugia|quirofano|consentimiento|ayuno|internamiento|ingreso hospitalario|conseguir|indicaciones medicas)\b/;
+/**
+ * Lo que sirve al salir o después de operar: nunca se propone (egreso, alta, traslado de regreso,
+ * devolver o entregar equipo y material, medicamentos del alta, incapacidad, seguro o reembolso,
+ * patología, seguimiento).
+ */
+const DESPUES =
+  /\b(?:egreso|alta|traslado|regreso|devolver|devolucion|entreg\w*|recoger|equipo|material\w*|incapacidad|seguro|aseguradora|reembolso|patologi\w*|biopsia|seguimiento|posoperatori\w*|postoperatori\w*|post ?quirurgic\w*|posquirurgic\w*|revision|control|retiro de puntos|curacion\w*|resultado\w*|rehabilitacion|terapia)\b/;
+/** Lo que solo servía antes de operar (por el título: el tipo solo no basta). */
+const PREOPERATORIO =
+  /\b(?:preoperatori\w*|prequirurgic\w*|antes de (?:la )?cirugia|preanestesic\w*|valoracion (?:pre|anest)\w*|autorizacion|programar (?:la )?cirugia|confirmar (?:la )?cirugia|coordinar (?:la )?cirugia|quirofano|consentimiento|ayuno|internamiento|ingreso hospitalario|conseguir|indicaciones medicas)\b/;
 
 const sin = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
+export type TareaPropuesta = TareaAbierta & { marcada: boolean };
+
 /**
- * Tareas abiertas del caso que solo servían antes de operar: logística quirúrgica o un título de
- * preparación. Nunca cobro, estudios (pendientes de resultado o por revisar) ni seguimiento.
+ * Tareas abiertas del caso que se pueden cerrar porque ya se operó. Nunca cobro, estudios ni lo que
+ * sirve al salir o después. Marcada = su título dice claramente que era de antes de operar; si solo
+ * es logística quirúrgica sin decirlo, se muestra desmarcada (en duda, decide quien responde).
  */
-export function tareasPreoperatorias(tareas: TareaAbierta[]): TareaAbierta[] {
-  return tareas.filter((t) => {
-    if (!["pendiente", "en_curso", "bloqueada"].includes(t.estado)) return false;
-    const titulo = sin(String(t.titulo ?? ""));
+export function tareasPreoperatorias(tareas: TareaAbierta[]): TareaPropuesta[] {
+  const out: TareaPropuesta[] = [];
+  for (const t of tareas) {
+    if (!["pendiente", "en_curso", "bloqueada"].includes(t.estado)) continue;
+    const titulo = sin(String(t.titulo ?? "")).replace(/\s+/g, " ");
     const tipo = t.tipoTrabajo ?? "";
-    if (COBRO_TIPOS.includes(tipo) || COBRO.test(titulo)) return false;
-    if (ESTUDIO_TIPOS.includes(tipo) || t.estudio?.documentId) return false;
-    if (tipo === "seguimiento" || SEGUIMIENTO.test(titulo)) return false;
-    return tipo === "logistica_quirurgica" || PREOPERATORIO.test(titulo);
-  });
+    if (COBRO_TIPOS.includes(tipo) || COBRO.test(titulo)) continue;
+    if (ESTUDIO_TIPOS.includes(tipo) || t.estudio?.documentId) continue;
+    if (tipo === "seguimiento" || DESPUES.test(titulo)) continue;
+    if (PREOPERATORIO.test(titulo)) out.push({ ...t, marcada: true });
+    else if (tipo === "logistica_quirurgica") out.push({ ...t, marcada: false });
+  }
+  return out;
 }

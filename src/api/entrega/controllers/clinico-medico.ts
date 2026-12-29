@@ -17,6 +17,7 @@ import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { folioConsulta } from "../../consulta/utils/consulta";
 import { contextoDeAsignacion, crearTareaServidor } from "../../operacion/utils/tareas";
 import { llamar } from "../utils/llamar";
+import { diaDe } from "../utils/cirugia-pasada";
 import { CRITICOS, TIPO_AVISO, interruptorActivo, limpiarConfirmaciones, opKeyAviso, type Confirmacion, type Critico } from "../utils/avisos-medico";
 import { NOMBRES, campos, confirmar, esColumna, leerClinico, preguntas, textos, validarAlergias, validarLado, validarNivel, type Valores } from "../utils/clinico-cirugia";
 
@@ -100,12 +101,12 @@ export default ({ strapi }) => {
   const confirmacionesDe = (caso: any, consulta: any): Record<string, Confirmacion> => ({ ...(consulta?.confirmaciones ?? {}), ...(caso.confirmacionesClinicas?.confirmaciones ?? {}) });
 
   /** Guarda confirmaciones donde vive cada dato (lado y nivel en el caso; lo demás en la consulta). */
-  async function guardarConfirmaciones(caso: any, consulta: any, conf: Record<string, Confirmacion>, valores?: { lado: string | null; nivel: string | null }) {
+  async function guardarConfirmaciones(caso: any, consulta: any, conf: Record<string, Confirmacion>, valores?: { lado: string | null; nivel: string | null }, frases?: Record<string, string | null>) {
     const delCaso: Record<string, Confirmacion> = {};
     const deConsulta: Record<string, Confirmacion> = {};
     for (const k of CRITICOS) if (conf[k]) (DE_CASO.includes(k) ? delCaso : deConsulta)[k] = conf[k];
     const cc = caso.confirmacionesClinicas ?? {};
-    await strapi.db.query(CASE).update({ where: { id: caso.id }, data: { confirmacionesClinicas: { valores: valores ?? cc.valores ?? {}, confirmaciones: delCaso } } });
+    await strapi.db.query(CASE).update({ where: { id: caso.id }, data: { confirmacionesClinicas: { valores: valores ?? cc.valores ?? {}, confirmaciones: delCaso, frases: frases ?? cc.frases ?? {} } } });
     if (consulta) await strapi.db.query(CONSULTA).update({ where: { id: consulta.id }, data: { confirmaciones: deConsulta } });
   }
 
@@ -142,7 +143,9 @@ export default ({ strapi }) => {
   async function vista(a: Acceso, caso: any) {
     const consulta = await consultaDe(caso);
     const v = valoresDe(caso, consulta);
-    const cs = campos(v, confirmacionesDe(caso, consulta), true, aplicaNivel(caso));
+    // Junto a las alergias leídas del texto va lo que él dijo, tal cual (nunca se confirma solo).
+    const frases = caso.confirmacionesClinicas?.frases ?? {};
+    const cs = campos(v, confirmacionesDe(caso, consulta), true, aplicaNivel(caso)).map((c) => (c.clave === "alergias" ? { ...c, frase: frases.alergias ?? null } : c));
     const prev = await anterior(a, caso);
     const asis = await asistenteDe(a);
     const encargo = await strapi.db.query(TAREA).findOne({ where: { opKey: `clinico:${caso.documentId}:indicaciones` }, select: ["estado", "vencimiento", "revisionMedico"], populate: { responsable: { select: ["firstName", "username"] } } });
@@ -187,7 +190,13 @@ export default ({ strapi }) => {
       if (leido?.lado) nuevo.lado = leido.lado;
       const conNivel = aplicaNivel(caso);
       if (leido?.nivel && conNivel) nuevo.nivel = leido.nivel;
-      if (leido?.alergias) nuevo.alergias = leido.alergias;
+      // Alergias: lo leído con certeza queda «por confirmar»; con duda se deja vacío («Falta») aunque
+      // antes hubiera otro valor, y se le pide que lo escriba. La frase original se guarda para mostrarla.
+      let fraseAlergias: string | null | undefined;
+      if (leido?.fraseAlergias) {
+        fraseAlergias = leido.fraseAlergias;
+        nuevo.alergias = leido.alergias ?? null;
+      }
       if ("lado" in b) {
         const l = validarLado(b.lado);
         if (l === undefined) return ctx.badRequest("Lado no válido.");
@@ -202,11 +211,14 @@ export default ({ strapi }) => {
         const al = validarAlergias(b.alergias);
         if (al === undefined) return ctx.badRequest("Alergias no válidas.");
         nuevo.alergias = al;
+        fraseAlergias = null; // lo eligió o escribió él: ya no hay frase leída
       }
       const confirmarPedido = Array.isArray(b.confirmar) ? b.confirmar.filter((k: unknown): k is Critico => typeof k === "string" && (CRITICOS as readonly string[]).includes(k) && (k !== "nivel" || conNivel)) : [];
       if (b.quien != null && b.quien !== "asistente" && b.quien !== "lymbika") return ctx.badRequest("Quién lo llena no es válido.");
 
       let consulta = await consultaDe(caso);
+      // Vaciar alergias sin consulta no necesita abrir una.
+      if (!consulta && "alergias" in nuevo && nuevo.alergias == null) delete nuevo.alergias;
       if (!consulta && ("alergias" in nuevo || b.igual === true)) consulta = await crearConsulta(caso, a);
       if (!consulta && "alergias" in nuevo) return ctx.serviceUnavailable("No se pudo abrir la consulta del caso. No se guardó nada; intenta de nuevo.");
 
@@ -226,7 +238,7 @@ export default ({ strapi }) => {
         const vacios = confirmarPedido.filter((k) => !r.hechos.includes(k));
         if (vacios.length) avisos.push(`Falta ${vacios.map((k) => NOMBRES[k].toLowerCase()).join(", ")}: no se confirma vacío.`);
       }
-      await guardarConfirmaciones(caso, consulta, conf, { ...cc.valores, ...valoresCaso });
+      await guardarConfirmaciones(caso, consulta, conf, { ...cc.valores, ...valoresCaso }, fraseAlergias !== undefined ? { ...(cc.frases ?? {}), alergias: fraseAlergias } : undefined);
 
       // 3) «Igual que la última vez»: solo lo que no es crítico.
       let copiado: string[] = [];
@@ -263,7 +275,7 @@ export default ({ strapi }) => {
           responsableFijoId = asis.id;
           encargado = primerNombre(asis);
         }
-        const vence = caso.surgeryDate ? [sumarDias(hoy, 1), sumarDias(String(caso.surgeryDate).slice(0, 10), -1)].sort()[0] : sumarDias(hoy, 1);
+        const vence = caso.surgeryDate ? [sumarDias(hoy, 1), sumarDias(diaDe(caso.surgeryDate)!, -1)].sort()[0] : sumarDias(hoy, 1);
         const titulo = `Llenar indicaciones médicas de ${caso.fullName ?? "su paciente"} (las revisa ${a.nombre})`.slice(0, 200);
         const alta = await crearTareaServidor(
           strapi,

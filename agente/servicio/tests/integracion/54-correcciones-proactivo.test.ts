@@ -41,6 +41,12 @@ async function casoConPaquete(nombre: string, telefono: string, diasCirugia: num
   return caso;
 }
 
+/** Instante UTC de una hora de Ciudad Juárez (respeta el horario de verano). */
+function enJuarez(dia: string, hora: string) {
+  const off = new Intl.DateTimeFormat("en-US", { timeZone: "America/Ciudad_Juarez", timeZoneName: "longOffset" }).formatToParts(new Date(`${dia}T12:00:00Z`)).find((p) => p.type === "timeZoneName")!.value.replace("GMT", "");
+  return new Date(`${dia}T${hora}:00${off || "Z"}`).toISOString();
+}
+
 async function tarea(caso: string, titulo: string, tipoTrabajo: string, clave: string) {
   const r = await api(dir, "POST", "/tareas", { data: { caso, titulo, tipoTrabajo, vencimiento: sumarDias(hoy, -1), opKey: `prueba54:${clave}` } });
   expect(r.status).toBeLessThan(300);
@@ -78,10 +84,13 @@ describe("prueba 54: correcciones del agente proactivo", () => {
       const al = d.campos.find((c: any) => c.clave === "alergias");
       expect(al, texto).toMatchObject({ valor: esperado, estado: "por_confirmar" });
     }
-    // Con duda: no cambia lo que había, avisa y no pone «Ninguna».
-    const d = (await api(cirujano, "POST", clinico(casoAlergias), { data: { texto: "es alérgica" } })).json.data;
+    // Con duda: queda vacío («Falta») aunque antes dijera «Ninguna», avisa y muestra lo que dijo.
+    const d = (await api(cirujano, "POST", clinico(casoAlergias), { data: { texto: "Hizo reacción a penicilina, niega alergias" } })).json.data;
     expect(d.avisos.join(" ")).toMatch(/escríbelas tú/);
-    expect(d.campos.find((c: any) => c.clave === "alergias").valor).toBe("Ninguna"); // lo anterior, sin tocar
+    expect(d.campos.find((c: any) => c.clave === "alergias")).toMatchObject({ valor: "", estado: "falta", frase: "Hizo reacción a penicilina, niega alergias" });
+    // Lo que elige con el botón no trae frase y queda confirmado solo si él lo confirma.
+    const n = (await api(cirujano, "POST", clinico(casoAlergias), { data: { alergias: "Ninguna" } })).json.data;
+    expect(n.campos.find((c: any) => c.clave === "alergias")).toMatchObject({ valor: "Ninguna", estado: "por_confirmar", frase: null });
   });
 
   it("4. nivel en cirugía de columna (paquete lumbar): sí se pregunta", async () => {
@@ -136,6 +145,7 @@ describe("prueba 54: correcciones del agente proactivo", () => {
     expect(d.registro[0]).toMatchObject({ respuesta: "Sí, ese día", nombre: expect.stringMatching(/Sint/), origen: "medico" });
     const ids = d.tareasPreoperatorias.map((t: any) => t.id);
     expect(ids).toContain(pre);
+    expect(d.tareasPreoperatorias.find((t: any) => t.id === pre).marcada).toBe(true);
     for (const no of [cobro, estudio, seg]) expect(ids).not.toContain(no);
     // Cerrar: solo se cierran las propuestas aunque pida otras.
     const c = (await api(cirujano, "POST", `${realizada(pasadaSi)}/cerrar-tareas`, { data: { tareas: [pre, cobro, estudio, seg] } })).json.data;
@@ -148,6 +158,18 @@ describe("prueba 54: correcciones del agente proactivo", () => {
     }
     // El aviso «¿Ya se realizó?» ya no sale.
     expect((await avisos()).avisos.some((a: any) => a.caso === pasadaSi)).toBe(false);
+  });
+
+  it("2. fecha en día de Juárez: hoy 17:30 no se pregunta; ayer 23:00 sí y guarda ayer", async () => {
+    const tarde = await casoConPaquete("Paciente Sintético Tarde", "6560005406", 30, null);
+    expect((await api(coord, "PUT", `/cases/${tarde}`, { data: { surgeryDate: enJuarez(hoy, "17:30") } })).status).toBe(200);
+    expect((await api(cirujano, "GET", realizada(tarde))).json.data).toMatchObject({ pregunta: false, fecha: hoy });
+    const noche = await casoConPaquete("Paciente Sintético Noche", "6560005407", 30, null);
+    expect((await api(coord, "PUT", `/cases/${noche}`, { data: { surgeryDate: enJuarez(sumarDias(hoy, -1), "23:00") } })).status).toBe(200);
+    expect((await api(cirujano, "GET", realizada(noche))).json.data).toMatchObject({ pregunta: true, fecha: sumarDias(hoy, -1) });
+    const d = (await api(cirujano, "POST", realizada(noche), { data: { respuesta: "si_ese_dia" } })).json.data;
+    expect(d).toMatchObject({ realizadaEn: sumarDias(hoy, -1), estado: "in_follow_up" });
+    expect(d.hecho).toContain(String(Number(sumarDias(hoy, -1).slice(8, 10))));
   });
 
   it("2. Operación: «Se reprogramó» avisa a Lymbika con tarea y no toca el caso", async () => {

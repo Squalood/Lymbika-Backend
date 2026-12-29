@@ -41,18 +41,21 @@ describe("alergias: nunca «Ninguna» si el texto menciona una", () => {
   it("otras formas de decirlo", () => {
     expect(leerAlergias("alérgica a la penicilina y al ibuprofeno").valor).toBe("penicilina, ibuprofeno");
     expect(leerAlergias("Alergias: ninguna").valor).toBe("Ninguna");
-    expect(leerAlergias("sin alergias conocidas, hernia L4-L5").valor).toBe("Ninguna");
+    expect(leerAlergias("sin alergias conocidas").valor).toBe("Ninguna");
+    expect(leerAlergias("alergias negadas").valor).toBe("Ninguna");
+    expect(leerAlergias("L4-L5 izquierda, niega alergias, igual que la última vez").valor).toBe("Ninguna");
+    // «Ninguna» solo con la negación dicha sola: con más texto, sin valor.
+    expect(leerAlergias("sin alergias conocidas, hernia L4-L5")).toMatchObject({ valor: null, duda: true });
     expect(leerAlergias("no es alérgico").valor).toBe("Ninguna");
-    expect(leerAlergias("niega alergias, alérgico al látex").valor).toBe("látex");
+    // Se contradice (niega en general y dice una): vacío y aviso.
+    expect(leerAlergias("niega alergias, alérgico al látex")).toMatchObject({ valor: null, duda: true });
     expect(leerAlergias("hernia L4-L5 izquierda, alérgica a sulfas, igual que la última vez").valor).toBe("sulfas");
     expect(leerAlergias("Alergias: penicilina").valor).toBe("penicilina");
   });
   it("con duda no pone valor y pide que lo escriba", () => {
-    for (const t of ["es alérgica", "alérgica a penicilina, L4-L5 izquierda y igual", "Niega alergias a medicamentos"]) {
-      const r = leerAlergias(t);
-      expect(r.valor, t).not.toBe("Ninguna");
-      if (t !== "Niega alergias a medicamentos") expect(r).toEqual({ valor: null, duda: true });
-    }
+    for (const t of ["es alérgica", "Niega alergias a medicamentos"]) expect(leerAlergias(t), t).toMatchObject({ valor: null, duda: true });
+    // Lo que sigue a la lista y no es una alergia (lado, nivel) la cierra.
+    expect(leerAlergias("alérgica a penicilina, L4-L5 izquierda y igual").valor).toBe("penicilina");
     const l = leerClinico("es alérgica");
     expect(l.alergias).toBeNull();
     expect(l.avisos.join(" ")).toMatch(/escríbelas tú/);
@@ -60,6 +63,54 @@ describe("alergias: nunca «Ninguna» si el texto menciona una", () => {
   it("negar una alergia concreta no es «Ninguna»", () => {
     expect(leerAlergias("alérgica a penicilina y no a sulfas").valor).toBe("penicilina");
     expect(leerAlergias("no tiene alergia a penicilina").valor).toBeNull();
+  });
+});
+
+describe("alergias: regla del 28-dic-2026 (vacío y aviso ante cualquier duda)", () => {
+  const nunca = (t: string) => expect(leerAlergias(t).valor, t).not.toBe("Ninguna");
+  const vacioYAviso = (t: string) => {
+    expect(leerAlergias(t), t).toMatchObject({ valor: null, duda: true });
+    expect(leerClinico(t).avisos.join(" "), t).toMatch(/escríbelas tú/);
+  };
+  it("excepciones: nunca «Ninguna»", () => {
+    for (const t of ["Niega alergias excepto penicilina", "Sin alergias, solo a penicilina", "Niega alergias salvo a la penicilina", "Alergias: no, solo penicilina", "No alérgico, penicilina"]) {
+      nunca(t);
+      vacioYAviso(t);
+    }
+  });
+  it("reacciones: nunca «Ninguna» y avisa", () => {
+    for (const t of ["Hizo reacción a penicilina, niega alergias", "Hipersensible a penicilina, sin alergias", "Penicilina le causa anafilaxia"]) {
+      nunca(t);
+      vacioYAviso(t);
+    }
+  });
+  it("no sabe o no recuerda: vacío y avisa", () => {
+    vacioYAviso("No sabe si es alérgico");
+    vacioYAviso("no recuerda si es alérgico a penicilina");
+  });
+  it("listas: todas o vacío con aviso, nunca incompleta sin avisar", () => {
+    const casos: Array<[string, string[]]> = [
+      ["Alergias: penicilina, sulfas", ["penicilina", "sulfas"]],
+      ["Alérgico a penicilina, sulfas, látex", ["penicilina", "sulfas", "látex"]],
+      ["Alérgica a penicilina. También a sulfas", ["penicilina", "sulfas"]],
+      ["Alergia a AINEs, penicilina", ["AINEs", "penicilina"]],
+    ];
+    for (const [t, todas] of casos) {
+      const r = leerAlergias(t);
+      if (r.valor === null) expect(r.duda, t).toBe(true);
+      else expect(r.valor.split(", "), t).toEqual(todas);
+    }
+  });
+  it("«Alergia a la penicilina negada» nunca es «penicilina negada»", () => {
+    const r = leerAlergias("Alergia a la penicilina negada");
+    expect(r.valor ?? "").not.toMatch(/negada/);
+    expect(r.valor).not.toBe("Ninguna");
+  });
+  it("familiares: vacío y avisa", () => vacioYAviso("Mamá alérgica a penicilina, él niega alergias"));
+  it("siempre trae la frase original", () => {
+    expect(leerAlergias("Hernia L4-L5. Alérgica a penicilina. También a sulfas").frase).toBe("Alérgica a penicilina. También a sulfas");
+    expect(leerClinico("Hizo reacción a penicilina, niega alergias").fraseAlergias).toBe("Hizo reacción a penicilina, niega alergias");
+    expect(leerAlergias("hernia L4-L5 derecha").frase).toBeNull();
   });
 });
 
@@ -107,6 +158,9 @@ describe("nivel solo en cirugía de columna", () => {
     expect(esColumna(["Hernia inguinal", "Hernia (prueba)"])).toBe(false);
     expect(esColumna(["Artroscopia de rodilla"])).toBe(false);
     expect(esColumna([null, undefined])).toBe(false);
+    for (const n of ["Artrodesis de tobillo", "Cerclaje cervical", "Conización cervical", "Ganglio cervical"]) expect(esColumna([n]), n).toBe(false);
+    expect(esColumna(["Artrodesis lumbar"])).toBe(true);
+    expect(esColumna(["Artrodesis cervical C5-C6"])).toBe(true);
   });
   it("sin columna, el nivel no sale ni se pregunta", () => {
     const cs = campos(vacio, {}, true, false);

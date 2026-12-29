@@ -1146,3 +1146,10 @@ Pedido del Dr. Parra: el asistente detecta, prepara, pregunta, ejecuta y avisa c
 - Pruebas: unit `clinico-cirugia` (alergias, columna), `avisos-medico` (urgente); integración 54. La 52 cambió su tope a «máx. 3 sin contar urgentes» por la regla nueva.
 - Suite: 119 archivos, 839 pasan y 1 se omite (3 corridas seguidas); una corrida anterior falló en la 52 sin causa clara (probablemente datos de una corrida interrumpida).
 - No probado: Postgres, celular real, la tarea programada con el reloj real (se probó a mano con la ruta de pruebas), nivel fuera de columna en integración (solo unidad).
+
+## 28-dic-2026 — Correcciones 2 del agente proactivo (rama `agente/proactivo-correcciones`, PR #125/#188, sin revisión de Adrián)
+- Alergias con regla estricta (todas las frases pedidas por el Dr. Parra en `tests/unit/clinico-cirugia.test.ts`) y frase original junto al valor.
+- Día de Ciudad Juárez en «¿Ya se realizó?», textos, claves y vencimientos (pruebas con 17:30 y 23:00 de Juárez en unit `cirugia-pasada.test.ts` e integración 54).
+- Tareas: lo de salir o después nunca se propone; logística sin decirlo, desmarcada.
+- `esColumna`: tobillo, cerclaje, conización y ganglio fuera.
+- Prueba 52: la falla intermitente venía del orden de archivos de vitest (primero lo que falló y lo más lento). Reproducida corriendo la 54 antes de la 52 (7 fallas, mismos síntomas). Orden fijo por nombre en `vitest.config.ts`.
