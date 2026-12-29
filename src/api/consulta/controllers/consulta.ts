@@ -13,7 +13,7 @@
 import { factories } from "@strapi/strapi";
 import { casoVisible, doctorDelUsuario, esDoctor, type DoctorAsignado } from "../../case/utils/alcance";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import {
   CAMPOS_PERFIL,
   duracionesQueCambian,
@@ -41,6 +41,7 @@ import {
   type Seguimiento,
   frecuentesDeRecetas,
   recetasPorDiagnostico,
+  limpiarReceta,
 } from "../utils/consulta";
 import { estructurarDictado } from "../utils/dictado";
 import { NO_SALE_DE_EJEMPLO, SIN_EJEMPLO, cambiarPrimeraVez, datosDeEjemplo, ejemploProbado, leerPrimeraVez, limpiarEdicionDeEjemplo } from "../utils/primera-vez";
@@ -48,6 +49,7 @@ import { resumenPractica } from "../utils/resumen-practica";
 import { resumen as resumenDePractica } from "../../practica/utils/practica";
 import { contextoConsulta, pensarConsulta } from "../utils/agente-consulta";
 import { casosDelMedico } from "../utils/casos-medico";
+import { ID_TRATAMIENTO, guardarTratamiento, leerTratamientos, recetaSinRevisar } from "../utils/tratamientos";
 import { incluirCasosDePrueba } from "../../resumen/utils/datos";
 import type { Adjunto } from "../../operacion/utils/modelo";
 import { promises as fs } from "node:fs";
@@ -80,6 +82,27 @@ async function acceso(ctx: any): Promise<Acceso | null> {
   }
   // Quien asiste al doctor (user.asisteA) captura sus consultas: quedan del doctor y con ella de autora.
   return { userId: user.id, doctor, todas, nombre: esDoctor(doctor) ? doctor!.doctorName : doctor?.asistente ? `${m?.nombre ?? user.username} (asiste a ${doctor.doctorName})` : (m?.nombre ?? user.username) };
+}
+
+/**
+ * De quién son los tratamientos que ve: el doctor, los suyos; quien le asiste, los del usuario ligado
+ * a ese doctor; dirección sin ficha, los suyos.
+ */
+async function usuarioDeTratamientos(a: Acceso): Promise<{ id: number; tratamientosMedico: unknown } | null> {
+  const U = "plugin::users-permissions.user";
+  if (a.doctor?.asistente) return strapi.db.query(U).findOne({ where: { doctor: { documentId: a.doctor.documentId }, blocked: false }, select: ["id", "tratamientosMedico"], orderBy: { id: "asc" } });
+  return strapi.db.query(U).findOne({ where: { id: a.userId }, select: ["id", "tratamientosMedico"] });
+}
+
+/** Guardar y borrar pasan en fila por usuario: dos toques seguidos no se pisan la lista. */
+const filasTratamientos = new Map<number, Promise<unknown>>();
+function enFilaTratamientos<T>(userId: number, fn: () => Promise<T>): Promise<T> {
+  const antes = filasTratamientos.get(userId) ?? Promise.resolve();
+  const ahora = antes.then(fn, fn);
+  const cola = ahora.catch(() => undefined);
+  filasTratamientos.set(userId, cola);
+  void cola.then(() => filasTratamientos.get(userId) === cola && filasTratamientos.delete(userId));
+  return ahora;
 }
 
 function filtroAcceso(a: Acceso) {
@@ -240,6 +263,67 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     const c = await consultaVisible(a, ctx.params.id);
     if (!c) return ctx.notFound("Consulta no encontrada.");
     ctx.body = { data: c };
+  },
+
+  /**
+   * «Mis tratamientos» (28-dic-2026): recetas completas que el médico guarda con nombre y carga con
+   * un toque. Son del doctor: quien le asiste las ve y las carga, pero no las cambia. Al leer, un
+   * producto que ya no está activo en el catálogo se vuelve texto y se avisa (que lo busque otra vez).
+   */
+  async tratamientos(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const usuario = await usuarioDeTratamientos(a);
+    const lista = leerTratamientos(usuario?.tratamientosMedico);
+    const ids = [...new Set(lista.flatMap((t) => t.lineas.map((l) => l.producto)).filter((x): x is string => Boolean(x)))];
+    const activos = new Set(
+      ids.length
+        ? (await strapi.db.query("api::product.product").findMany({ where: { documentId: { $in: ids }, active: true, publishedAt: { $notNull: true } }, select: ["documentId"] })).map((p: any) => p.documentId)
+        : [],
+    );
+    ctx.body = {
+      data: lista.map((t) => {
+        const fuera = t.lineas.filter((l) => l.producto && !activos.has(l.producto)).map((l) => l.nombre);
+        return {
+          ...t,
+          lineas: t.lineas.map((l) => (l.producto && !activos.has(l.producto) ? { ...l, producto: null } : l)),
+          aviso: fuera.length ? `Ya no está en el catálogo: ${fuera.join(", ")}. Búscalo otra vez.` : null,
+        };
+      }),
+      puedeGuardar: !a.doctor?.asistente && Boolean(usuario && usuario.id === a.userId),
+    };
+  },
+
+  async guardarTratamiento(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    if (a.doctor?.asistente) return ctx.forbidden("Los tratamientos los guarda el doctor.");
+    const r = await enFilaTratamientos(a.userId, async () => {
+      const u: any = await strapi.db.query("plugin::users-permissions.user").findOne({ where: { id: a.userId }, select: ["id", "tratamientosMedico"] });
+      const g = guardarTratamiento(leerTratamientos(u?.tratamientosMedico), ctx.request.body?.data ?? ctx.request.body, new Date(), () => `t${randomBytes(8).toString("hex")}`);
+      if (g.ok) await strapi.db.query("plugin::users-permissions.user").update({ where: { id: a.userId }, data: { tratamientosMedico: g.lista } });
+      return g;
+    });
+    if (r.ok === false) return ctx.badRequest(r.error);
+    ctx.body = { data: r.tratamiento, total: r.lista.length };
+  },
+
+  async borrarTratamiento(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    if (a.doctor?.asistente) return ctx.forbidden("Los tratamientos los borra el doctor.");
+    const id = String(ctx.params.tratamiento ?? "");
+    if (!ID_TRATAMIENTO.test(id)) return ctx.notFound();
+    const quedan = await enFilaTratamientos(a.userId, async () => {
+      const u: any = await strapi.db.query("plugin::users-permissions.user").findOne({ where: { id: a.userId }, select: ["id", "tratamientosMedico"] });
+      const lista = leerTratamientos(u?.tratamientosMedico);
+      if (!lista.some((t) => t.id === id)) return null;
+      const nueva = lista.filter((t) => t.id !== id);
+      await strapi.db.query("plugin::users-permissions.user").update({ where: { id: a.userId }, data: { tratamientosMedico: nueva } });
+      return nueva.length;
+    });
+    if (quedan === null) return ctx.notFound("Ese tratamiento no existe.");
+    ctx.body = { data: { borrado: id, total: quedan } };
   },
 
   /**
@@ -502,9 +586,22 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     const farmacia = await strapi.db.query("api::pharmacy.pharmacy").findOne({ where: { documentId: String(body.farmacia ?? ""), estado: "activo" }, select: ["documentId", "nombre"] });
     if (!farmacia) return ctx.badRequest("Elige una farmacia activa.");
     if (!(Array.isArray(c.receta) && c.receta.length) && !c.cobroConsulta) return ctx.badRequest("La receta está vacía.");
+    // Lo cargado de «Mis tratamientos» no sale solo: el médico la revisa y confirma (409 con la receta).
+    const sinRevisar = recetaSinRevisar(c.receta);
+    if (sinRevisar && body.confirmarReceta !== true) {
+      ctx.status = 409;
+      ctx.body = { error: { status: 409, name: "RevisarReceta", message: "Revisa la receta antes de mandarla: viene de «Mis tratamientos»." }, receta: limpiarReceta(c.receta) };
+      return;
+    }
     const r = await strapi.documents(UID).update({
       documentId: c.documentId,
-      data: { farmacia: farmacia.documentId, pedidoEstado: "pendiente", pedidoEn: new Date().toISOString() } as any,
+      data: {
+        farmacia: farmacia.documentId,
+        pedidoEstado: "pendiente",
+        pedidoEn: new Date().toISOString(),
+        // Confirmada: ya no es «sin revisar».
+        ...(sinRevisar ? { receta: limpiarReceta(c.receta).map(({ tratamiento: _t, ...l }) => l) } : {}),
+      } as any,
       populate: POPULATE as any,
     });
     ctx.body = { data: r, aviso: `Pedido enviado a ${farmacia.nombre}: lo verán en «Recetas» del POS.` };

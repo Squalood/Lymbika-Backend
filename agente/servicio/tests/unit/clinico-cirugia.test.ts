@@ -106,6 +106,12 @@ describe("alergias: regla del 28-dic-2026 (vacío y aviso ante cualquier duda)",
     expect(r.valor ?? "").not.toMatch(/negada/);
     expect(r.valor).not.toBe("Ninguna");
   });
+  it("«Alergias: ninguna» junto a otra alergia: nunca «ninguna, sulfas»", () => {
+    const r = leerAlergias("Alergias: ninguna. Alérgico a sulfas");
+    expect(r.valor === "sulfas" || (r.valor === null && r.duda), JSON.stringify(r)).toBe(true);
+    expect(r.valor ?? "").not.toMatch(/ningun/i);
+    expect(leerAlergias("Alergias: ninguna").valor).toBe("Ninguna");
+  });
   it("familiares: vacío y avisa", () => vacioYAviso("Mamá alérgica a penicilina, él niega alergias"));
   it("siempre trae la frase original", () => {
     expect(leerAlergias("Hernia L4-L5. Alérgica a penicilina. También a sulfas").frase).toBe("Alérgica a penicilina. También a sulfas");
@@ -158,6 +164,8 @@ describe("nivel solo en cirugía de columna", () => {
     expect(esColumna(["Hernia inguinal", "Hernia (prueba)"])).toBe(false);
     expect(esColumna(["Artroscopia de rodilla"])).toBe(false);
     expect(esColumna([null, undefined])).toBe(false);
+    for (const n of ["Fusión espinal", "Fusión lumbar L4-L5", "Fusión cervical"]) expect(esColumna([n]), n).toBe(true);
+    expect(esColumna(["Anestesia espinal"])).toBe(false);
     for (const n of ["Artrodesis de tobillo", "Cerclaje cervical", "Conización cervical", "Ganglio cervical"]) expect(esColumna([n]), n).toBe(false);
     expect(esColumna(["Artrodesis lumbar"])).toBe(true);
     expect(esColumna(["Artrodesis cervical C5-C6"])).toBe(true);

@@ -1153,3 +1153,8 @@ Pedido del Dr. Parra: el asistente detecta, prepara, pregunta, ejecuta y avisa c
 - Tareas: lo de salir o después nunca se propone; logística sin decirlo, desmarcada.
 - `esColumna`: tobillo, cerclaje, conización y ganglio fuera.
 - Prueba 52: la falla intermitente venía del orden de archivos de vitest (primero lo que falló y lo más lento). Reproducida corriendo la 54 antes de la 52 (7 fallas, mismos síntomas). Orden fijo por nombre en `vitest.config.ts`.
+
+## 28-dic-2026 — Mis tratamientos y ajustes (rama `agente/mis-tratamientos`, sin revisión de Adrián)
+- #125 y #188 fusionados (autorizado por el Dr. Parra).
+- Mis tratamientos: `user.tratamientosMedico`, rutas `/consultas/doctor/tratamientos`, confirmación obligatoria antes del POS. Prueba 55.
+- Fusión espinal/lumbar/cervical = columna; anestesia espinal no. «Alergias: ninguna. Alérgico a sulfas» → vacío y aviso.
