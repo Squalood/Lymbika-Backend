@@ -21,6 +21,7 @@ import {
   FORMATO_TOKEN,
   agendaDesdeRegistro,
   archivoIcs,
+  comoOcupados,
   esZona,
   estaLibre,
   fechaLegible,
@@ -29,7 +30,6 @@ import {
   reloj,
   siguienteFolio,
   sumarDias,
-  unirOcupados,
   validarSolicitud,
   type Ocupado,
 } from "../utils/agendador";
@@ -65,25 +65,9 @@ async function cargarAgenda(strapi: any, slug: string) {
   return { agenda, doctor: { ...d, doctorName: String(d.doctorName ?? "").trim() } };
 }
 
-/**
- * Lo que ya ocupa al médico entre `desde` y `hasta` (con margen para lo que cruza): sus citas
- * vigentes y las que están en un caso (`citaConsulta`), para no dar dos veces la misma hora.
- */
+/** Lo que ya ocupa al médico entre `desde` y `hasta`, con un día de margen para lo que cruza. */
 async function ocupadosDelMedico(strapi: any, doctor: string, duracion: number, desde: Date, hasta: Date): Promise<Ocupado[]> {
-  const conMargen = new Date(desde.getTime() - 864e5);
-  const [citas, enCasos] = await Promise.all([
-    strapi.documents(CITA).findMany({
-      filters: {
-        doctor: { documentId: { $eq: doctor } },
-        estado: { $in: VIGENTES },
-        inicio: { $gte: conMargen.toISOString(), $lt: hasta.toISOString() },
-      },
-      fields: ["inicio", "duracionMin"],
-      limit: 1000,
-    }),
-    citasApartadas(strapi, doctor, conMargen, hasta),
-  ]);
-  return unirOcupados(citas, enCasos, duracion);
+  return comoOcupados(await citasApartadas(strapi, doctor, new Date(desde.getTime() - 864e5), hasta), duracion);
 }
 
 const POPULATE_PASE = {

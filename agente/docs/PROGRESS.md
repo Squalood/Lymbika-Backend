@@ -9,6 +9,17 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Aviso de Adrián para el agente del asistente: citas sin horas dobles — 29 de diciembre de 2026 (backend)
+
+**Hecho por Adrián (con Claude Code), con permiso del Dr. Parra.** Una hora apartada en un lado ya no se ofrece ni se aparta en otro: perfil del doctor (colección `cita`), páginas de farmacia y asistente (casos con `citaConsulta`).
+
+- **Una sola lectura:** `citasApartadas` (`src/api/operacion/utils/citas-apartadas.ts`) devuelve las dos. `GET /operacion/citas/apartadas` ahora incluye las de `cita`: en ellas `caso` es `null`, `folio` es `CITA-…` y `duracion` trae los minutos; en las de un caso `duracion` es `null`.
+- **Farmacia:** `citaOcupados` y `apartarCita` (`case.ts`) usan esa lectura y la misma fila por médico que el agendador (`enFila` de `src/api/cita/utils/limites.ts`). La respuesta de `/cases/cita/ocupados` conserva su forma.
+- **Servicio del asistente** (`triage.ts`): solo cambia que respete `duracion` en `choqueConApartadas` y al sumar ocupados de Google, y los textos que dicen de dónde vienen.
+- **Pruebas:** unitarias `cita-web.test.ts` y `agendador.test.ts`; integración local con SQLite, 58 archivos (302 pasan, 1 omitida), sin la 07 (va en la pasada A) ni la 39 (sube un archivo y en esa máquina no hay llaves de AWS).
+
+**Para tener presente:** la colección `cita` y su `agenda-cita` son la base de las citas con médico. No crear otra forma de guardar citas ni otra lectura de horas ocupadas. **Paso 2, pendiente y coordinado con Adrián (no adelantarlo):** pasar los horarios de farmacia a `agenda-cita`, que farmacias y asistente aparten en `cita`, adaptar lo que lee `citaConsulta` y retirar `agenda-medico`. Pendiente conocido: cuando el asistente aplica una cita aprobada escribe el caso sin pasar por la fila por médico; revisa el choque justo antes, pero no queda bloqueado contra otra al mismo instante.
+
 ### Primera vez del médico y paciente de EJEMPLO — 26 de diciembre de 2026 (rama `feat/primera-vez-medico`, backend)
 
 **Pedido del Dr. Parra:** primera vez en tres pasos con un paciente de ejemplo «marcado EJEMPLO, que no cuenta en reportes ni avisa al equipo»; «guarda el avance por cuenta, no solo en el navegador». Campos nuevos autorizados por él («si», 26-dic-2026): `user.primeraVezMedico` (json, privado) y `consulta.esEjemplo` (booleano, por omisión falso). Solo se agregan; ninguna migración ni borrado.

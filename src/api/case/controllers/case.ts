@@ -10,45 +10,24 @@ import { paquetesActivos } from "../../paquete-cirugia/utils/activo";
 import { notificarCasoNuevo } from "../utils/notificar-caso";
 import { mandarComprobanteCita } from "../utils/correo-cita";
 import {
-  MAX_DIAS,
   chocaCon,
   esZona,
   fechaLegible,
   instanteEn,
+  marcasOcupadas,
+  MAX_DIAS,
+  MAX_DURACION,
   relojLocal,
   validarCita,
 } from "../utils/cita-web";
+import { enFila } from "../../cita/utils/limites";
+import { citasApartadas } from "../../operacion/utils/citas-apartadas";
 
 import { MONTO_PRIMER_PAGO, TEXTO_POLITICA, pagoPublico } from "../utils/pago-caso";
 
 const { createCoreController } = require("@strapi/strapi").factories;
 //@ts-ignore
 const stripe = require("stripe")(process.env.STRIPE_KEY);
-
-/** Citas vigentes (no declinadas ni perdidas) de un doctor entre dos instantes. */
-async function citasDelDoctor(strapi: any, slug: string, desde: Date, hasta: Date): Promise<Date[]> {
-  const casos = await strapi.documents("api::case.case").findMany({
-    filters: {
-      selected_doctor: { slug: { $eq: slug } },
-      citaConsulta: { $gte: desde.toISOString(), $lt: hasta.toISOString() },
-      estado: { $ne: "closed_lost" },
-      $or: [{ estadoContacto: { $null: true } }, { estadoContacto: { $ne: "declino" } }],
-    },
-    fields: ["citaConsulta"],
-    limit: 500,
-  } as any);
-  return casos.map((c: any) => new Date(c.citaConsulta)).filter((d) => !Number.isNaN(d.getTime()));
-}
-
-const filas = new Map<string, Promise<unknown>>();
-/** Ejecuta `fn` después de lo que ya esté en la fila de `clave`. */
-function enFila<T>(clave: string, fn: () => Promise<T>): Promise<T> {
-  const previa = filas.get(clave) ?? Promise.resolve();
-  const actual = previa.catch(() => undefined).then(fn);
-  filas.set(clave, actual);
-  void actual.finally(() => { if (filas.get(clave) === actual) filas.delete(clave); }).catch(() => undefined);
-  return actual;
-}
 
 // ── Configuración ────────────────────────────────────────────────────────────
 
@@ -651,9 +630,10 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
       }
       const inicio = instanteEn(desde, "00:00", q.zona);
       const fin = new Date(inicio.getTime() + dias * 864e5);
-      const apartadas = await citasDelDoctor(strapi, doctor, inicio, fin);
+      const medico = await strapi.documents("api::doctor.doctor").findFirst({ filters: { slug: { $eq: doctor } }, fields: ["slug"], status: "published" });
+      const apartadas = medico ? await citasApartadas(strapi, medico.documentId, inicio, fin) : [];
       ctx.set("Cache-Control", "no-store");
-      ctx.body = { ocupados: apartadas.map((d) => relojLocal(d, q.zona as string)) };
+      ctx.body = { ocupados: apartadas.flatMap(marcasOcupadas).map((d) => relojLocal(d, q.zona as string)) };
     },
 
     // POST /cases/cita — aparta la cita que el paciente eligió en la página de la farmacia.
@@ -675,10 +655,11 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
       if (!medico) return ctx.badRequest("Ese doctor no tiene agenda en línea.");
 
       // Un candado por doctor: dos pacientes con la misma hora a la vez no la apartan los dos.
-      // Vive en memoria (una instancia en Render), igual que el límite por IP.
+      // Es la misma fila del agendador del perfil (`src/api/cita`): si cada uno tuviera la suya,
+      // un paciente de cada lado podría ganar la misma hora. Vive en memoria (una instancia en Render).
       return enFila(cita.doctor, async () => {
-        const margen = cita.duracion * 60_000;
-        const cerca = await citasDelDoctor(strapi, cita.doctor, new Date(inicio.getTime() - margen), new Date(inicio.getTime() + margen));
+        // Hacia atrás, lo que dura la cita más larga que admite el agendador.
+        const cerca = await citasApartadas(strapi, medico.documentId, new Date(inicio.getTime() - MAX_DURACION * 60_000), new Date(inicio.getTime() + cita.duracion * 60_000));
         if (chocaCon(inicio, cita.duracion, cerca)) {
           ctx.status = 409;
           ctx.body = { error: { status: 409, message: "Esa hora se acaba de ocupar. Elige otra." } };

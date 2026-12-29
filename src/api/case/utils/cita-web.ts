@@ -121,10 +121,31 @@ export function validarCita(cuerpo: unknown, ahora = new Date()): { error: strin
   };
 }
 
-/** ¿Choca con alguna cita ya apartada del mismo doctor? Todas duran `duracion` minutos. */
-export function chocaCon(inicio: Date, duracion: number, apartadas: Date[]): boolean {
-  const ms = duracion * 60_000;
-  return apartadas.some((a) => Math.abs(a.getTime() - inicio.getTime()) < ms);
+type Apartada = { inicio: string; duracion: number | null };
+
+/** La cita más larga que admite `cita.duracionMin`, en minutos. */
+export const MAX_DURACION = 180;
+
+/** ¿Se encima con alguna ya apartada del mismo doctor? Sin duración propia, dura lo mismo que esta. */
+export function chocaCon(inicio: Date, duracion: number, apartadas: Apartada[]): boolean {
+  const t = inicio.getTime();
+  return apartadas.some((a) => {
+    const s = new Date(a.inicio).getTime();
+    return s < t + duracion * 60_000 && t < s + (a.duracion ?? duracion) * 60_000;
+  });
+}
+
+/**
+ * Horas que se le dicen a la página para que no ofrezca las que se enciman. La guía quita lo que
+ * esté a menos de `DURACION_POR_OMISION` de cada marca (sus citas duran eso), así que una cita más
+ * larga, como las de 30 min del perfil, lleva otra marca más adelante.
+ */
+export function marcasOcupadas(a: Apartada): Date[] {
+  const paso = DURACION_POR_OMISION;
+  const ultima = Math.max(0, (a.duracion ?? paso) - paso);
+  const marcas: number[] = [];
+  for (let m = 0; m < ultima; m += paso) marcas.push(m);
+  return [...marcas, ultima].map((m) => new Date(new Date(a.inicio).getTime() + m * 60_000));
 }
 
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];

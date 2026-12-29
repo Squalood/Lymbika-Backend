@@ -205,11 +205,12 @@ export const esquemaBuscarHorarios = formaBuscarHorarios.refine((e) => e.especia
 
 type HorarioVerificado = { doctor: string; doctorNombre: string; especialidad: string; inicio: string; fin: string; texto: string };
 
-type Apartada = { inicio: string; folio: string | null; caso: string; desdeLaPagina: boolean; confirmada: boolean };
+/** `duracion` y `caso` vienen vacíos según de dónde es la cita: ver `citas-apartadas.ts` en Strapi. */
+type Apartada = { inicio: string; duracion?: number | null; folio: string | null; caso: string | null; desdeLaPagina: boolean; confirmada: boolean };
 
 /**
- * Citas ya apartadas del médico (21-dic-2026): las de la página de la farmacia
- * viven solo en el caso, no en Google ni en Doctoralia. null = no se pudo leer
+ * Citas ya apartadas del médico (21-dic-2026): las de la página de la farmacia (en el
+ * caso) y las del perfil del doctor (colección `cita`); no están en Google ni en Doctoralia. null = no se pudo leer
  * (Strapi sin la ruta o caído): quien llama avisa en vez de dar por libre la hora.
  */
 async function citasApartadas(ctx: Contexto, doctor: string | null, desde: Date, hasta: Date): Promise<Apartada[] | null> {
@@ -222,14 +223,13 @@ async function citasApartadas(ctx: Contexto, doctor: string | null, desde: Date,
   }
 }
 
-/** ¿[inicio, fin) se encima con alguna apartada? Cada apartada dura lo mismo que la consulta del médico. */
+/** ¿[inicio, fin) se encima con alguna apartada? Sin duración propia, dura lo mismo que la consulta del médico. */
 export function choqueConApartadas(inicio: Date, fin: Date, apartadas: Apartada[], duracionMin: number, sinCaso?: string): Apartada | null {
-  const ms = duracionMin * 60_000;
   return (
     apartadas.find((a) => {
       if (sinCaso && a.caso === sinCaso) return false;
       const t = new Date(a.inicio).getTime();
-      return t < fin.getTime() && t + ms > inicio.getTime();
+      return t < fin.getTime() && t + (a.duracion ?? duracionMin) * 60_000 > inicio.getTime();
     }) ?? null
   );
 }
@@ -237,7 +237,7 @@ export function choqueConApartadas(inicio: Date, fin: Date, apartadas: Apartada[
 const textoApartada = (a: Apartada) =>
   `${textoHorario(new Date(a.inicio))}${a.folio ? ` (${a.folio}` : " ("}${a.desdeLaPagina ? ", desde la página" : ""}${a.confirmada ? ", confirmada" : ""})`;
 
-const AVISO_SIN_APARTADAS = "No pude revisar las citas apartadas desde la página de la farmacia: confirma que la hora siga libre antes de ofrecerla.";
+const AVISO_SIN_APARTADAS = "No pude revisar las citas apartadas en Lymbika: confirma que la hora siga libre antes de ofrecerla.";
 
 /** Doctoralia o WhatsApp: las horas ya apartadas en Lymbika, para no ofrecerlas aunque allá se vean libres. */
 async function apartadasParaOfrecer(ctx: Contexto, doctor: string | null, ahora: Date, dias: number) {
@@ -247,7 +247,7 @@ async function apartadasParaOfrecer(ctx: Contexto, doctor: string | null, ahora:
   if (!apartadas.length) return {};
   return {
     citasApartadas: apartadas.slice(0, 20).map(textoApartada),
-    avisoApartadas: "Estas horas ya están apartadas en Lymbika (página de la farmacia o el equipo): no las ofrezcas aunque se vean libres en su agenda.",
+    avisoApartadas: "Estas horas ya están apartadas en Lymbika (página de la farmacia, perfil del doctor o el equipo): no las ofrezcas aunque se vean libres en su agenda.",
   };
 }
 
@@ -291,7 +291,7 @@ export async function buscarHorarios(ctx: Contexto, entrada: z.input<typeof esqu
         const apartadas = await citasApartadas(ctx, base.doctor, ahora, hasta);
         if (apartadas === null) avisoApartadas = AVISO_SIN_APARTADAS;
         const dur = (a.duracionMin ?? 30) * 60_000;
-        for (const ap of apartadas ?? []) ocupado.push({ inicio: new Date(ap.inicio), fin: new Date(new Date(ap.inicio).getTime() + dur) });
+        for (const ap of apartadas ?? []) ocupado.push({ inicio: new Date(ap.inicio), fin: new Date(new Date(ap.inicio).getTime() + (ap.duracion ? ap.duracion * 60_000 : dur)) });
         libres = huecosLibres({ horario, duracionMin: a.duracionMin ?? 30, ocupados: ocupado, desde: ahora, dias, cantidad: 3 });
       } catch (err) {
         if (!(err instanceof ErrorDeNegocio)) throw err;
@@ -328,7 +328,7 @@ export async function buscarHorarios(ctx: Contexto, entrada: z.input<typeof esqu
       });
     }
   }
-  return { medicos, fuente: "Agendas de médicos (Strapi), Google Calendar (libre/ocupado) y citas apartadas en Lymbika (página de la farmacia y equipo)." };
+  return { medicos, fuente: "Agendas de médicos (Strapi), Google Calendar (libre/ocupado) y citas apartadas en Lymbika (página de la farmacia, perfil del doctor y equipo)." };
 }
 
 // ── Respuesta para el contacto ──────────────────────────────────────────────

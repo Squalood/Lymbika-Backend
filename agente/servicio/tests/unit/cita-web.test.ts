@@ -1,6 +1,7 @@
 /** Citas apartadas desde las páginas de farmacia: hora de la farmacia, validación y choques. */
 import { describe, expect, it } from "vitest";
-import { chocaCon, fechaLegible, instanteEn, relojLocal, validarCita } from "../../../../src/api/case/utils/cita-web.ts";
+import { chocaCon, fechaLegible, instanteEn, marcasOcupadas, relojLocal, validarCita } from "../../../../src/api/case/utils/cita-web.ts";
+import { choqueConApartadas } from "../../src/servicios/triage.ts";
 import { armarComprobante } from "../../../../src/api/case/utils/correo-cita.ts";
 
 const AHORA = new Date("2026-12-19T18:00:00Z"); // 12:00 en Delicias, 11:00 en Juárez
@@ -56,9 +57,39 @@ describe("citas desde la página de la farmacia", () => {
 
   it("detecta choques con citas del mismo doctor", () => {
     const t = new Date("2026-12-20T17:40:00Z");
-    expect(chocaCon(t, 20, [new Date("2026-12-20T17:40:00Z")])).toBe(true);
-    expect(chocaCon(t, 20, [new Date("2026-12-20T17:50:00Z")])).toBe(true);
-    expect(chocaCon(t, 20, [new Date("2026-12-20T18:00:00Z"), new Date("2026-12-20T17:20:00Z")])).toBe(false);
+    const a = (hora: string, duracion: number | null = null) => ({ inicio: `2026-12-20T${hora}:00Z`, duracion });
+    expect(chocaCon(t, 20, [a("17:40")])).toBe(true);
+    expect(chocaCon(t, 20, [a("17:50")])).toBe(true);
+    expect(chocaCon(t, 20, [a("18:00"), a("17:20")])).toBe(false);
+    // Una de 30 min del perfil del doctor sigue ocupando 20 minutos después de empezar.
+    expect(chocaCon(t, 20, [a("17:20", 30)])).toBe(true);
+    expect(chocaCon(t, 20, [a("17:10", 30)])).toBe(false);
+  });
+
+  it("el asistente respeta la duración de cada cita y no confunde una sin caso con la suya", () => {
+    const de = (h: string) => new Date(`2026-12-20T${h}:00Z`);
+    const perfil = { inicio: de("17:00").toISOString(), duracion: 60, folio: "CITA-2026-000009", caso: null, desdeLaPagina: true, confirmada: false };
+    expect(choqueConApartadas(de("17:40"), de("18:00"), [perfil], 20, "caso1")).toBe(perfil);
+    expect(choqueConApartadas(de("18:00"), de("18:20"), [perfil], 20, "caso1")).toBeNull();
+    // La de un caso no trae duración: dura lo que la consulta del médico, y no choca consigo misma.
+    const deCaso = { ...perfil, duracion: null, caso: "caso1" };
+    expect(choqueConApartadas(de("17:40"), de("18:00"), [deCaso], 20)).toBeNull();
+    expect(choqueConApartadas(de("17:00"), de("17:20"), [deCaso], 20, "caso1")).toBeNull();
+  });
+
+  it("la página no ofrece ninguna hora que se encime, dure lo que dure la cita", () => {
+    // La misma regla de farmacia-guia.js: libre si está a 20 min o más de cada marca.
+    const min = (d: Date) => (d.getTime() - Date.parse("2026-12-20T17:00:00Z")) / 60_000;
+    for (const [desde, duracion] of [[0, null], [0, 20], [0, 30], [10, 30], [0, 45], [20, 60], [0, 10], [0, 180]] as const) {
+      const marcas = marcasOcupadas({ inicio: new Date(Date.parse("2026-12-20T17:00:00Z") + desde * 60_000).toISOString(), duracion }).map(min);
+      for (let m = -40; m <= 240; m += 20) {
+        const ofrecida = marcas.every((t) => Math.abs(t - m) >= 20);
+        const encima = m < desde + (duracion ?? 20) && m + 20 > desde;
+        // Con citas más cortas que 20 min puede quitar una hora de más; nunca ofrece una ocupada.
+        if (encima) expect(ofrecida, `${desde}+${duracion} a los ${m}`).toBe(false);
+        else if ((duracion ?? 20) >= 20) expect(ofrecida, `${desde}+${duracion} a los ${m}`).toBe(true);
+      }
+    }
   });
 
   it("escribe la fecha como la lee el paciente", () => {

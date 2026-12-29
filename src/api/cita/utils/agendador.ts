@@ -91,15 +91,9 @@ export type Agenda = {
 /** Lo que ocupa tiempo: citas vigentes (apartadas o confirmadas). */
 export type Ocupado = { inicio: Date; duracion: number };
 
-/**
- * Citas del agendador más las que el equipo o la página de la farmacia dejaron en un caso
- * (`case.citaConsulta`). El caso no guarda cuánto dura: ocupa lo que dura una consulta del médico.
- */
-export function unirOcupados(citas: { inicio: string; duracionMin: number }[], enCasos: { inicio: string }[], duracion: number): Ocupado[] {
-  return [
-    ...citas.map((c) => ({ inicio: new Date(c.inicio), duracion: c.duracionMin })),
-    ...enCasos.map((c) => ({ inicio: new Date(c.inicio), duracion })),
-  ].filter((o) => !Number.isNaN(o.inicio.getTime()) && Number.isInteger(o.duracion));
+/** Horas apartadas (`citasApartadas`) como tiempo ocupado; sin duración propia, la de la consulta del médico. */
+export function comoOcupados(apartadas: { inicio: string; duracion: number | null }[], duracion: number): Ocupado[] {
+  return apartadas.map((a) => ({ inicio: new Date(a.inicio), duracion: a.duracion ?? duracion })).filter((o) => !Number.isNaN(o.inicio.getTime()));
 }
 
 export const DURACION_POR_OMISION = 30;
