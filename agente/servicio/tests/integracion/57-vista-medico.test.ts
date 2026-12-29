@@ -34,6 +34,16 @@ const casos = async (jwt: string) => {
   return { numeros: (r.json.data as any[]).map((c) => c.caseNumber as string), meta: r.json.meta };
 };
 const vista = (jwt: string, x: string) => api(jwt, "PUT", "/operacion/mi-vista", { data: { vista: x } });
+/** `GET /operacion/mi-entorno` (la lectura única del layout) dice lo mismo que `/cases`: doctor y vista. */
+async function mismoEntorno(jwt: string) {
+  const [e, c] = await Promise.all([api(jwt, "GET", "/operacion/mi-entorno"), casos(jwt)]);
+  expect(e.status).toBe(200);
+  expect(e.json.data.doctorAsignado?.documentId ?? null).toBe(c.meta.doctorAsignado?.documentId ?? null);
+  expect(e.json.data.vista ? { ficha: e.json.data.vista.ficha.documentId, actual: e.json.data.vista.actual } : null).toEqual(
+    c.meta.vista ? { ficha: c.meta.vista.ficha.documentId, actual: c.meta.vista.actual } : null,
+  );
+  return e.json.data;
+}
 
 beforeAll(async () => {
   await exigirStrapi();
@@ -74,12 +84,14 @@ describe("prueba 57: dirección con ficha y vista de médico", () => {
     expect(conFicha.numeros).toContain("LYM-TEST-D57");
     expect(conFicha.meta.vista).toEqual({ ficha: expect.objectContaining({ documentId: v.doctor }), actual: "direccion" });
     expect(conFicha.meta.doctorAsignado).toBeUndefined();
+    expect((await mismoEntorno(yo)).vista.actual).toBe("direccion");
 
     expect((await vista(yo, "medico")).status).toBe(200);
     const medico = await casos(yo);
     expect(medico.numeros).toEqual(["LYM-TEST-D57"]);
     expect(medico.meta.vista.actual).toBe("medico");
     expect(medico.meta.doctorAsignado.documentId).toBe(v.doctor);
+    expect((await mismoEntorno(yo)).vista.actual).toBe("medico");
     // Un caso ajeno responde 404 en su vista de médico (el límite es del servidor, no de la pantalla).
     const ajeno = s.fase2.paquete.caso;
     expect((await api(yo, "GET", `/cases/${ajeno}`)).status).toBe(404);
@@ -91,6 +103,7 @@ describe("prueba 57: dirección con ficha y vista de médico", () => {
     expect((await vista(yo, "direccion")).status).toBe(200);
     expect((await casos(yo)).numeros.length).toBe(sinFicha.numeros.length);
     expect((await api(yo, "GET", `/cases/${ajeno}`)).status).toBe(200);
+    expect((await mismoEntorno(yo)).doctorAsignado).toBeNull();
   });
 
   it("médico, asistente y dirección sin ficha no cambian de vista ni de alcance", async () => {
@@ -107,6 +120,7 @@ describe("prueba 57: dirección con ficha y vista de médico", () => {
     expect(despuesMedico.meta.vista).toBeUndefined();
     expect(despuesMedico.meta.doctorAsignado.documentId).toBe(s.doctores.A.documentId);
     expect((await casos(dir)).numeros.length).toBe(antesDir.numeros.length);
+    for (const jwt of [s.usuarios.esp1.jwt, s.usuarios.coord1.jwt, dir]) expect((await mismoEntorno(jwt)).vista).toBeNull();
     // Valor inválido o sin sesión.
     expect((await vista(yo, "todo")).status).toBe(400);
     expect((await api("", "PUT", "/operacion/mi-vista", { data: { vista: "medico" } })).status).toBe(401);
