@@ -48,6 +48,7 @@ import { resumenPractica } from "../utils/resumen-practica";
 import { resumen as resumenDePractica } from "../../practica/utils/practica";
 import { contextoConsulta, pensarConsulta } from "../utils/agente-consulta";
 import { casosDelMedico } from "../utils/casos-medico";
+import { leerAlergenos, revisarAlergias, sin, sinConfirmar, sustanciasDeSal, type Conflicto } from "../utils/alergias-receta";
 import { incluirCasosDePrueba } from "../../resumen/utils/datos";
 import type { Adjunto } from "../../operacion/utils/modelo";
 import { promises as fs } from "node:fs";
@@ -134,6 +135,69 @@ async function buscarProductos(q: string, farmacia: string | null) {
     }))
     .sort((x: any, y: any) => Number(y.existencia > 0) - Number(x.existencia > 0) || x.nombre.localeCompare(y.nombre))
     .slice(0, 15);
+}
+
+// ── Alergias contra la receta, por sustancia ─────────────────────────────────
+
+/** Sustancias de cada producto según el catálogo: principios activos de la composición y la sal. */
+async function sustanciasDeProductos(ids: string[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  const unicos = [...new Set(ids.filter((x) => ID.test(x)))];
+  if (!unicos.length) return out;
+  const filas = await strapi.db.query("api::product.product").findMany({
+    where: { documentId: { $in: unicos } },
+    select: ["documentId", "sal", "productName"],
+    populate: { composicion: { populate: { principioActivo: { select: ["nombre"] } } } },
+  });
+  for (const p of filas as any[]) {
+    const de = [...(out.get(p.documentId) ?? []), ...(p.composicion ?? []).map((c: any) => c?.principioActivo?.nombre).filter(Boolean), ...sustanciasDeSal(p.sal)];
+    out.set(p.documentId, [...new Set(de.map((x: string) => String(x).trim()).filter(Boolean))]);
+  }
+  return out;
+}
+
+/** Revisa la receta contra las alergias anotadas. Una alergia a una marca se traduce por el catálogo. */
+async function conflictosDeAlergia(alergias: string | null | undefined, receta: unknown): Promise<Conflicto[]> {
+  const lineas = (Array.isArray(receta) ? receta : []).map((l: any) => ({ nombre: String(l?.nombre ?? ""), producto: typeof l?.producto === "string" ? l.producto : null, alergia: l?.alergia ?? null }));
+  if (!lineas.length) return [];
+  const a = leerAlergenos(alergias);
+  if (!a.hayAlergia) return revisarAlergias(alergias, lineas, () => []);
+  const sustancias = await sustanciasDeProductos(lineas.map((l) => l.producto).filter((x): x is string => Boolean(x)));
+  const extra: Record<string, string[]> = {};
+  for (const term of a.terminos.slice(0, 6)) {
+    const prods = await strapi.db.query("api::product.product").findMany({ where: { productName: { $containsi: term } }, select: ["documentId"], limit: 3 });
+    const ids = (prods as any[]).map((p) => p.documentId);
+    const subs = await sustanciasDeProductos(ids);
+    extra[term] = [...new Set([...subs.values()].flat())].filter((x) => sin(x) !== sin(term));
+  }
+  return revisarAlergias(alergias, lineas, (id) => sustancias.get(id) ?? [], extra);
+}
+
+/**
+ * Pedido pendiente con un conflicto de alergia sin motivo: se retira del POS (`cancelado`) y se le avisa
+ * al médico con una tarea para coordinación (llega aunque el cambio lo haya hecho otro o el catálogo).
+ */
+async function retirarSiHayConflicto(c: any, quien: string): Promise<{ consulta: any; aviso: string } | null> {
+  const pendientes = sinConfirmar(await conflictosDeAlergia(c.alergias, c.receta));
+  if (!pendientes.length) return null;
+  const consulta = await strapi.documents(UID).update({ documentId: c.documentId, data: { pedidoEstado: "cancelado" } as any, populate: POPULATE as any });
+  const detalle = pendientes.map((p) => `${p.nombre} (${p.motivo})`).join("; ");
+  const aviso = `Retiré la receta de la farmacia: ${detalle}. Revísala y vuelve a enviarla.`;
+  try {
+    await crearTareaServidor(strapi, {
+      casoDocumentId: c.caso?.documentId ?? null,
+      titulo: `Receta ${c.folio} retirada de la farmacia por alergia: avisar a ${c.doctor?.doctorName ?? "su médico"}`.slice(0, 250),
+      tipo: "seguimiento",
+      vencimiento: hoyLocal(),
+      prioridad: "alta",
+      origen: "medico",
+      motivo: `Cambio hecho por ${quien}. ${detalle}. El médico la revisa y la vuelve a enviar; la farmacia no la surte.`.slice(0, 1000),
+      opKey: `alergia-retiro:${c.documentId}:${createHash("sha256").update(detalle).digest("hex").slice(0, 12)}`,
+    });
+  } catch (e) {
+    strapi.log.warn(`[consulta] no se pudo crear el aviso de receta retirada ${c.folio}: ${String(e)}`);
+  }
+  return { consulta, aviso };
 }
 
 // ── Archivos para el agente de la consulta ────────────────────────────────────
@@ -480,7 +544,17 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     if (Array.isArray(datos.documentos)) datos.documentos = [...datos.documentos, ...(Array.isArray(c.documentos) ? c.documentos : []).filter((d: any) => DOCS_CIRUGIA.includes(d?.tipo))];
     if ("caso" in body) datos.caso = (a.todas ? await documentoPorId("api::case.case", body.caso) : await casoVisible(strapi, body.caso, a.doctor))?.documentId ?? null;
     if ("cobroConsulta" in body) datos.cobroConsulta = (await documentoPorId("api::service-rate.service-rate", body.cobroConsulta))?.documentId ?? null;
-    const r = await strapi.documents(UID).update({ documentId: c.documentId, data: datos, populate: POPULATE as any });
+    let r = await strapi.documents(UID).update({ documentId: c.documentId, data: datos, populate: POPULATE as any });
+    // Con el pedido ya en la farmacia, un cambio de receta o alergias se vuelve a revisar aquí: con un
+    // conflicto sin motivo, el pedido se retira del POS y se le avisa al médico.
+    if (c.pedidoEstado === "pendiente" && ("receta" in datos || "alergias" in datos)) {
+      const retiro = await retirarSiHayConflicto(r, a.nombre);
+      if (retiro) {
+        r = retiro.consulta;
+        ctx.body = { data: r, aviso: retiro.aviso };
+        return;
+      }
+    }
     ctx.body = { data: r };
   },
 
@@ -502,6 +576,16 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     const farmacia = await strapi.db.query("api::pharmacy.pharmacy").findOne({ where: { documentId: String(body.farmacia ?? ""), estado: "activo" }, select: ["documentId", "nombre"] });
     if (!farmacia) return ctx.badRequest("Elige una farmacia activa.");
     if (!(Array.isArray(c.receta) && c.receta.length) && !c.cobroConsulta) return ctx.badRequest("La receta está vacía.");
+    // Alergias: ningún conflicto sale al POS sin que el médico lo confirme con su motivo.
+    const pendientes = sinConfirmar(await conflictosDeAlergia(c.alergias, c.receta));
+    if (pendientes.length) {
+      ctx.status = 409;
+      ctx.body = {
+        error: { status: 409, name: "AlergiaSinConfirmar", message: `Revisa las alergias: ${pendientes.map((p) => `${p.nombre} (${p.motivo})`).join("; ")}. Para dejarlo, confirma con tu motivo.` },
+        conflictos: pendientes,
+      };
+      return;
+    }
     const r = await strapi.documents(UID).update({
       documentId: c.documentId,
       data: { farmacia: farmacia.documentId, pedidoEstado: "pendiente", pedidoEn: new Date().toISOString() } as any,
@@ -811,6 +895,19 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
    * Productos de la farmacia para la receta: por nombre, sal o indicación, con
    * existencia en la farmacia elegida y precio. Lo que hay va primero.
    */
+  /**
+   * Alergias contra la receta por sustancia (28-dic-2026). Solo lee: la pantalla manda lo que tiene
+   * (alergias y líneas, aunque no se haya guardado) y recibe todos los conflictos.
+   */
+  async revisarAlergias(ctx) {
+    const a = await acceso(ctx);
+    if (!a) return;
+    const b = ctx.request.body?.data ?? {};
+    const alergias = texto(b.alergias, 2000);
+    const lineas = Array.isArray(b.lineas) ? b.lineas.slice(0, 25) : [];
+    ctx.body = { data: await conflictosDeAlergia(alergias, lineas) };
+  },
+
   async productos(ctx) {
     const a = await acceso(ctx);
     if (!a) return;
@@ -846,6 +943,14 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     if (!ID.test(String(ctx.params.id))) return ctx.notFound();
     const c: any = await strapi.db.query(UID).findOne({ where: { documentId: ctx.params.id }, select: ["documentId", "pedidoEstado", "folio"] });
     if (!c || c.pedidoEstado !== "pendiente") return ctx.notFound("No hay un pedido pendiente con ese folio.");
+    // Al surtir también se revisa: el catálogo pudo cambiar (sustancia capturada después).
+    const completa: any = await strapi.documents(UID).findOne({ documentId: c.documentId, populate: POPULATE as any });
+    const retiro = await retirarSiHayConflicto(completa, "la farmacia (al surtir)");
+    if (retiro) {
+      ctx.status = 409;
+      ctx.body = { error: { status: 409, name: "AlergiaSinConfirmar", message: "No surtir: la receta choca con una alergia del paciente. Se retiró y se avisó al médico." } };
+      return;
+    }
     await strapi.documents(UID).update({
       documentId: c.documentId,
       data: { pedidoEstado: "surtido", surtidoEn: new Date().toISOString(), surtidoPor: String(user.username ?? user.email ?? "POS").slice(0, 120) } as any,

@@ -29,6 +29,8 @@ export type LineaReceta = {
   duracion: string | null;
   cantidad: number;
   indicaciones: string | null;
+  /** El médico dejó la línea pese a la alergia anotada: su motivo y la huella de lo que revisó (`utils/alergias-receta.ts`). */
+  alergia?: { motivo: string; huella: string; en: string | null } | null;
 };
 
 export type Documento = { tipo: TipoDocumento; titulo: string; texto: string; creadoEn: string };
@@ -74,6 +76,9 @@ export function limpiarReceta(v: unknown): LineaReceta[] {
         duracion: texto(l?.duracion, 120),
         cantidad: Number.isFinite(cantidad) && cantidad >= 1 ? Math.min(cantidad, 99) : 1,
         indicaciones: texto(l?.indicaciones, 400),
+        ...(texto(l?.alergia?.motivo, 300) && typeof l?.alergia?.huella === "string" && /^[a-f0-9]{16}$/.test(l.alergia.huella)
+          ? { alergia: { motivo: texto(l.alergia.motivo, 300)!, huella: l.alergia.huella, en: typeof l.alergia.en === "string" && !Number.isNaN(Date.parse(l.alergia.en)) ? l.alergia.en : null } }
+          : {}),
       };
     })
     .filter((l): l is LineaReceta => l !== null);
