@@ -38,7 +38,7 @@ import {
   formatoDe,
   impideListo,
   limpiarAgregados,
-  perfilDeEspecialidad,
+  perfilDeFuentes,
   plantillaDe,
   proponerHospitales,
   requisitosDelCaso,
@@ -123,10 +123,10 @@ export default ({ strapi }) => {
       userId ? strapi.db.query(USER).findOne({ where: { id: userId }, select: ["membreteMedico"] }) : Promise.resolve(null),
       strapi.documents(AJUSTES).findFirst().catch(() => null),
     ]);
-    const especialidad = (u?.membreteMedico?.especialidad as string | undefined)?.trim() || doc?.services?.[0]?.serviceName || null;
+    const { perfil, especialidad } = perfilDeFuentes(u?.membreteMedico?.especialidad as string | undefined, (doc?.services ?? []).map((x: any) => x?.serviceName));
     const corregido = (ajustes?.perfilesMedicos ?? {})[doctorDocumentId];
     if (PERFILES.includes(corregido)) return { perfil: corregido, especialidad, corregido: true };
-    return { perfil: perfilDeEspecialidad(especialidad), especialidad, corregido: false };
+    return { perfil, especialidad, corregido: false };
   }
 
   async function esCirujano(a: Acceso) {

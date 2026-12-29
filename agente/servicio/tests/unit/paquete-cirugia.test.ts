@@ -12,6 +12,8 @@ import {
   hospitalDeConceptos,
   impideListo,
   perfilDeEspecialidad,
+  perfilDeFuentes,
+  soloCedula,
   proponerHospitales,
   requisitosDelCaso,
   requisitosDelPaquete,
@@ -337,5 +339,26 @@ describe("interruptor PAQUETES_CIRUGIA", () => {
       if (antes === undefined) delete process.env.PAQUETES_CIRUGIA;
       else process.env.PAQUETES_CIRUGIA = antes;
     }
+  });
+});
+
+describe("perfil con todas las fuentes (caso Dr. Guinto, 28-dic-2026, sintético)", () => {
+  it("datos de receta que solo dicen la cédula: manda el servicio de la ficha", () => {
+    // Antes ganaba «Cédula de especialidad 1234567» → especialista, aunque la ficha dijera Neurocirugía.
+    expect(perfilDeEspecialidad("Cédula de especialidad 1234567")).toBe("especialista");
+    expect(perfilDeFuentes("Cédula de especialidad 1234567", ["Neurocirugía"])).toEqual({ perfil: "cirujano", especialidad: "Neurocirugía" });
+  });
+  it("gana lo más quirúrgico entre receta y servicios", () => {
+    expect(perfilDeFuentes("Medicina general", ["Cirugía general"]).perfil).toBe("cirujano");
+    expect(perfilDeFuentes("Neurocirugía", []).perfil).toBe("cirujano");
+    expect(perfilDeFuentes(null, ["Dermatología", "Ortopedia"])).toEqual({ perfil: "cirujano", especialidad: "Ortopedia" });
+    expect(perfilDeFuentes("Dermatología", []).perfil).toBe("especialista");
+    expect(perfilDeFuentes("Medicina general", []).perfil).toBe("general");
+  });
+  it("sin nada que diga especialidad: general, y la cédula no cuenta", () => {
+    expect(perfilDeFuentes("", [])).toEqual({ perfil: "general", especialidad: null });
+    expect(perfilDeFuentes("Cédula 1234567", [null])).toEqual({ perfil: "general", especialidad: null });
+    expect(soloCedula("8536977")).toBe(true);
+    expect(soloCedula("Neurocirugía")).toBe(false);
   });
 });

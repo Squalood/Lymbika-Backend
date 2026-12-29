@@ -513,3 +513,24 @@ export function perfilDeEspecialidad(especialidad: string | null | undefined): P
 }
 
 export const PERFILES: Perfil[] = ["general", "especialista", "cirujano"];
+
+/** Texto que no dice especialidad: una cédula («Cédula de especialidad 8536977») o solo números. */
+export const soloCedula = (t: string | null | undefined) => /c[eé]dula|^[\s\d.-]+$/i.test(t ?? "");
+
+/**
+ * Perfil con todas las fuentes (28-dic-2026, Dr. Parra: el Dr. Guinto, neurocirujano, veía el perfil
+ * de general). Antes ganaba la especialidad de sus datos de receta aunque solo dijera su cédula
+ * (la ficha la trae en `credentials`), y el servicio de su ficha («Neurocirugía») no se miraba.
+ * Ahora cuentan los datos de receta y todos los servicios de la ficha; gana el perfil más quirúrgico,
+ * y un texto que solo es una cédula no cuenta. La corrección de dirección sigue mandando (fuera).
+ */
+export function perfilDeFuentes(receta: string | null | undefined, servicios: Array<string | null | undefined>): { perfil: Perfil; especialidad: string | null } {
+  const orden: Perfil[] = ["general", "especialista", "cirujano"];
+  const fuentes = [receta, ...servicios].map((t) => (t ?? "").trim()).filter((t) => t && !soloCedula(t));
+  let mejor: { perfil: Perfil; especialidad: string | null } = { perfil: "general", especialidad: fuentes[0] ?? null };
+  for (const t of fuentes) {
+    const p = perfilDeEspecialidad(t);
+    if (orden.indexOf(p) > orden.indexOf(mejor.perfil)) mejor = { perfil: p, especialidad: t };
+  }
+  return mejor;
+}

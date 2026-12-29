@@ -13,6 +13,7 @@
 import { factories } from "@strapi/strapi";
 import { casoVisible, doctorDelUsuario, esDoctor, type DoctorAsignado } from "../../case/utils/alcance";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
+import { soloCedula } from "../../paquete-cirugia/utils/paquete";
 import { createHash } from "node:crypto";
 import {
   CAMPOS_PERFIL,
@@ -402,7 +403,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
         sort: ["id:desc"],
         limit: 1,
       }),
-      a.doctor ? strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: a.doctor.documentId }, select: ["doctorName", "credentials", "location"] }) : Promise.resolve(null),
+      a.doctor ? strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: a.doctor.documentId }, select: ["doctorName", "credentials", "location"], populate: { services: { select: ["serviceName"] } } }) : Promise.resolve(null),
       // Con el color de su marca (el mismo del POS): la pantalla del doctor toma el de su farmacia.
       strapi.db.query("api::pharmacy.pharmacy").findMany({ where: { estado: "activo" }, select: ["documentId", "nombre"], populate: { marca: { select: ["colorPrincipal"] } }, orderBy: { nombre: "asc" } }),
       a.doctor
@@ -433,7 +434,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     const activa = (id?: string) => (id && farmacias.some((f: any) => f.documentId === id) ? id : null);
     ctx.body = {
       data: {
-        membrete: limpiarMembrete(guardado?.membreteMedico) ?? ultima?.membrete ?? { nombre: doctor?.doctorName ?? a.nombre, especialidad: doctor?.credentials ?? null, direccion: doctor?.location ?? null },
+        membrete: limpiarMembrete(guardado?.membreteMedico) ?? ultima?.membrete ?? { nombre: doctor?.doctorName ?? a.nombre, especialidad: especialidadDeFicha(doctor), ...cedulaDeFicha(doctor), direccion: doctor?.location ?? null },
         farmacias: farmacias.map((f: any) => ({ documentId: f.documentId, nombre: f.nombre, color: f.marca?.colorPrincipal ?? null })),
         frecuentes: frecuentesDeRecetas(recientes.map((c: any) => c.receta)),
         porDiagnostico: recetasPorDiagnostico(recientes),
@@ -958,6 +959,23 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     ctx.body = { data: { folio: c.folio, pedidoEstado: "surtido" } };
   },
 }));
+
+/**
+ * Especialidad de la ficha para la hoja (28-dic-2026): `credentials` a veces solo trae la cédula
+ * («Cédula de especialidad 8536977», caso del Dr. Guinto); entonces va el servicio de su ficha.
+ */
+function especialidadDeFicha(doctor: any): string | null {
+  const c = typeof doctor?.credentials === "string" ? doctor.credentials.trim() : "";
+  if (c && !soloCedula(c)) return c;
+  return doctor?.services?.[0]?.serviceName ?? (c || null);
+}
+
+/** La cédula que venía en `credentials` no se pierde de la hoja: pasa a su campo. */
+function cedulaDeFicha(doctor: any): { cedulaEspecialidad?: string } {
+  const c = typeof doctor?.credentials === "string" ? doctor.credentials : "";
+  const n = soloCedula(c) ? c.match(/\d[\d.-]{4,}/)?.[0] : null;
+  return n ? { cedulaEspecialidad: n } : {};
+}
 
 const CAMPOS_MEMBRETE = ["nombre", "especialidad", "cedula", "cedulaEspecialidad", "universidad", "telefono", "direccion", "correo"] as const;
 
