@@ -392,7 +392,13 @@ const casoDir = await strapi.documents("api::case.case").create({
 });
 const vistaMedico = { doctor: doctorDir, caso: casoDir.documentId };
 
-semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC, pos, paquete, porActivar, proactivo, vistaMedico };
+// ── Ficha que solo dice la cédula, con servicio de neurocirugía (prueba 60, caso Guinto) ──────
+// Solo la ficha: la cuenta la crea y la activa la propia prueba 60.
+const perfilCedula = {
+  doctor: await publicado("api::doctor.doctor", { doctorName: "Dr. Neuro Cédula Sintético", slug: "dr-neuro-cedula-sintetico", credentials: "Cédula de especialidad 1234567", services: [neuro] }),
+};
+
+semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC, pos, paquete, porActivar, proactivo, vistaMedico, perfilCedula };
 fs.writeFileSync(archivoSemilla, JSON.stringify(semilla, null, 2));
 console.log(`[sembrar-fase2] listo: ${Object.keys(equipo).length} personas, ${Object.keys(casos).length} casos, ${Object.keys(tareas).length} tareas, 3 estudios, ${Object.keys(procedimientos).length} procedimientos (hoy ${hoy}).`);
 await strapi.destroy();
