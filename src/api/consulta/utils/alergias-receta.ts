@@ -14,8 +14,11 @@
 import { createHash } from "node:crypto";
 
 export const sin = (t: unknown) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const limpio = (t: string) => sin(t).replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 
 type Familia = { clave: string; nombre: string; dice: RegExp; sustancias: string[] };
+/** Posible reacción cruzada: alergia a la familia de la izquierda → aviso (con motivo) en la de la derecha. */
+export const CRUCES: Record<string, string[]> = { penicilinas: ["cefalosporinas"] };
 /** Familias: lo que el médico escribe → las sustancias que cubre. Solo sustancias, nunca marcas. */
 export const FAMILIAS: Familia[] = [
   {
@@ -52,36 +55,65 @@ export const FAMILIAS: Familia[] = [
   { clave: "opioides", nombre: "opioides", dice: /\bopio\w*|\bopiaceo\w*/, sustancias: ["morfina", "tramadol", "codeina", "oxicodona", "buprenorfina", "fentanilo", "hidromorfona", "nalbufina", "tapentadol"] },
 ];
 
-const VACIAS = new Set(["a", "al", "la", "el", "los", "las", "de", "del", "y", "e", "o", "con", "por", "medicamento", "medicamentos", "farmaco", "farmacos", "alergia", "alergias", "alergico", "alergica", "alergicos", "alergicas", "es", "tiene", "refiere", "presenta", "conocida", "conocidas", "paciente", "solo", "tambien", "reaccion", "le", "da", "causa"]);
-const NEGADO = /\b(?:sin|niega|niegan|no|nunca|negad[oa]s?|negativ[oa]s?|ningun[oa]?)\b/;
-const NEGACION_TOTAL = /^\s*(?:(?:el |la )?paciente )?(?:niega(?:n)?(?: tener)? alergias?(?: conocidas)?|sin alergias?(?: conocidas)?|no (?:tiene |refiere |presenta )?alergias?(?: conocidas)?|alergias?:? ?(?:negadas?|ninguna)|ningun[oa]s?|negadas?|niega|no|nada)\s*\.?\s*$/;
+/** Palabras que acompañan una alergia y no cambian qué es (verbos, conectores, «no confirmado»…). */
+const RELLENO = new Set(
+  ("a al la el los las lo de del y e o u con por para que se le les su sus es son fue tiene tuvo refiere presenta conocida conocidas conocido paciente " +
+    "medicamento medicamentos farmaco farmacos alergia alergias alergico alergica alergicos alergicas reaccion reacciones reacciono hizo da dio causa causo " +
+    "solo salvo excepto menos tambien ademas ninguna ninguno ningun niega niegan sin no nunca jamas puede pueden debe deben tomar dar darle volver usar usarle " +
+    "tolera toleran recuerda recuerdo sabe confirmado confirmada confirmar sospecha posible probable aparente aparentemente tipo cual cuales familia grupo " +
+    "mama papa madre padre hermano hermana anafilaxia anafilactica ronchas urticaria rash edema hinchazon comezon vomito dolor severa grave leve").split(" "),
+);
+/** Alergias que no son de medicamentos: se entienden y no chocan con la receta. */
+const NO_MEDICAMENTO = /\b(?:latex|mariscos?|camaron\w*|pescados?|huevos?|leche|lactosa|gluten|trigo|nueces|nuez|cacahuates?|mani|polen|polvo|acaros?|gatos?|perros?|animales|picaduras?|abejas?|avispas?|niquel|metales|cinta|adhesivos?|esparadrapo|fresas?|chocolate|soya|picante)\b/g;
+/** Negación clara de alergia: «sin alergia(s) a X», «niega alergia(s) a X», «no es alérgico a X». Solo esto apaga. */
+const NIEGA_ALERGIA = /\b(?:sin|niega|niegan|negativ[oa]s?)\s+(?:tener\s+)?alergi\w*|\bno\s+(?:es|era|tiene|tenia|refiere|presenta|reporta|hay)\s+(?:alergi\w*|alergic\w*)|\balergi\w*\s+(?:a\s+(?:la\s+|el\s+|los\s+|las\s+)?\w+(?:\s+\w+)?\s+)?(?:negad[oa]s?|negativ[oa]s?)\b/;
+/** Lo que reactiva tras una negación: «niega alergias salvo penicilina», «ninguna excepto sulfas». */
+const ACTIVA = /\b(?:salvo|excepto|solo|solamente|menos|pero|aunque)\b/;
+const NEGACION_TOTAL = /^\s*(?:(?:el |la )?paciente )?(?:niega(?:n)?(?: tener)? alergias?(?: conocidas)?(?: a medicamentos)?|sin alergias?(?: conocidas)?(?: a medicamentos)?|no (?:tiene |refiere |presenta )?alergias?(?: conocidas)?|alergias?:? ?(?:negadas?|ninguna)|ningun[oa]s?|negadas?|niega|nada)\s*\.?\s*$/;
 
 export type Alergenos = { familias: Familia[]; terminos: string[]; hayAlergia: boolean };
 
 /**
- * Lo que dice el campo de alergias, por partes. «Sin alergias a X» se ignora; el resto cuenta.
- * `terminos` son palabras sueltas que no son una familia (p. ej. «metamizol», «Voltaren»): se buscan
- * como sustancia o, si el controller los encuentra en el catálogo, por las sustancias de ese producto.
+ * Lo que dice el campo de alergias, por partes (28-dic-2026, segunda vuelta). Solo una negación clara
+ * de alergia apaga lo que nombra; cualquier otro «no» la conserva («No puede tomar sulfas», «No dar
+ * penicilina», «Alérgico a sulfas no confirmado»). «Salvo», «excepto», «solo» activan lo que sigue.
+ * Nombrar una sustancia de una familia cuenta como toda la familia («diclofenaco» → AINEs).
+ * `terminos` = lo que quedó sin reconocer (marca, sigla, mal escrito): el controller lo busca en el
+ * catálogo y, si no lo encuentra, la receta queda «No pude comprobarlo».
  */
 export function leerAlergenos(texto: string | null | undefined): Alergenos {
-  const t = sin(texto).trim();
+  const t = sin(texto).replace(/\s+/g, " ").trim();
   if (!t || NEGACION_TOTAL.test(t)) return { familias: [], terminos: [], hayAlergia: false };
-  const partes = t.split(/[,;.\n/]|\s+y\s+|\s+e\s+|\s+pero\s+|\s+aunque\s+/).map((x) => x.trim()).filter(Boolean);
   const familias = new Map<string, Familia>();
   const terminos = new Set<string>();
   let hayAlergia = false;
-  for (const p of partes) {
-    if (NEGADO.test(p)) continue; // «sin alergias a X», «niega alergias», «no a sulfas»
-    hayAlergia = true;
+  // Partes por punto, coma, punto y coma o salto; paréntesis y «/» se quedan dentro (TMP/SMX es una sigla).
+  for (let p of t.split(/[,;.\n]+/).map((x) => x.trim()).filter(Boolean)) {
+    const act = p.match(ACTIVA);
+    if (NIEGA_ALERGIA.test(p) || /^(?:ningun[oa]s?|nada|niega)\b/.test(p)) {
+      // Negación clara: solo cuenta lo que viene después de «salvo / excepto / solo».
+      if (!act) continue;
+      p = p.slice((act.index ?? 0) + act[0].length);
+    }
+    p = p.replace(NO_MEDICAMENTO, " ");
     let resto = ` ${p} `;
+    let algo = false;
     for (const f of FAMILIAS) {
-      if (f.dice.test(p)) {
+      const porNombre = f.dice.test(p);
+      const porSustancia = f.sustancias.some((x) => ` ${limpio(p)} `.includes(` ${limpio(x)} `));
+      if (porNombre || porSustancia) {
         familias.set(f.clave, f);
+        algo = true;
         resto = resto.replace(new RegExp(f.dice.source, "g"), " ");
+        for (const x of f.sustancias) resto = ` ${limpio(resto)} `.replace(` ${limpio(x)} `, " ");
       }
     }
-    const palabras = resto.split(/\s+/).filter((w) => w.length >= 4 && !VACIAS.has(w) && !/\d/.test(w));
-    if (palabras.length) terminos.add(palabras.join(" "));
+    const quedan = limpio(resto).split(" ").filter((w) => w && !RELLENO.has(w) && !/^\d/.test(w));
+    if (quedan.length) {
+      terminos.add(quedan.join(" "));
+      algo = true;
+    }
+    if (algo) hayAlergia = true;
   }
   return { familias: [...familias.values()], terminos: [...terminos], hayAlergia };
 }
@@ -106,7 +138,12 @@ const contiene = (sustancia: string, buscado: string) => {
 
 /** Sustancias del texto de `sal` («Sulfametoxazol / Trimetoprima», «Paracetamol + cafeína»). */
 export function sustanciasDeSal(sal: string | null | undefined): string[] {
-  return sin(sal).split(/[,/+;]|\s+y\s+|\s+con\s+/).map((x) => x.replace(/\d[\d.,]*\s*(?:mg|g|mcg|ui|ml|%)\b/g, "").trim()).filter((x) => x.length >= 3);
+  // «N/A», «no aplica», «-» o «sin dato» no son sustancias: cuentan como sin capturar.
+  if (/^\s*(?:n\s*\/\s*a|na|no aplica|ninguna?|sin dato|sin datos|-+|\.+|\?+|pendiente)\s*$/.test(sin(sal))) return [];
+  return sin(sal)
+    .split(/[,/+;]|\s+y\s+|\s+con\s+/)
+    .map((x) => x.replace(/\d[\d.,]*\s*(?:mg|g|mcg|ui|ml|%)\b/g, "").trim())
+    .filter((x) => x.length >= 3 && !/^(?:n\/a|no aplica|sin dato)$/.test(x));
 }
 
 /**
@@ -121,6 +158,25 @@ export function revisarAlergias(
   extraPorTermino: Record<string, string[]> = {},
 ): Conflicto[] {
   const a = leerAlergenos(alergias);
+  // Lo anotado que se reconoce por el catálogo (una marca) cuenta con sus sustancias y, si alguna es de
+  // una familia, con toda la familia. Lo que no se reconoce deja la receta en «No pude comprobarlo».
+  const familias = new Map(a.familias.map((f) => [f.clave, { f, por: null as string | null }]));
+  const sueltas: Array<{ sustancia: string; por: string }> = [];
+  const noEntendidos: string[] = [];
+  for (const term of a.terminos) {
+    const extra = extraPorTermino[term] ?? [];
+    if (!extra.length) {
+      noEntendidos.push(term);
+      continue;
+    }
+    for (const x of extra) {
+      const f = FAMILIAS.find((g) => g.sustancias.some((y) => contiene(x, y)));
+      if (f && !familias.has(f.clave)) familias.set(f.clave, { f, por: term });
+      else if (!f) sueltas.push({ sustancia: x, por: term });
+    }
+  }
+  const cruces = [...familias.values()].flatMap(({ f }) => (CRUCES[f.clave] ?? []).map((c) => ({ de: f, a: FAMILIAS.find((g) => g.clave === c)! }))).filter((c) => c.a && !familias.has(c.a.clave));
+
   return lineas.map((l, indice) => {
     const base = { indice, nombre: l.nombre, huella: null, confirmado: null };
     if (!a.hayAlergia) return { ...base, estado: "ok", motivo: null };
@@ -129,21 +185,25 @@ export function revisarAlergias(
     const sustancias = capturadas.length ? capturadas : [sin(l.nombre)];
     const choques: string[] = [];
     for (const s of sustancias) {
-      for (const f of a.familias) {
+      for (const { f, por } of familias.values()) {
         const hit = f.sustancias.find((x) => contiene(s, x));
-        if (hit) choques.push(`${hit} (${f.nombre})`);
+        if (hit) choques.push(`${hit} (${f.nombre}${por ? `, como ${por}` : ""})`);
       }
-      for (const term of a.terminos) {
-        if (contiene(s, term)) choques.push(term);
-        for (const x of extraPorTermino[term] ?? []) if (contiene(s, x)) choques.push(`${x} (como ${term})`);
+      for (const x of sueltas) if (contiene(s, x.sustancia)) choques.push(`${x.sustancia} (como ${x.por})`);
+      for (const term of noEntendidos) if (contiene(s, term)) choques.push(term);
+      for (const c of cruces) {
+        const hit = c.a.sustancias.find((x) => contiene(s, x));
+        if (hit) choques.push(`${hit}: posible reacción cruzada con ${c.de.nombre}`);
       }
     }
     const unicos = [...new Set(choques)];
     if (unicos.length) {
       const huella = createHash("sha256").update(`${sin(alergias)}|${sustancias.map(sin).sort().join(",")}`).digest("hex").slice(0, 16);
-      const confirmado = l.alergia && l.alergia.huella === huella && l.alergia.motivo ? { motivo: l.alergia.motivo } : null;
+      const confirmado = l.alergia && l.alergia.huella === huella && l.alergia.motivo?.trim() ? { motivo: l.alergia.motivo } : null;
       return { ...base, estado: "conflicto", motivo: `Contiene ${unicos.join(", ")}`, huella, confirmado };
     }
+    // Nunca verde ante la duda.
+    if (noEntendidos.length) return { ...base, estado: "no_pude", motivo: `No entendí «${noEntendidos.join("», «")}» en las alergias.` };
     if (!capturadas.length) return { ...base, estado: "no_pude", motivo: l.producto ? "El catálogo no tiene su sustancia capturada." : "Escrito a mano: no sé qué sustancia es." };
     return { ...base, estado: "ok", motivo: null };
   });

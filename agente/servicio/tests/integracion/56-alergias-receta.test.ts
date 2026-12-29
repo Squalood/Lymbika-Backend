@@ -57,8 +57,28 @@ describe("prueba 56: alergias por sustancia en la receta", () => {
     await api(s.usuarios.esp1.jwt, "PUT", `/consultas/${id}`, { data: { receta: [{ ...receta[0], alergia: { motivo: "Lo ha tomado sin reacción", huella: b.huella } }, { ...receta[1], alergia: { motivo: "Indicación del reumatólogo", huella: v.huella } }] } });
     const ok = await api(s.usuarios.esp1.jwt, "POST", `/consultas/${id}/pedido`, { data: { farmacia } });
     expect(ok.status).toBe(200);
-    // Si cambian las alergias, lo confirmado ya no vale.
-    await api(s.usuarios.esp1.jwt, "PUT", `/consultas/${id}`, { data: { alergias: "Sulfas, AINEs, látex" } });
+    expect(ok.json.data.pedidoEstado).toBe("pendiente");
+    // Con el pedido en la farmacia, cambian las alergias: lo confirmado ya no vale, se retira del POS y se avisa.
+    const cambio = await api(s.usuarios.esp1.jwt, "PUT", `/consultas/${id}`, { data: { alergias: "Sulfas, AINEs, látex" } });
+    expect(cambio.status).toBe(200);
+    expect(cambio.json.data.pedidoEstado).toBe("cancelado");
+    expect(cambio.json.aviso).toMatch(/Retiré la receta de la farmacia/);
+    const tareas = await api(s.usuarios.coord1.jwt, "GET", "/tareas?pageSize=100");
+    expect(JSON.stringify(tareas.json)).toMatch(/retirada de la farmacia por alergia/);
     expect((await api(s.usuarios.esp1.jwt, "POST", `/consultas/${id}/pedido`, { data: { farmacia } })).status).toBe(409);
+  });
+
+  it("un cambio sin conflicto no retira el pedido", async () => {
+    const c = await api(s.usuarios.esp1.jwt, "POST", "/consultas", { data: { pacienteNombre: "Paciente Sintético Sin Choque", motivo: "Dolor" } });
+    const id = c.json.data.documentId;
+    await api(s.usuarios.esp1.jwt, "PUT", `/consultas/${id}`, { data: { alergias: "Penicilina", receta: [{ producto: p.voltaren, nombre: "Voltaren Sintético 50 mg", cantidad: 1 }] } });
+    const farmacia = (await api(s.usuarios.esp1.jwt, "GET", "/consultas/doctor/membrete")).json.data.farmacias?.[0]?.documentId;
+    expect((await api(s.usuarios.esp1.jwt, "POST", `/consultas/${id}/pedido`, { data: { farmacia } })).status).toBe(200);
+    const u = await api(s.usuarios.esp1.jwt, "PUT", `/consultas/${id}`, { data: { receta: [{ producto: p.voltaren, nombre: "Voltaren Sintético 50 mg", cantidad: 2 }] } });
+    expect(u.json.data.pedidoEstado).toBe("pendiente");
+    expect(u.json.aviso).toBeUndefined();
+    // «No dar sulfas» conserva la alergia: agregar Bactrim lo retira.
+    const b = await api(s.usuarios.esp1.jwt, "PUT", `/consultas/${id}`, { data: { alergias: "Penicilina. No dar sulfas", receta: [{ producto: p.bactrim, nombre: "Bactrim Sintético F", cantidad: 1 }] } });
+    expect(b.json.data.pedidoEstado).toBe("cancelado");
   });
 });

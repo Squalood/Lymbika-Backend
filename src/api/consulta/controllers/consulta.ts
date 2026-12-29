@@ -173,6 +173,33 @@ async function conflictosDeAlergia(alergias: string | null | undefined, receta: 
   return revisarAlergias(alergias, lineas, (id) => sustancias.get(id) ?? [], extra);
 }
 
+/**
+ * Pedido pendiente con un conflicto de alergia sin motivo: se retira del POS (`cancelado`) y se le avisa
+ * al médico con una tarea para coordinación (llega aunque el cambio lo haya hecho otro o el catálogo).
+ */
+async function retirarSiHayConflicto(c: any, quien: string): Promise<{ consulta: any; aviso: string } | null> {
+  const pendientes = sinConfirmar(await conflictosDeAlergia(c.alergias, c.receta));
+  if (!pendientes.length) return null;
+  const consulta = await strapi.documents(UID).update({ documentId: c.documentId, data: { pedidoEstado: "cancelado" } as any, populate: POPULATE as any });
+  const detalle = pendientes.map((p) => `${p.nombre} (${p.motivo})`).join("; ");
+  const aviso = `Retiré la receta de la farmacia: ${detalle}. Revísala y vuelve a enviarla.`;
+  try {
+    await crearTareaServidor(strapi, {
+      casoDocumentId: c.caso?.documentId ?? null,
+      titulo: `Receta ${c.folio} retirada de la farmacia por alergia: avisar a ${c.doctor?.doctorName ?? "su médico"}`.slice(0, 250),
+      tipo: "seguimiento",
+      vencimiento: hoyLocal(),
+      prioridad: "alta",
+      origen: "medico",
+      motivo: `Cambio hecho por ${quien}. ${detalle}. El médico la revisa y la vuelve a enviar; la farmacia no la surte.`.slice(0, 1000),
+      opKey: `alergia-retiro:${c.documentId}:${createHash("sha256").update(detalle).digest("hex").slice(0, 12)}`,
+    });
+  } catch (e) {
+    strapi.log.warn(`[consulta] no se pudo crear el aviso de receta retirada ${c.folio}: ${String(e)}`);
+  }
+  return { consulta, aviso };
+}
+
 // ── Archivos para el agente de la consulta ────────────────────────────────────
 const MIMES_ADJUNTO = ["image/jpeg", "image/png", "image/webp", "application/pdf"] as const;
 const MAX_ADJUNTOS = 3;
@@ -517,7 +544,17 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     if (Array.isArray(datos.documentos)) datos.documentos = [...datos.documentos, ...(Array.isArray(c.documentos) ? c.documentos : []).filter((d: any) => DOCS_CIRUGIA.includes(d?.tipo))];
     if ("caso" in body) datos.caso = (a.todas ? await documentoPorId("api::case.case", body.caso) : await casoVisible(strapi, body.caso, a.doctor))?.documentId ?? null;
     if ("cobroConsulta" in body) datos.cobroConsulta = (await documentoPorId("api::service-rate.service-rate", body.cobroConsulta))?.documentId ?? null;
-    const r = await strapi.documents(UID).update({ documentId: c.documentId, data: datos, populate: POPULATE as any });
+    let r = await strapi.documents(UID).update({ documentId: c.documentId, data: datos, populate: POPULATE as any });
+    // Con el pedido ya en la farmacia, un cambio de receta o alergias se vuelve a revisar aquí: con un
+    // conflicto sin motivo, el pedido se retira del POS y se le avisa al médico.
+    if (c.pedidoEstado === "pendiente" && ("receta" in datos || "alergias" in datos)) {
+      const retiro = await retirarSiHayConflicto(r, a.nombre);
+      if (retiro) {
+        r = retiro.consulta;
+        ctx.body = { data: r, aviso: retiro.aviso };
+        return;
+      }
+    }
     ctx.body = { data: r };
   },
 
@@ -906,6 +943,14 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     if (!ID.test(String(ctx.params.id))) return ctx.notFound();
     const c: any = await strapi.db.query(UID).findOne({ where: { documentId: ctx.params.id }, select: ["documentId", "pedidoEstado", "folio"] });
     if (!c || c.pedidoEstado !== "pendiente") return ctx.notFound("No hay un pedido pendiente con ese folio.");
+    // Al surtir también se revisa: el catálogo pudo cambiar (sustancia capturada después).
+    const completa: any = await strapi.documents(UID).findOne({ documentId: c.documentId, populate: POPULATE as any });
+    const retiro = await retirarSiHayConflicto(completa, "la farmacia (al surtir)");
+    if (retiro) {
+      ctx.status = 409;
+      ctx.body = { error: { status: 409, name: "AlergiaSinConfirmar", message: "No surtir: la receta choca con una alergia del paciente. Se retiró y se avisó al médico." } };
+      return;
+    }
     await strapi.documents(UID).update({
       documentId: c.documentId,
       data: { pedidoEstado: "surtido", surtidoEn: new Date().toISOString(), surtidoPor: String(user.username ?? user.email ?? "POS").slice(0, 120) } as any,

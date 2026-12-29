@@ -12,6 +12,12 @@ const CATALOGO: Record<string, string[]> = {
   amoxi: ["Amoxicilina", "Ácido clavulánico"],
   paracetamol: ["Paracetamol"],
   sinficha: [],
+  smx: ["Sulfametoxazol"],
+  amoxicilina: ["Amoxicilina"],
+  ampicilina: ["Ampicilina"],
+  diclofenaco: ["Diclofenaco"],
+  cefalexina: ["Cefalexina"],
+  na: sustanciasDeSal("N/A"),
 };
 const de = (id: string) => CATALOGO[id] ?? [];
 const L = (producto: string | null, nombre = producto ?? "") => ({ producto, nombre });
@@ -48,6 +54,41 @@ describe("alergias por sustancia", () => {
   });
   it("alergia a una marca: se traduce con las sustancias del catálogo", () => {
     const r = revisarAlergias("Voltaren", [L("ketorolaco"), L("paracetamol"), { producto: "otro", nombre: "Artrene" }], (id) => (id === "otro" ? ["Diclofenaco"] : de(id)), { voltaren: ["Diclofenaco sódico"] });
-    expect(r.map((c) => c.estado)).toEqual(["ok", "ok", "conflicto"]);
+    // Voltaren → diclofenaco → AINEs: también ketorolaco (toda la familia, regla del 28-dic-2026).
+    expect(r.map((c) => c.estado)).toEqual(["conflicto", "ok", "conflicto"]);
+  });
+});
+
+describe("segunda vuelta (28-dic-2026): solo una negación clara apaga", () => {
+  const es = (alergias: string, producto: string) => revisarAlergias(alergias, [L(producto)], de)[0].estado;
+  it("cualquier otro «no» conserva la alergia", () => {
+    for (const a of ["No puede tomar sulfas", "sulfas, nunca volver a dar", "Alérgico a sulfas no confirmado"]) expect(es(a, "smx"), a).toBe("conflicto");
+    for (const a of ["No tolera la penicilina", "No dar penicilina", "no penicilina", "Penicilina (no recuerda la reacción)"]) expect(es(a, "amoxicilina"), a).toBe("conflicto");
+    expect(es("no tolera AINEs", "diclofenaco")).toBe("conflicto");
+  });
+  it("«salvo», «excepto» y «solo» activan lo que sigue", () => {
+    expect(es("niega alergias salvo penicilina", "amoxicilina")).toBe("conflicto");
+    expect(es("Ninguna excepto sulfas", "smx")).toBe("conflicto");
+    expect(es("Sin alergias, solo a penicilina", "amoxicilina")).toBe("conflicto");
+  });
+  it("una sustancia de una familia avisa de toda la familia", () => {
+    expect(es("diclofenaco", "ketorolaco")).toBe("conflicto");
+    expect(es("amoxicilina", "ampicilina")).toBe("conflicto");
+    expect(es("ampicilina", "amoxicilina")).toBe("conflicto");
+  });
+  it("penicilina con cefalosporina: posible cruce, con motivo", () => {
+    const [c] = revisarAlergias("Penicilina", [L("cefalexina")], de);
+    expect(c.estado).toBe("conflicto");
+    expect(c.motivo).toMatch(/posible reacción cruzada/);
+  });
+  it("nunca verde ante la duda: siglas, mal escrito o sal «N/A»", () => {
+    expect(es("TMP/SMX", "paracetamol")).toBe("no_pude");
+    expect(es("penisilina", "paracetamol")).toBe("no_pude");
+    expect(es("sulfas", "na")).toBe("no_pude");
+  });
+  it("se conserva lo que ya pasaba", () => {
+    expect(revisarAlergias("Sin alergias a sulfas, alérgico a penicilina", [L("smx"), L("amoxicilina")], de).map((c) => c.estado)).toEqual(["ok", "conflicto"]);
+    for (const a of ["Ninguna", "Niega", "niega alergias", "Sin alergias conocidas"]) expect(es(a, "amoxicilina"), a).toBe("ok");
+    expect(es("Látex", "paracetamol")).toBe("ok");
   });
 });
