@@ -535,9 +535,7 @@ export default ({ strapi }) => {
         if (!ficha) throw new Invalido("Elige un médico publicado.");
 
         const [roles, cuentas] = await Promise.all([rolesDelEquipo(strapi), cuentasDeDoctor()]);
-        const pedido = d.rol == null || d.rol === "" ? (rolDeDoctores(cuentas, roles) ?? (roles.length === 1 ? roles[0].id : null)) : Number(d.rol);
-        const rol = roles.find((r) => r.id === pedido);
-        if (!rol) throw new Invalido("Elige el rol del doctor.");
+        let pedido = d.rol == null || d.rol === "" ? (rolDeDoctores(cuentas, roles) ?? (roles.length === 1 ? roles[0].id : null)) : Number(d.rol);
 
         // Dos cuentas pueden tener el mismo correo con distinta mayúscula: no se adivina cuál es.
         const halladas = await strapi.db.query(USER).findMany({
@@ -550,7 +548,14 @@ export default ({ strapi }) => {
         if (halladas.length > 1) throw new Invalido("Hay más de una cuenta con ese correo; revísalas en el admin de Strapi.");
         const u = halladas[0];
         if (u.blocked) throw new Invalido("Esa cuenta está desactivada; actívala primero.");
-        if (["direccion", "direccion_medica", "control"].includes(u.nivelEquipo)) throw new Invalido("Esa cuenta es de dirección o supervisión: ligarla a un doctor le quitaría la vista de los demás casos.");
+        // Dirección que también atiende (28-dic-2026): ligar su ficha ya no le quita nada; ve todo en
+        // dirección y solo lo suyo en su vista de médico (alcance.ts). Supervisión sí lo perdería.
+        const dirige = ["direccion", "direccion_medica"].includes(u.nivelEquipo);
+        if (u.nivelEquipo === "control") throw new Invalido("Esa cuenta es de supervisión: ligarla a un doctor le quitaría la vista de los demás casos.");
+        // A dirección no se le cambia el rol: perdería lo que hoy usa. Solo se liga la ficha.
+        if (dirige && u.role && roles.some((r) => r.id === u.role.id)) pedido = u.role.id;
+        const rol = roles.find((r) => r.id === pedido);
+        if (!rol) throw new Invalido("Elige el rol del doctor.");
         // Un rol de fuera del equipo (p. ej. Cajero del POS) se perdería al cambiarlo.
         if (u.role && !["authenticated", "public"].includes(u.role.type) && !roles.some((r) => r.id === u.role.id)) throw new Invalido(`Esa cuenta ya tiene el rol ${u.role.name}; cámbialo en el admin de Strapi si de verdad es del doctor.`);
         if (u.doctor && u.doctor.documentId !== ficha.documentId) throw new Invalido(`Esa cuenta ya está ligada a ${u.doctor.doctorName}.`);

@@ -29,17 +29,32 @@ export function miembro(u: any): MiembroEquipo | null {
   return u?.documentId ? { documentId: u.documentId, nombre: nombreDeUsuario(u) } : null;
 }
 
-export async function doctorDelUsuario(strapi: any, userId: unknown): Promise<DoctorAsignado | null> {
+/**
+ * `ignorarVista`: para lo que no viene de la pantalla (la tarea programada del agente o saber si
+ * una cuenta es de médico): devuelve la ficha aunque dirección esté en su vista de dirección.
+ */
+export async function doctorDelUsuario(strapi: any, userId: unknown, opciones: { ignorarVista?: boolean } = {}): Promise<DoctorAsignado | null> {
   if (!userId) return null;
   const usuario = await strapi.db.query("plugin::users-permissions.user").findOne({
     where: { id: userId },
     populate: { doctor: { select: ["documentId", "doctorName"] }, asisteA: { select: ["documentId", "doctorName"] } },
   });
-  return alcanceDe(usuario);
+  return alcanceDe(usuario, opciones);
 }
 
+/**
+ * Niveles que dirigen y ven toda la operación. Con ficha de doctor ligada (28-dic-2026, Dr. Parra:
+ * «soy director y también atiendo») ven todo como dirección; solo en su vista de médico
+ * (`user.vistaMedico`, la cambia `PUT /operacion/mi-vista`) quedan en sus pacientes. Supervisión y
+ * coordinación médica con ficha no cambian: siguen en los casos de su doctor, como antes.
+ */
+export const NIVELES_QUE_DIRIGEN = ["direccion", "direccion_medica"];
+export const dirigeConFicha = (u: any) => Boolean(u?.doctor && NIVELES_QUE_DIRIGEN.includes(u?.nivelEquipo));
+
 /** Doctor propio primero; si no tiene, el doctor al que asiste (marcado como asistente). */
-export function alcanceDe(usuario: any): DoctorAsignado | null {
+export function alcanceDe(usuario: any, opciones: { ignorarVista?: boolean } = {}): DoctorAsignado | null {
+  // Dirección con ficha en su vista de dirección: sin límite de doctor (lo mismo que dirección sin ficha).
+  if (dirigeConFicha(usuario) && !usuario.vistaMedico && !opciones.ignorarVista) return null;
   if (usuario?.doctor) return usuario.doctor;
   const a = usuario?.asisteA;
   return a?.documentId ? { documentId: a.documentId, doctorName: a.doctorName, asistente: true } : null;
