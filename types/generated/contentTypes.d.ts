@@ -3543,6 +3543,7 @@ export interface ApiVentaPosVentaPos extends Struct.CollectionTypeSchema {
   attributes: {
     aumentoPorTipo: Schema.Attribute.Decimal;
     aumentoTarifa: Schema.Attribute.Decimal;
+    autorizacionCosto: Schema.Attribute.JSON;
     cambio: Schema.Attribute.Decimal;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &

@@ -34,8 +34,10 @@ export const casillaSeccion = (seccion: string) => `ver${seccion}`;
  *   de lotes). El CSV del catálogo de Productos va aparte, con export.exportProducts.
  * - editarPrecio: puede teclear el precio de una línea en el carrito del POS (en la práctica,
  *   hacer descuentos). La venta registra esas líneas con precioManual y su precioLista.
+ * - autorizarBajoCosto: su usuario y contraseña autorizan una venta abajo del costo (la valida
+ *   el controller de venta-pos). Sin nadie que la tenga, esas ventas no se pueden cobrar.
  */
-export const OTRAS_CASILLAS = ['verTodasSucursales', 'exportarCSV', 'editarPrecio'] as const;
+export const OTRAS_CASILLAS = ['verTodasSucursales', 'exportarCSV', 'editarPrecio', 'autorizarBajoCosto'] as const;
 
 /** Todas las casillas de Pos-admin (nombre de la acción en Users & Permissions). */
 export const CASILLAS: string[] = [...SECCIONES_ADMIN.map(casillaSeccion), ...OTRAS_CASILLAS];

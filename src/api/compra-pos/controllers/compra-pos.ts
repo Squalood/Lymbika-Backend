@@ -23,6 +23,7 @@ function huella(compra: any): string {
       String(i.numeroLote ?? '').trim(),
       String(i.fechaCaducidad ?? '').slice(0, 10),
       i.iva ?? 'exento',
+      String(i.motivoBajoPrecio ?? '').trim(),
     ].join('|')
   );
   return JSON.stringify([
