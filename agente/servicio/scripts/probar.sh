@@ -20,6 +20,7 @@ export PORT="$PUERTO" STRAPI_URL="http://127.0.0.1:$PUERTO"
 export GRUPO_WHATSAPP_CLAVE="${GRUPO_WHATSAPP_CLAVE:-clave-sintetica-del-grupo-solo-pruebas-0123456789}"
 # Agente proactivo del médico (prueba 52): encendido solo para los doctores sintéticos A y B.
 export AGENTE_PROACTIVO_MEDICOS="${AGENTE_PROACTIVO_MEDICOS:-dr-sintetico-a,dr-sintetico-b}"
+export AGENTE_PROACTIVO_PRUEBAS=true
 
 if curl -s -o /dev/null "$STRAPI_URL/_health"; then
   echo "[probar] ya hay algo escuchando en :$PUERTO; apágalo o usa PUERTO=<otro> (las pruebas necesitan una BD recién sembrada)." >&2

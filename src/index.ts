@@ -5,6 +5,7 @@ import path from 'path';
 import { registrarDerivadosDeFicha } from './api/product/utils/derivar-ficha';
 import { programarResumenes } from './api/resumen/utils/programar';
 import { programarOperacion } from './api/operacion/utils/reloj';
+import { programarAvisosMedico } from './api/entrega/utils/programar-avisos';
 
 // Se resuelve desde la raiz del proyecto y no con una ruta relativa: este
 // archivo vive en src/index.ts en desarrollo y en dist/src/index.js una vez
@@ -171,6 +172,8 @@ export default {
     programarResumenes(strapi);
     // Rutinas del agente (brief, seguimiento, supervisión, WBR) y detección: solo con OPERACION_CRON=true.
     programarOperacion(strapi);
+    // Avisos y retrasos del agente proactivo del médico: solo con AGENTE_PROACTIVO_MEDICOS.
+    programarAvisosMedico(strapi);
 
     const provider = strapi.config.get('plugin::upload.provider');
     if (provider !== 'aws-s3') {

@@ -61,7 +61,7 @@ export default ({ strapi }) => {
     return strapi.db.query(CASE).findOne({
       where: { documentId: id, selected_doctor: { documentId: a.doctor.documentId } },
       select: ["id", "documentId", "fullName", "caseNumber", "surgeryDate", "confirmacionesClinicas"],
-      populate: { paqueteCirugia: { select: ["documentId", "nombre"] }, medical_service: { select: ["documentId", "name"] } },
+      populate: { paqueteCirugia: { select: ["documentId", "package_label", "tituloTarjeta"], populate: { medical_service: { select: ["name"] } } }, medical_service: { select: ["documentId", "name"] } },
     });
   }
 
@@ -137,7 +137,7 @@ export default ({ strapi }) => {
   }
 
   /** El nivel solo se pide en cirugía de columna. */
-  const aplicaNivel = (caso: any) => esColumna([caso.paqueteCirugia?.nombre, caso.medical_service?.name]);
+  const aplicaNivel = (caso: any) => esColumna([caso.paqueteCirugia?.medical_service?.name, caso.paqueteCirugia?.tituloTarjeta, caso.paqueteCirugia?.package_label, caso.medical_service?.name]);
 
   async function vista(a: Acceso, caso: any) {
     const consulta = await consultaDe(caso);

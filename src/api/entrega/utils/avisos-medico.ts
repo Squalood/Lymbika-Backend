@@ -28,6 +28,8 @@ export type Accion =
   /** Algo que el médico tiene que ver él (estudio recibido): «Sí» lo abre; se cierra cuando lo marca revisado. */
   | { tipo: "abrir" }
   /** Encargo al equipo (llamar al paciente, pedir la nota del especialista…). */
+  /** Cirugía con fecha pasada sin registrar: «¿Ya se realizó?» (se responde en /cirugia-realizada). */
+  | { tipo: "realizada" }
   | { tipo: "tarea"; tipoTrabajo: "seguimiento" | "cita_especialidad" | "estudio" | "logistica_quirurgica"; titulo: string };
 
 export type Candidato = {
@@ -47,6 +49,8 @@ export type Candidato = {
   /** Para un requisito de cirugía: su clave en el paquete (para revisar y cerrar). */
   requisito?: string;
   prioridad: number;
+  /** Urgente (frena una cirugía en 72 h o menos): sale aunque ya haya 3 avisos. */
+  urgente?: boolean;
 };
 
 export type AvisoGuardado = {
@@ -91,15 +95,20 @@ export const pospuesto = (a: AvisoGuardado, hoy: string) => a.estado === "ahora_
 
 /**
  * Cuáles candidatos se vuelven avisos hoy. Máximo 3 nuevos al día por médico (los que ya se
- * crearon hoy cuentan); nunca uno cuya clave ya tenga aviso (abierto o cerrado: si vuelve a
- * hacer falta, el controller reabre la misma fila). Primero lo que frena una cirugía próxima.
+ * crearon hoy cuentan); lo urgente sale aunque ya haya 3 y no gasta ese cupo. Nunca uno cuya clave
+ * ya tenga aviso (abierto o cerrado). Primero lo que frena una cirugía próxima.
  */
 export function nuevosDeHoy(candidatos: Candidato[], existentes: AvisoGuardado[], doctor: string, hoy: string): Candidato[] {
   const usados = new Set(existentes.map((e) => e.opKey));
-  const creadosHoy = existentes.filter((e) => e.fecha === hoy).length;
+  const libres = candidatos.filter((c) => !usados.has(opKeyAviso(doctor, c.clave)));
+  const creadosHoy = existentes.filter((e) => e.fecha === hoy && !e.contenido?.urgente).length;
   const cupo = Math.max(0, MAX_AVISOS_DIA - creadosHoy);
-  return ordenar(candidatos.filter((c) => !usados.has(opKeyAviso(doctor, c.clave))), hoy).slice(0, cupo);
+  return [...ordenar(libres.filter((c) => c.urgente), hoy), ...ordenar(libres.filter((c) => !c.urgente), hoy).slice(0, cupo)];
 }
+
+/** Urgente y todavía le toca decidir: este no lo frena el tope de 3. */
+export const urgentePorDecidir = (a: AvisoGuardado, hoy: string) =>
+  Boolean(a.contenido?.urgente) && (a.estado === "propuesto" || a.estado === "cambiado" || (a.estado === "ahora_no" && !pospuesto(a, hoy)));
 
 export function ordenar(c: Candidato[], hoy: string) {
   const dias = (x: Candidato) => (x.cirugia ? Math.max(0, diasEntre(hoy, x.cirugia)) : 999);
@@ -107,15 +116,19 @@ export function ordenar(c: Candidato[], hoy: string) {
 }
 
 /**
- * Lo que ve el médico en Inicio: máximo 3. Primero lo que terminó (la noticia), luego lo que le
- * toca decidir, luego lo que está en curso. Lo pospuesto no sale hasta su fecha.
+ * Lo que ve el médico en Inicio: máximo 3, más los urgentes que le toca decidir (esos salen
+ * siempre). Primero lo urgente, luego lo que terminó (la noticia), luego lo que le toca decidir,
+ * luego lo que está en curso. Lo pospuesto no sale hasta su fecha.
  */
 export function visibles(avisos: AvisoGuardado[], hoy: string): AvisoGuardado[] {
-  const peso = (a: AvisoGuardado) => (a.estado === "terminado" ? 0 : a.estado === "propuesto" || a.estado === "cambiado" || (a.estado === "ahora_no" && !pospuesto(a, hoy)) ? 1 : 2);
-  return avisos
+  const peso = (a: AvisoGuardado) =>
+    urgentePorDecidir(a, hoy) ? -1 : a.estado === "terminado" ? 0 : a.estado === "propuesto" || a.estado === "cambiado" || (a.estado === "ahora_no" && !pospuesto(a, hoy)) ? 1 : 2;
+  const lista = avisos
     .filter((a) => abierto(a) && !pospuesto(a, hoy))
-    .sort((a, b) => peso(a) - peso(b) || String(a.createdAt ?? a.fecha).localeCompare(String(b.createdAt ?? b.fecha)))
-    .slice(0, MAX_AVISOS_DIA);
+    .sort((a, b) => peso(a) - peso(b) || String(a.createdAt ?? a.fecha).localeCompare(String(b.createdAt ?? b.fecha)));
+  const urgentes = lista.filter((a) => urgentePorDecidir(a, hoy));
+  const resto = lista.filter((a) => !urgentePorDecidir(a, hoy)).slice(0, MAX_AVISOS_DIA);
+  return [...urgentes, ...resto];
 }
 
 /** Estado de la tarea en palabras del médico. «Va retrasado» trae la nueva fecha si la hay. */

@@ -68,7 +68,8 @@ describe("prueba 52: agente proactivo del médico", () => {
     const d = await avisos(cirujano);
     expect(d).toMatchObject({ activo: true, perfil: "cirujano" });
     expect(d.avisos.length).toBeGreaterThan(0);
-    expect(d.avisos.length).toBeLessThanOrEqual(3);
+    // Máximo 3, más los urgentes por decidir (corrección del 28-dic-2026: lo urgente sale aunque ya haya 3).
+    expect(d.avisos.filter((a: any) => !a.urgente).length).toBeLessThanOrEqual(3);
     const cerca = delCaso(d.avisos, casoCerca);
     const lejos = delCaso(d.avisos, casoLejos);
     expect(cerca).toMatchObject({ estado: "propuesto", accion: "conseguir", requisito: "resonancia_lumbar" });
