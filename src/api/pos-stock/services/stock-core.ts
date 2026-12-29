@@ -509,6 +509,36 @@ export default ({ strapi }: { strapi: any }) => {
     return costo((rows.find((r: any) => r.publishedAt) ?? rows[0])?.ultimoCosto);
   }
 
+  /**
+   * Costo por pieza que tendría cada línea si se vendiera ahora: mismo reparto por lotes que
+   * `sale()`, sin escribir nada. `null` = servicio, o sin costo de lote ni de última compra.
+   */
+  async function costosPrevistos({ pharmacy, lines }: { pharmacy: Loc; lines: any[] }): Promise<(number | null)[]> {
+    const costs: (number | null)[] = lines.map(() => null);
+    const byProduct = new Map<string, number[]>();
+    lines.forEach((l, i) => {
+      if (l?.type === 'service' || typeof l?.product !== 'string' || !(Number(l.quantity) > 0)) return;
+      byProduct.set(l.product, [...(byProduct.get(l.product) ?? []), i]);
+    });
+    if (!byProduct.size) return costs;
+    const today = todayMx();
+    await strapi.db.transaction(async ({ trx }: any) => {
+      const tx: Tx = { trx, movements: [], warnings: [], touched: new Map() };
+      for (const [pid, idxs] of [...byProduct].sort(([a], [b]) => a.localeCompare(b))) {
+        const backup = await lastCost(pid);
+        const lots = await lotsAt(tx, pid, pharmacy);
+        for (const i of idxs) {
+          const { portions, remaining } = consume(lots, Number(lines[i].quantity), lines[i].lotDocumentId || null, today);
+          costs[i] = costoPromedio([
+            ...portions.map((p) => ({ quantity: p.qty, unitCost: p.lot.unitCost ?? backup })),
+            { quantity: remaining, unitCost: backup },
+          ]);
+        }
+      }
+    });
+    return costs;
+  }
+
   // ── Operaciones ───────────────────────────────────────────────────────────────────
 
   /** Descuenta una venta ya registrada. Lee líneas y farmacia del servidor, no del cliente. */
@@ -1743,6 +1773,7 @@ export default ({ strapi }: { strapi: any }) => {
   }
 
   return {
+    costosPrevistos,
     sale,
     saleReturn,
     purchase,

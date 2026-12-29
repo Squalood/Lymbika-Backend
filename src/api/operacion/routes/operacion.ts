@@ -17,6 +17,7 @@ export default {
     { method: 'GET', path: '/operacion/mi-acceso', handler: 'acceso.miAcceso', config: sesionPropia },
     { method: 'GET', path: '/operacion/mi-entorno', handler: 'acceso.miEntorno', config: sesionPropia },
     { method: 'POST', path: '/operacion/solicitud-medico', handler: 'acceso.solicitudMedico', config: sesionPropia },
+    { method: 'PUT', path: '/operacion/mi-vista', handler: 'acceso.miVista', config: sesionPropia },
     { method: 'POST', path: '/operacion/rutinas/:rutina', handler: 'operacion.rutina', config: escribir },
     { method: 'GET', path: '/operacion/hoy', handler: 'operacion.hoy', config: leer },
     { method: 'GET', path: '/operacion/avisos', handler: 'operacion.avisos', config: leer },

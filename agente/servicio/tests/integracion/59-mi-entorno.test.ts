@@ -38,6 +38,7 @@ describe("prueba 59: mi-entorno", () => {
       expect(d.acceso).toBe(casos.status === 200 ? "ok" : "sin-permiso");
       expect([200, 403]).toContain(casos.status);
       expect(d.doctorAsignado?.documentId ?? null).toBe(casos.json?.meta?.doctorAsignado?.documentId ?? null);
+      expect(d.vista?.actual ?? null).toBe(casos.json?.meta?.vista?.actual ?? null);
       // Su propia ficha: la que da /users/me si el rol puede poblarla; si no, la de /cases (no asiste a nadie aquí).
       if (yo.json?.doctor) {
         expect(d.doctor?.documentId).toBe(yo.json.doctor.documentId);
@@ -46,7 +47,7 @@ describe("prueba 59: mi-entorno", () => {
       expect(d.nivelEquipo ?? null).toBe(yo.json?.nivelEquipo ?? null);
       expect(d.username).toBe(yo.json.username);
       // Nada de pacientes: solo la cuenta.
-      expect(Object.keys(d).sort()).toEqual(["acceso", "areasTrabajo", "doctor", "doctorAsignado", "firstName", "lastName", "nivelEquipo", "username"]);
+      expect(Object.keys(d).sort()).toEqual(["acceso", "areasTrabajo", "doctor", "doctorAsignado", "firstName", "lastName", "nivelEquipo", "username", "vista"]);
       expect(e.json.data).not.toHaveProperty("data");
     }
   });

@@ -182,6 +182,11 @@
       "type": "boolean",
       "default": false,
       "private": true
+    },
+    "vistaMedico": {
+      "type": "boolean",
+      "default": false,
+      "private": true
     }
   }
 }
