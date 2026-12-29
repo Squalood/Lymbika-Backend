@@ -15,6 +15,7 @@ const sesionPropia = { auth: false, policies: [], middlewares: [] };
 export default {
   routes: [
     { method: 'GET', path: '/operacion/mi-acceso', handler: 'acceso.miAcceso', config: sesionPropia },
+    { method: 'GET', path: '/operacion/mi-entorno', handler: 'acceso.miEntorno', config: sesionPropia },
     { method: 'POST', path: '/operacion/solicitud-medico', handler: 'acceso.solicitudMedico', config: sesionPropia },
     { method: 'POST', path: '/operacion/rutinas/:rutina', handler: 'operacion.rutina', config: escribir },
     { method: 'GET', path: '/operacion/hoy', handler: 'operacion.hoy', config: leer },
