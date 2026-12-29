@@ -394,9 +394,8 @@ const vistaMedico = { doctor: doctorDir, caso: casoDir.documentId };
 
 // ── Ficha que solo dice la cédula, con servicio de neurocirugía (prueba 60, caso Guinto) ──────
 // Solo la ficha: la cuenta la crea y la activa la propia prueba 60.
-const neurocirugia = await publicado("api::service.service", { serviceName: "Neurocirugía (prueba)", slug: "neurocirugia-prueba" });
 const perfilCedula = {
-  doctor: await publicado("api::doctor.doctor", { doctorName: "Dr. Neuro Cédula Sintético", slug: "dr-neuro-cedula-sintetico", credentials: "Cédula de especialidad 1234567", services: [neurocirugia] }),
+  doctor: await publicado("api::doctor.doctor", { doctorName: "Dr. Neuro Cédula Sintético", slug: "dr-neuro-cedula-sintetico", credentials: "Cédula de especialidad 1234567", services: [neuro] }),
 };
 
 semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC, pos, paquete, porActivar, proactivo, vistaMedico, perfilCedula };
