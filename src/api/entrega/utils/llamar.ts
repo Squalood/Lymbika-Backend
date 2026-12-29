@@ -34,6 +34,8 @@ export async function llamar(strapi: any, uid: string, accion: string, user: { i
     set status(v) {
       r.status = v;
     },
+    // Cabeceras: la respuesta interna no sale a ningún navegador.
+    set: () => {},
     unauthorized: corta(401),
     forbidden: corta(403),
     notFound: corta(404),

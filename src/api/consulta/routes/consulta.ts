@@ -12,6 +12,7 @@ const pos = { auth: { scope: ['api::venta-pos.venta-pos.create'] }, policies: []
 export default {
   routes: [
     { method: 'GET', path: '/consultas', handler: 'consulta.listar', config: leer },
+    { method: 'GET', path: '/consultas/doctor/inicio', handler: 'consulta.inicio', config: leer },
     { method: 'GET', path: '/consultas/doctor/membrete', handler: 'consulta.membrete', config: leer },
     { method: 'PUT', path: '/consultas/doctor/membrete', handler: 'consulta.guardarMembrete', config: escribir },
     { method: 'POST', path: '/consultas/doctor/alergias', handler: 'consulta.revisarAlergias', config: leer },
