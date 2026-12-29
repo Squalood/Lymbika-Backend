@@ -449,7 +449,6 @@ export const formaCita = z
   .strict();
 export const esquemaCita = formaCita.refine((e) => e.horario || (e.doctor && e.inicio), "Usa horario (id de buscar_horarios) o doctor + inicio (fecha y hora ISO con zona).");
 
-export { citasApartadas as leerCitasApartadas };
 
 export async function proponerCita(ctx: Contexto, entrada: z.input<typeof esquemaCita>) {
   const e = esquemaCita.parse(entrada);
@@ -516,12 +515,37 @@ export async function proponerCita(ctx: Contexto, entrada: z.input<typeof esquem
 
 // ── Estado del contacto ─────────────────────────────────────────────────────
 
+/** Folio de una cita apartada en el perfil del doctor o en la página de una farmacia: no tiene caso. */
+const FOLIO_CITA = /^CITA-\d{4}-\d{6}$/i;
+
 export const esquemaMarcarContacto = z
-  .object({ caso: esquemaReferencia, estado: z.enum(["esperando_respuesta", "declino", "cita_confirmada"]) })
+  .object({
+    caso: z
+      .string()
+      .trim()
+      .max(64)
+      .refine((v) => FOLIO_CITA.test(v) || esquemaReferencia.safeParse(v).success, "Usa el folio (LYM-… o CITA-…) o el documentId del caso."),
+    estado: z.enum(["esperando_respuesta", "declino", "cita_confirmada"]),
+  })
   .strict();
+
+/** «Confirmo mi cita CITA-…» o «no podré ir»: cambia la cita. Quién puede y desde qué estado lo decide Strapi. */
+async function marcarCita(ctx: Contexto, folio: string, estado: "esperando_respuesta" | "declino" | "cita_confirmada") {
+  if (estado === "esperando_respuesta") throw new ErrorDeNegocio("VALIDATION", "Una cita solo se confirma o se cancela.");
+  const cita = ((await ctx.strapi.get("/citas/panel", { folio }))?.data ?? [])[0];
+  if (!cita) throw new ErrorDeNegocio("NOT_FOUND", "No encontré esa cita. Revisa el folio.");
+  const final = estado === "declino" ? "cancelada" : "confirmada";
+  if (cita.estado !== final) {
+    await ctx.strapi.post(`/citas/panel/${cita.documentId}/estado`, {
+      data: estado === "declino" ? { accion: "cancelar", motivo: "El paciente avisó por WhatsApp que no irá." } : { accion: "confirmar" },
+    });
+  }
+  return { folio, cita: final, cuando: cita.cuando, doctor: cita.doctor?.nombre ?? null };
+}
 
 export async function marcarContacto(ctx: Contexto, entrada: z.input<typeof esquemaMarcarContacto>) {
   const e = esquemaMarcarContacto.parse(entrada);
+  if (FOLIO_CITA.test(e.caso)) return marcarCita(ctx, e.caso.toUpperCase(), e.estado);
   const caso = await obtenerCaso(ctx, e.caso);
   // Cita apartada en la página de la farmacia: el paciente mandó «Confirmo mi cita» por WhatsApp.
   // No toca estadoContacto (sigue "agendado"); solo marca que el paciente la confirmó.

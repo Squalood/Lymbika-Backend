@@ -4,6 +4,7 @@
  */
 import crypto from "node:crypto";
 import { siguienteFolio } from "../../utils/agendador";
+import { soltarCaso } from "../../utils/caso-ligado";
 
 /** Token del pase de cita: 24 bytes en base64url = 32 caracteres (mismo formato que "Mi caso"). */
 export function generarTokenCita() {
@@ -43,5 +44,9 @@ export default {
 
   async beforeUpdate(event) {
     fechasPorEstado(event.params.data ?? {});
+  },
+
+  async afterUpdate(event) {
+    if (event.params.data?.estado === "cancelada" && event.result?.documentId) await soltarCaso(strapi, event.result.documentId);
   },
 };

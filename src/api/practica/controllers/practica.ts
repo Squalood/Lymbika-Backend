@@ -13,6 +13,7 @@ import { factories } from "@strapi/strapi";
 import { doctorDelUsuario } from "../../case/utils/alcance";
 import { miembroPorId } from "../../operacion/utils/equipo";
 import { diaLocal } from "../../case/utils/fechas";
+import { citasVigentes, unirCitas } from "../../cita/utils/del-medico";
 import { porCita } from "../utils/por-cita";
 import { HORAS_MAXIMAS, datosApertura, estadoPublico, evento, resumen, validarApertura, vencida, type Evento, type PracticaLeida } from "../utils/practica";
 
@@ -44,8 +45,7 @@ async function doctorDe(ctx: any, escribe = true) {
 /**
  * «Tu día» (Dr. Parra, 21-dic-2026: el botón de práctica «para algo más interesante, que no
  * genere presión»): las citas de hoy de sus pacientes (los casos con su ficha y
- * `citaConsulta` hoy en Juárez; sin las perdidas ni las declinadas, como la agenda de la
- * página) y cuántas consultas lleva hoy. Son sus propios pacientes: el doctor ya los ve en
+ * `citaConsulta` hoy en Juárez, sin las perdidas ni las declinadas, y las del agendador, `cita`) y cuántas consultas lleva hoy. Son sus propios pacientes: el doctor ya los ve en
  * «Mis pacientes». Nunca lanza: si algo falla, el día sale vacío.
  */
 async function tuDia(doctor: string, userId: number, ahora: Date) {
@@ -53,7 +53,7 @@ async function tuDia(doctor: string, userId: number, ahora: Date) {
   const desde = new Date(ahora.getTime() - 26 * 3600_000).toISOString();
   const hasta = new Date(ahora.getTime() + 26 * 3600_000).toISOString();
   try {
-    const [casos, consultas] = await Promise.all([
+    const [casos, citas, consultas] = await Promise.all([
       strapi.documents("api::case.case").findMany({
         filters: {
           selected_doctor: { documentId: { $eq: doctor } },
@@ -65,12 +65,16 @@ async function tuDia(doctor: string, userId: number, ahora: Date) {
         sort: ["citaConsulta:asc"],
         limit: 60,
       } as any),
+      citasVigentes(strapi, doctor, new Date(desde), new Date(hasta)),
       strapi.db.query("api::consulta.consulta").findMany({ where: { autor: { id: userId }, createdAt: { $gte: desde }, $or: [{ esEjemplo: false }, { esEjemplo: { $null: true } }] }, select: ["createdAt"], limit: 200 }),
     ]);
     return {
-      citas: casos
-        .filter((c: any) => c.citaConsulta && diaLocal(c.citaConsulta) === hoy)
-        .map((c: any) => ({ caso: c.documentId, inicio: new Date(c.citaConsulta).toISOString(), paciente: String(c.fullName ?? "").trim() || null, telefono: c.phone ?? null, confirmada: Boolean(c.citaConfirmada), folio: c.caseNumber ?? null })),
+      citas: unirCitas(
+        casos
+          .filter((c: any) => c.citaConsulta && diaLocal(c.citaConsulta) === hoy)
+          .map((c: any) => ({ caso: c.documentId, inicio: new Date(c.citaConsulta).toISOString(), paciente: String(c.fullName ?? "").trim() || null, telefono: c.phone ?? null, confirmada: Boolean(c.citaConfirmada), folio: c.caseNumber ?? null })),
+        citas.filter((c) => diaLocal(c.inicio) === hoy),
+      ),
       consultas: consultas.filter((c: any) => diaLocal(c.createdAt) === hoy).length,
     };
   } catch (e) {
@@ -82,13 +86,14 @@ async function tuDia(doctor: string, userId: number, ahora: Date) {
 /** Agenda de valoraciones y camino a la cirugía del doctor «por cita» (ver utils/por-cita). Nunca lanza. */
 async function agendaPorCita(doctor: string, ahora: Date) {
   try {
-    const casos = await strapi.documents("api::case.case").findMany({
+    const [casos, citas] = await Promise.all([strapi.documents("api::case.case").findMany({
       filters: { selected_doctor: { documentId: { $eq: doctor } }, estado: { $ne: "closed_lost" }, updatedAt: { $gte: new Date(ahora.getTime() - 400 * 86_400_000).toISOString() } },
       fields: ["estado", "fullName", "phone", "caseNumber", "citaConsulta", "citaConfirmada", "surgeryDate", "quotePresented", "estadoContacto", "isTest"],
       sort: ["updatedAt:desc"],
       limit: 400,
-    } as any);
-    return porCita(casos as any, ahora);
+    } as any), citasVigentes(strapi, doctor, new Date(ahora.getTime() - 30 * 60_000), new Date(ahora.getTime() + 14 * 86_400_000))]);
+    const r = porCita(casos as any, ahora);
+    return { ...r, proximas: unirCitas(r.proximas, citas).slice(0, 12) };
   } catch (e) {
     strapi.log.warn(`[practica] por cita: ${(e as Error).message}`);
     return { proximas: [], embudo: { valoracion: 0, decidiendo: 0, programadas: 0, operadosMes: 0 } };

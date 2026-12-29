@@ -21,6 +21,10 @@
       "type": "boolean",
       "default": true
     },
+    "enPerfil": {
+      "type": "boolean",
+      "default": true
+    },
     "zona": {
       "type": "enumeration",
       "enum": ["America/Ciudad_Juarez", "America/Chihuahua"],

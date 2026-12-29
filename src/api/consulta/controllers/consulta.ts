@@ -537,7 +537,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     if (!a) return;
     const ahora = new Date();
     const desde = new Date(ahora.getTime() - 120 * 86_400_000).toISOString();
-    const [consultas, citas, practicas] = await Promise.all([
+    const [consultas, citasDeCaso, citas, practicas] = await Promise.all([
       strapi.db.query(UID).findMany({
         where: { $and: [{ $or: [{ autor: { id: a.userId } }, ...(a.doctor ? [{ doctor: { documentId: a.doctor.documentId } }] : [])] }, SIN_EJEMPLO], createdAt: { $gte: desde } },
         select: ["fecha", "createdAt", "pacienteNombre", "pacienteTelefono", "pedidoEstado", "receta"],
@@ -546,12 +546,16 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
       a.doctor
         ? strapi.db.query("api::case.case").findMany({ where: { selected_doctor: { documentId: a.doctor.documentId }, source: "farmacia_cita", createdAt: { $gte: desde } }, select: ["createdAt"], limit: 2000 })
         : Promise.resolve([]),
+      // Las del agendador que apartó el paciente (no las que captura el equipo).
+      a.doctor
+        ? strapi.db.query("api::cita.cita").findMany({ where: { doctor: { documentId: a.doctor.documentId }, origen: { $ne: "panel" }, createdAt: { $gte: desde } }, select: ["createdAt"], limit: 2000 })
+        : Promise.resolve([]),
       a.doctor
         ? strapi.documents("api::practica.practica").findMany({ filters: { doctor: { documentId: a.doctor.documentId }, abiertaEn: { $gte: desde } } as any, limit: 500 })
         : Promise.resolve([]),
     ]);
     const conMinutos = (practicas as any[]).map((p) => ({ abiertaEn: p.abiertaEn, minutos: resumenDePractica(p, ahora).minutos }));
-    ctx.body = { data: resumenPractica(consultas as any[], citas as any[], conMinutos, ahora) };
+    ctx.body = { data: resumenPractica(consultas as any[], [...(citasDeCaso as any[]), ...(citas as any[])], conMinutos, ahora) };
   },
 
   async crear(ctx) {

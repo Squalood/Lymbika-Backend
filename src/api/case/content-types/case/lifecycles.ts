@@ -4,6 +4,7 @@ import {
   siguienteNumeroDeCaso,
 } from "../../utils/identidad-caso";
 import { alertarUrgencia } from "../../../operacion/utils/alertas";
+import { cancelarCitasDelCaso } from "../../../cita/utils/caso-ligado";
 import { etapaPorCirugiaRealizada, hoyJuarez } from "../../utils/etapa-cirugia";
 
 /**
@@ -63,6 +64,10 @@ export default {
 
   async afterUpdate(event) {
     await registrarCambioDeContacto(event);
+    const cambio = event.params?.data ?? {};
+    if (event.result?.documentId && (cambio.estadoContacto === "declino" || cambio.estado === "closed_lost")) {
+      await cancelarCitasDelCaso(strapi, event.result.documentId, cambio.estadoContacto === "declino");
+    }
     const de = event.state?.estadoAnterior;
     const caso = event.result;
     if (de === undefined || !caso?.documentId || !caso.estado || caso.estado === de) return;

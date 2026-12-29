@@ -459,7 +459,8 @@ type DatosCita = {
  * Agenda la consulta aprobada. Google: revisa otra vez que el hueco siga libre
  * y crea el evento (id derivado de la propuesta: no duplica). Doctoralia o
  * WhatsApp: la cita ya la agendó una persona allá; aquí solo se registra.
- * Después: caso con citaConsulta, médico y estadoContacto "agendado", y nota
+ * Después: la cita en la agenda de Lymbika (colección `cita`, ligada al caso), caso con su copia en
+ * citaConsulta, médico y estadoContacto "agendado", y nota
  * en la bitácora con la misma opKey (aplicar dos veces no duplica).
  */
 async function aplicarCita(ctx: Contexto, id: string, casoDocumentId: string, d: DatosCita, opKey: string) {
@@ -467,36 +468,31 @@ async function aplicarCita(ctx: Contexto, id: string, casoDocumentId: string, d:
   if (previa?.data?.length) return { duplicado: true, actividad: previa.data[0].documentId };
   const inicio = new Date(d.inicio);
   const fin = new Date(d.fin);
-  // Entre proponer y aprobar alguien pudo apartar esa hora en la página de la farmacia.
-  const { leerCitasApartadas, choqueConApartadas } = await import("./triage.ts");
-  const apartadas = await leerCitasApartadas(ctx, d.doctor, new Date(inicio.getTime() - 4 * 3600_000), new Date(fin.getTime() + 4 * 3600_000));
-  const duracionMin = Math.max(1, Math.round((fin.getTime() - inicio.getTime()) / 60_000));
-  const choca = apartadas ? choqueConApartadas(inicio, fin, apartadas, duracionMin, casoDocumentId) : null;
-  if (choca) throw new ErrorDeNegocio("CONFLICT", `Esa hora se apartó mientras tanto${choca.folio ? ` (${choca.folio})` : ""}. Busca otra.`);
-  let evento: string | null = null;
-  if (d.tipoAgenda === "google") {
-    if (!d.calendarioId) throw new ErrorDeNegocio("VALIDATION", "Falta el calendario del médico.");
-    const eventoId = `lym${id.replace(/^P-/, "")}`;
-    // Reintento: si nuestra cita ya está en el calendario, no se vuelve a crear.
-    if (await existeEvento(d.calendarioId, eventoId)) {
-      // ya creada en un intento anterior
-    } else if ((await ocupados(d.calendarioId, inicio, fin)).length > 0) {
-      throw new ErrorDeNegocio("CONFLICT", "Ese horario ya se ocupó en el calendario del médico. Busca otro.");
-    } else {
-      await crearEvento(d.calendarioId, {
-        id: eventoId,
-        inicio,
-        fin,
-        titulo: `Consulta Lymbika – ${d.nombrePila || "paciente"}`,
-        descripcion: `Agendada desde el asistente por ${ctx.usuario.nombre}.${d.telefono4 ? ` Teléfono …${d.telefono4}.` : ""} Folio en el dashboard de Lymbika.`,
-      });
-    }
-    evento = eventoId;
+  const duracionMin = Math.max(10, Math.round((fin.getTime() - inicio.getTime()) / 60_000));
+  const conGoogle = d.tipoAgenda === "google";
+  if (conGoogle && !d.calendarioId) throw new ErrorDeNegocio("VALIDATION", "Falta el calendario del médico.");
+  const evento = conGoogle ? `lym${id.replace(/^P-/, "")}` : null;
+  // Reintento: si nuestra cita ya está en el calendario, no se vuelve a crear.
+  const enCalendario = conGoogle && (await existeEvento(d.calendarioId!, evento!));
+  if (conGoogle && !enCalendario && (await ocupados(d.calendarioId!, inicio, fin)).length > 0) {
+    throw new ErrorDeNegocio("CONFLICT", "Ese horario ya se ocupó en el calendario del médico. Busca otro.");
+  }
+  // La cita se guarda en la agenda de Lymbika, en la misma fila que las de las páginas: entre proponer
+  // y aprobar alguien pudo apartar esa hora, y entonces Strapi responde 409. Repetirla no duplica.
+  const cita = (await ctx.strapi.post("/citas/panel", { data: { caso: casoDocumentId, doctor: d.doctor, inicio: inicio.toISOString(), duracion: duracionMin } }))?.data;
+  if (conGoogle && !enCalendario) {
+    await crearEvento(d.calendarioId!, {
+      id: evento!,
+      inicio,
+      fin,
+      titulo: `Consulta Lymbika – ${d.nombrePila || "paciente"}`,
+      descripcion: `Agendada desde el asistente por ${ctx.usuario.nombre}.${d.telefono4 ? ` Teléfono …${d.telefono4}.` : ""} Folio en el dashboard de Lymbika.`,
+    });
   }
   // Igual que en el alta: Strapi 5 rechaza (400, sin escribir nada) ligar una
   // relación a un tipo que el rol no puede leer. Sin `doctor › find`, la cita se
   // guarda sin ligar al médico y el médico queda en la bitácora.
-  const datosCaso = { citaConsulta: inicio.toISOString(), estadoContacto: "agendado" };
+  const datosCaso = { citaConsulta: inicio.toISOString(), citaConfirmada: true, estadoContacto: "agendado" };
   let ligadoAlMedico = true;
   try {
     await ctx.strapi.put(`/cases/${casoDocumentId}`, { data: { ...datosCaso, selected_doctor: d.doctor } });
@@ -510,9 +506,9 @@ async function aplicarCita(ctx: Contexto, id: string, casoDocumentId: string, d:
       caso: casoDocumentId,
       tipo: "nota",
       texto: `Consulta agendada con ${d.doctorNombre}: ${textoHorario(inicio)} (${d.tipoAgenda === "google" ? "Google Calendar" : d.tipoAgenda === "doctoralia" ? "Doctoralia" : "acordada por WhatsApp"}).`,
-      cambios: { citaConsulta: inicio.toISOString(), agenda: d.tipoAgenda, evento },
+      cambios: { citaConsulta: inicio.toISOString(), agenda: d.tipoAgenda, evento, cita: cita?.folio ?? null },
       opKey,
     },
   });
-  return { cita: inicio.toISOString(), doctor: d.doctorNombre, ligadoAlMedico, evento, actividad: actividad?.data?.documentId ?? null, duplicado: false };
+  return { cita: inicio.toISOString(), folioCita: cita?.folio ?? null, doctor: d.doctorNombre, ligadoAlMedico, evento, actividad: actividad?.data?.documentId ?? null, duplicado: false };
 }

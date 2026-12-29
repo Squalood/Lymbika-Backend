@@ -15,6 +15,7 @@ const escribir = { auth: { scope: ["api::case.case.update"] }, policies: [], mid
 export default {
   routes: [
     { method: "GET", path: "/citas/panel", handler: "panel.listar", config: leer },
+    { method: "POST", path: "/citas/panel", handler: "panel.crear", config: escribir },
     { method: "POST", path: "/citas/panel/:documentId/estado", handler: "panel.cambiarEstado", config: escribir },
     { method: "GET", path: "/citas/disponibilidad", handler: "cita.disponibilidad", config: { auth: false, policies: [], middlewares: [] } },
     { method: "POST", path: "/citas", handler: "cita.apartar", config: { auth: false, policies: [], middlewares: [] } },

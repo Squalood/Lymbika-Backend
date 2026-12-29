@@ -585,6 +585,7 @@ export interface ApiAgendaCitaAgendaCita extends Struct.CollectionTypeSchema {
         number
       >;
     enLinea: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
+    enPerfil: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
     horario: Schema.Attribute.Component<'agenda.bloque-horario', true>;
     locale: Schema.Attribute.String & Schema.Attribute.Private;
     localizations: Schema.Attribute.Relation<
@@ -4139,6 +4140,9 @@ export interface PluginUsersPermissionsUser
     veConfidencial: Schema.Attribute.Boolean &
       Schema.Attribute.DefaultTo<false>;
     verCostosPaquetes: Schema.Attribute.Boolean &
+      Schema.Attribute.Private &
+      Schema.Attribute.DefaultTo<false>;
+    vistaMedico: Schema.Attribute.Boolean &
       Schema.Attribute.Private &
       Schema.Attribute.DefaultTo<false>;
     whatsapp: Schema.Attribute.String &

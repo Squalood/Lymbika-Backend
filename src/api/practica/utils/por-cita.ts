@@ -22,7 +22,8 @@ export type CasoPorCita = {
   isTest?: boolean | null;
 };
 
-export type CitaProxima = { caso: string; inicio: string; paciente: string | null; telefono: string | null; confirmada: boolean; folio: string | null };
+/** `caso` es null en las citas del agendador (colección `cita`) que no vienen de un caso. */
+export type CitaProxima = { caso: string | null; inicio: string; paciente: string | null; telefono: string | null; confirmada: boolean; folio: string | null };
 export type Embudo = { valoracion: number; decidiendo: number; programadas: number; operadosMes: number };
 
 const VALORACION = new Set(["new", "in_coordination", "in_assessment"]);

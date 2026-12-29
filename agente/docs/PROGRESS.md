@@ -9,6 +9,19 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Aviso de Adrián para el agente del asistente: agenda única, paso 2 — 29 de diciembre de 2026 (backend y frontend)
+
+**Hecho por Adrián (con Claude Code), con permiso del Dr. Parra.** Las citas nuevas con médico se guardan en la colección `cita` y se ven en `/dashboard/asistente/citas` y en la Agenda del médico.
+
+- **Farmacias:** con `agenda-cita` en Strapi, la guía aparta en `cita` y **ya no crea un caso** (decisión de Adrián): estas citas dejan de salir como casos nuevos en Operación. Folio `CITA-…`.
+- **`marcar_contacto` acepta folios `CITA-…`:** `cita_confirmada` la confirma y `declino` la cancela.
+- **`aplicarCita`** (`propuestas.ts`): guarda la cita con `POST /citas/panel`, en la misma fila por médico que las páginas (cierra el choque simultáneo que quedó pendiente en el paso 1), ligada al caso y ya confirmada. El caso conserva `citaConsulta`.
+- **Caso y cita de acuerdo** (`src/api/cita/utils/caso-ligado.ts`, por lifecycles): cancelar la cita limpia `citaConsulta`; `declino` o `closed_lost` cancela la cita por venir.
+- **Lecturas:** «Tu día», próximas citas, resumen del médico y conteo de consultas suman `cita` y casos sin repetir. En «Tu día» `caso` puede ser `null`.
+- **Pruebas:** integración 61 (5) y unitarias; batería local con SQLite: 59 archivos, 307 pasan y 1 omitida, sin la 07 ni la 39 (esa sube un archivo y en esa máquina no hay llaves de AWS).
+
+**No hacer:** volver a crear casos para citas de farmacia ni escribir `citaConsulta` sin pasar por `POST /citas/panel`. **Queda pendiente, con Adrián:** retirar `/cases/cita` cuando todos los doctores de farmacia tengan `agenda-cita`, y decidir a dónde pasan los datos de `agenda-medico` antes de quitarla.
+
 ### Aviso de Adrián para el agente del asistente: citas sin horas dobles — 29 de diciembre de 2026 (backend)
 
 **Hecho por Adrián (con Claude Code), con permiso del Dr. Parra.** Una hora apartada en un lado ya no se ofrece ni se aparta en otro: perfil del doctor (colección `cita`), páginas de farmacia y asistente (casos con `citaConsulta`).

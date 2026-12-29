@@ -17,7 +17,7 @@ export type CitaApartada = {
   /** Minutos. `null` en las de un caso: no lo guarda, dura lo que la consulta del médico. */
   duracion: number | null;
   folio: string | null;
-  /** documentId del caso; `null` si es de la colección `cita`. */
+  /** documentId del caso; `null` si la cita no viene de uno. */
   caso: string | null;
   desdeLaPagina: boolean;
   confirmada: boolean;
@@ -40,12 +40,15 @@ export async function citasApartadas(strapi: any, doctor: string, desde: Date, h
     strapi.documents("api::cita.cita").findMany({
       filters: { doctor: { documentId: { $eq: doctor } }, inicio: rango, estado: { $in: ["apartada", "confirmada"] } },
       fields: ["inicio", "duracionMin", "folio", "estado", "origen"],
+      populate: { caso: { fields: ["documentId"] } },
       sort: ["inicio:asc"],
       limit: 1000,
     } as any),
   ]);
+  // La que agenda el asistente está en los dos lados: cuenta la de `cita`, que trae su duración.
+  const ligados = new Set(citas.map((c: any) => c.caso?.documentId).filter(Boolean));
   return [
-    ...casos.map((c: any) => ({
+    ...casos.filter((c: any) => !ligados.has(c.documentId)).map((c: any) => ({
       inicio: c.citaConsulta,
       duracion: null,
       folio: c.caseNumber ?? null,
@@ -57,7 +60,7 @@ export async function citasApartadas(strapi: any, doctor: string, desde: Date, h
       inicio: c.inicio,
       duracion: c.duracionMin ?? null,
       folio: c.folio ?? null,
-      caso: null,
+      caso: c.caso?.documentId ?? null,
       desdeLaPagina: c.origen !== "panel",
       confirmada: c.estado === "confirmada",
     })),

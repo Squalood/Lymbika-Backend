@@ -15,6 +15,7 @@
  */
 
 import { factories } from "@strapi/strapi";
+import { mandarComprobanteCita } from "../../case/utils/correo-cita";
 import { citasApartadas } from "../../operacion/utils/citas-apartadas";
 import { usuarioDeSesion } from "../../operacion/utils/acceso-medico";
 import {
@@ -28,11 +29,11 @@ import {
   horasLibres,
   instante,
   reloj,
-  siguienteFolio,
   sumarDias,
   validarSolicitud,
   type Ocupado,
 } from "../utils/agendador";
+import { crearCita } from "../utils/crear";
 import { enFila, excedeLimite } from "../utils/limites";
 import { lugarDe } from "../utils/lugar";
 import { notificarCita } from "../utils/notificar-cita";
@@ -62,7 +63,7 @@ async function cargarAgenda(strapi: any, slug: string) {
   const agenda = agendaDesdeRegistro(registro, deConsulta?.duration_min ?? null);
   if (!agenda) return null;
   const d = registro.doctor as { documentId: string; doctorName: string; slug: string };
-  return { agenda, doctor: { ...d, doctorName: String(d.doctorName ?? "").trim() } };
+  return { agenda, enPerfil: registro.enPerfil !== false, doctor: { ...d, doctorName: String(d.doctorName ?? "").trim() } };
 }
 
 /** Lo que ya ocupa al médico entre `desde` y `hasta`, con un día de margen para lo que cruza. */
@@ -120,7 +121,7 @@ export default factories.createCoreController(CITA, ({ strapi }) => ({
       ctx.body = { enLinea: false };
       return;
     }
-    const { agenda, doctor } = cargada;
+    const { agenda, doctor, enPerfil } = cargada;
     const hoy = reloj(new Date(), agenda.zona).fecha;
     const desde = typeof q.desde === "string" && /^\d{4}-\d{2}-\d{2}$/.test(q.desde) && q.desde >= hoy ? q.desde : hoy;
     const dias = Math.min(Math.max(Number(q.dias) || 14, 1), agenda.diasAdelante + 1);
@@ -131,6 +132,10 @@ export default factories.createCoreController(CITA, ({ strapi }) => ({
       enLinea: true,
       zona: agenda.zona,
       duracion: agenda.duracion,
+      // false = solo se ofrece en la página de su farmacia, no en su perfil.
+      enPerfil,
+      // Horario de consulta (dia: 0 = domingo), para anunciarlo sin repetirlo en el código de la página.
+      horario: [...agenda.horario].sort((a, b) => a.dia - b.dia || a.inicio.localeCompare(b.inicio)),
       dias: horasLibres(agenda, ocupados, desde, dias),
     };
   },
@@ -178,27 +183,14 @@ export default factories.createCoreController(CITA, ({ strapi }) => ({
         pagina: s.pagina ?? undefined,
         token,
       };
-      // Dos citas a la vez pueden calcular el mismo folio; el unique hace fallar a la segunda y se reintenta.
-      for (let intento = 0; intento < 3; intento++) {
-        const anio = Number(reloj(new Date(), agenda.zona).fecha.slice(0, 4));
-        const ultimo = await strapi.db.query(CITA).findOne({
-          where: { folio: { $startsWith: `CITA-${anio}-` } },
-          orderBy: { folio: "desc" },
-          select: ["folio"],
-        });
-        const folio = siguienteFolio(ultimo?.folio ?? null, anio);
-        try {
-          await strapi.documents(CITA).create({ data: { ...data, folio } as any });
-          ctx.status = 201;
-          ctx.body = { folio, token, estado: "apartada", cuando, fecha: s.fecha, hora: s.hora, zona: agenda.zona, duracion: agenda.duracion, doctor: doctor.doctorName };
-          void notificarCita(strapi, { folio, doctor: doctor.doctorName, doctorId: doctor.documentId, cuando, nombre: s.nombre, evento: "apartada" });
-          return;
-        } catch (error) {
-          strapi.log.warn(`[cita.apartar] intento ${intento + 1} falló con ${folio}`, error);
-        }
-      }
-      strapi.log.error("[cita.apartar] no se pudo guardar la cita");
-      return ctx.internalServerError("No pudimos apartar tu cita. Intenta de nuevo o escríbenos por WhatsApp.");
+      const creada = await crearCita(strapi, data);
+      if (!creada) return ctx.internalServerError("No pudimos apartar tu cita. Intenta de nuevo o escríbenos por WhatsApp.");
+      const { folio } = creada;
+      ctx.status = 201;
+      ctx.body = { folio, token, estado: "apartada", cuando, fecha: s.fecha, hora: s.hora, zona: agenda.zona, duracion: agenda.duracion, doctor: doctor.doctorName };
+      void notificarCita(strapi, { folio, doctor: doctor.doctorName, doctorId: doctor.documentId, cuando, nombre: s.nombre, evento: "apartada" });
+      // La guía de la farmacia ofrece el comprobante; ahí el paciente confirma por WhatsApp con su folio.
+      if (s.origen === "farmacia" && s.correo) void mandarComprobanteCita(strapi, { correo: s.correo, caseNumber: folio, cuando, doctor: doctor.doctorName });
     });
   },
 

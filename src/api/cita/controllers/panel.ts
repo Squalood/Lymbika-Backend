@@ -2,16 +2,20 @@
  * Citas del agendador en el dashboard, con sesión (dic-2026, Adrián):
  *
  * - GET  /citas/panel?vista=por_confirmar|proximas|anteriores|agenda&doctor=&page=
+ * - GET  /citas/panel?folio=CITA-2026-000012   una sola, en cualquier estado (el asistente al confirmar)
+ * - POST /citas/panel                          { data: { caso, doctor, inicio, duracion } }  cita de un caso
  * - POST /citas/panel/:documentId/estado   { data: { accion, motivo? } }
  *
  * Alcance (el mismo criterio que los casos): el equipo ve todas; un médico de la red, o quien le
  * asiste, solo las suyas. Quien dirige y además tiene ficha de médico ve todas, y en «agenda» las
  * suyas. Lo que se puede hacer con cada cita se decide en `utils/panel.ts`.
  */
-import { doctorDelUsuario, nombreDeUsuario, CAMPOS_USUARIO, type DoctorAsignado } from "../../case/utils/alcance";
+import { casoVisible, doctorDelUsuario, nombreDeUsuario, CAMPOS_USUARIO, type DoctorAsignado } from "../../case/utils/alcance";
 import { esSoloDoctor } from "../../operacion/utils/equipo";
+import { citasApartadas } from "../../operacion/utils/citas-apartadas";
 import { enlaceWhatsapp } from "../../operacion/utils/trabajo";
-import { fechaLegible, reloj } from "../utils/agendador";
+import { ZONAS, fechaLegible, reloj } from "../utils/agendador";
+import { crearCita } from "../utils/crear";
 import { enFila } from "../utils/limites";
 import { lugarDe } from "../utils/lugar";
 import { notificarCita } from "../utils/notificar-cita";
@@ -20,6 +24,7 @@ import { ESTADO_DE, VISTAS, accionesDe, esAccion, filtroDeVista, mensajeWhatsapp
 const CITA = "api::cita.cita";
 const DOC_ID = /^[a-z0-9]{20,32}$/;
 const POR_PAGINA = 50;
+const FOLIO = /^CITA-\d{4}-\d{6}$/;
 const POPULATE = {
   doctor: { fields: ["doctorName", "slug"], populate: { landing: { populate: { hospital: { fields: ["hospitalName", "direccion"] } } } } },
   atendidaPor: { fields: CAMPOS_USUARIO.filter((c) => !["id", "documentId"].includes(c)) },
@@ -71,7 +76,8 @@ export default ({ strapi }) => ({
     const pedido = typeof q.doctor === "string" && DOC_ID.test(q.doctor) ? q.doctor : null;
     const doctor = soloSuyas || vista === "agenda" ? propio!.documentId : pedido;
     const deDoctor = (id: string | null) => (id ? { doctor: { documentId: { $eq: id } } } : {});
-    const filters = { $and: [filtroDeVista(vista), deDoctor(doctor)] };
+    const folio = typeof q.folio === "string" && FOLIO.test(q.folio) ? q.folio : null;
+    const filters = { $and: [folio ? { folio: { $eq: folio } } : filtroDeVista(vista), deDoctor(doctor)] };
     const page = Math.max(1, Number.parseInt(String(q.page ?? "1"), 10) || 1);
 
     const [citas, total, porConfirmar, agendas] = await Promise.all([
@@ -102,6 +108,70 @@ export default ({ strapi }) => ({
           .sort((a: any, b: any) => a.nombre.localeCompare(b.nombre, "es")),
       },
     };
+  },
+
+  /**
+   * Cita acordada con el paciente de un caso (asistente, al aprobarse). Nace confirmada: el paciente
+   * ya eligió la hora y el equipo la aprobó. Pasa por la fila del médico y no se encima con ninguna;
+   * si el caso ya tenía una por venir, se mueve esa. Repetirla con los mismos datos no duplica.
+   */
+  async crear(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    const d = ctx.request.body?.data ?? {};
+    const inicio = new Date(typeof d.inicio === "string" ? d.inicio : "");
+    const duracion = Number(d.duracion);
+    if (!DOC_ID.test(String(d.caso ?? "")) || !DOC_ID.test(String(d.doctor ?? "")) || Number.isNaN(inicio.getTime()) || !Number.isInteger(duracion) || duracion < 10 || duracion > 180) {
+      return ctx.badRequest("Indica el caso, el médico, la hora y la duración.");
+    }
+    if (inicio.getTime() <= Date.now()) return ctx.badRequest("Ese horario ya pasó.");
+    const { propio, soloSuyas } = await alcanceDelUsuario(strapi, user.id);
+    const [visible, medico, agenda] = await Promise.all([
+      casoVisible(strapi, d.caso, soloSuyas ? propio : null),
+      strapi.documents("api::doctor.doctor").findOne({ documentId: d.doctor, fields: ["slug"] }),
+      strapi.documents("api::agenda-cita.agenda-cita").findFirst({ filters: { doctor: { documentId: { $eq: d.doctor } } }, fields: ["zona"] }),
+    ]);
+    if (!visible || !medico || (soloSuyas && d.doctor !== propio!.documentId)) return ctx.notFound("No encontré ese caso o ese médico.");
+
+    return enFila(medico.slug ?? d.doctor, async () => {
+      const fin = new Date(inicio.getTime() + duracion * 60_000);
+      const apartadas = await citasApartadas(strapi, d.doctor, new Date(inicio.getTime() - 864e5), fin);
+      const choca = apartadas.find((a) => a.caso !== d.caso && new Date(a.inicio).getTime() + (a.duracion ?? duracion) * 60_000 > inicio.getTime());
+      if (choca) {
+        ctx.status = 409;
+        ctx.body = { data: null, error: { status: 409, name: "ConflictError", message: `Esa hora ya está apartada${choca.folio ? ` (${choca.folio})` : ""}. Busca otra.` } };
+        return;
+      }
+      const caso = await strapi.documents("api::case.case").findOne({ documentId: d.caso, fields: ["fullName", "phone", "email", "consent", "consentAt"] });
+      const datos = {
+        estado: "confirmada",
+        doctor: d.doctor,
+        inicio: inicio.toISOString(),
+        duracionMin: duracion,
+        zona: agenda?.zona ?? ZONAS[0],
+        atendidaPor: user.id,
+      };
+      const previa = await strapi.documents(CITA).findFirst({
+        filters: { caso: { documentId: { $eq: d.caso } }, estado: { $in: ["apartada", "confirmada"] }, inicio: { $gt: new Date().toISOString() } },
+        fields: ["documentId"],
+        sort: ["inicio:asc"],
+      });
+      const guardada = previa
+        ? await strapi.documents(CITA).update({ documentId: previa.documentId, data: datos as any })
+        : await crearCita(strapi, {
+            ...datos,
+            nombre: String(caso.fullName ?? "").trim() || "Paciente",
+            telefono: String(caso.phone ?? "").trim() || "Sin teléfono",
+            correo: caso.email ?? undefined,
+            consentimiento: Boolean(caso.consent),
+            consentimientoEn: caso.consentAt ?? undefined,
+            origen: "panel",
+            caso: d.caso,
+          });
+      if (!guardada) return ctx.internalServerError("No se pudo guardar la cita. Intenta de nuevo.");
+      ctx.status = previa ? 200 : 201;
+      ctx.body = { data: serializar(await strapi.documents(CITA).findOne({ documentId: guardada.documentId, populate: POPULATE })) };
+    });
   },
 
   async cambiarEstado(ctx) {
