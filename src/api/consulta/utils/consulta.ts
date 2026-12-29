@@ -29,6 +29,8 @@ export type LineaReceta = {
   duracion: string | null;
   cantidad: number;
   indicaciones: string | null;
+  /** Vino de «Mis tratamientos» y aún no se revisa: no sale al POS sin confirmar (`utils/tratamientos.ts`). */
+  tratamiento?: string | null;
 };
 
 export type Documento = { tipo: TipoDocumento; titulo: string; texto: string; creadoEn: string };
@@ -74,6 +76,7 @@ export function limpiarReceta(v: unknown): LineaReceta[] {
         duracion: texto(l?.duracion, 120),
         cantidad: Number.isFinite(cantidad) && cantidad >= 1 ? Math.min(cantidad, 99) : 1,
         indicaciones: texto(l?.indicaciones, 400),
+        ...(typeof l?.tratamiento === "string" && /^t[a-z0-9]{6,24}$/.test(l.tratamiento) ? { tratamiento: l.tratamiento } : {}),
       };
     })
     .filter((l): l is LineaReceta => l !== null);

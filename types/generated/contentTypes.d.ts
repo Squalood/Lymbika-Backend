@@ -4125,6 +4125,7 @@ export interface PluginUsersPermissionsUser
     > &
       Schema.Attribute.DefaultTo<'none'>;
     subscriptionTier: Schema.Attribute.Enumeration<['personal', 'familiar']>;
+    tratamientosMedico: Schema.Attribute.JSON & Schema.Attribute.Private;
     updatedAt: Schema.Attribute.DateTime;
     updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
       Schema.Attribute.Private;

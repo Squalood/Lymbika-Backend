@@ -40,7 +40,7 @@ export function leerNivel(texto: string): string | null {
 const CORTE = /[.;\n]|\b(?:pero|aunque|sin embargo|niega|niegan|no|alergi\w*|tambien|igual que|como (?:la )?ultima|lo (?:mismo )?de siempre)\b/;
 const NEGACION = /\b(?:no|niega|niegan|sin|nunca|negativ[oa]s?)\b/;
 /** Lo que no puede ser el nombre de una alergia (lado, nivel, números, negaciones, verbos, frases largas). */
-const NO_ES_ALERGENO = /\d|\b(?:izquierd\w*|derech\w*|bilateral|igual|ultima|hernia|cirugia|dolor|no|niega|sin|tiene|es|nivel|lado|negad\w*|negativ\w*|solo|excepto|salvo|le|causa|hizo|sabe|recuerda)\b/;
+const NO_ES_ALERGENO = /\d|\b(?:izquierd\w*|derech\w*|bilateral|igual|ultima|hernia|cirugia|dolor|no|niega|sin|tiene|es|nivel|lado|negad\w*|negativ\w*|solo|excepto|salvo|le|causa|hizo|sabe|recuerda|ningun[oa]s?|nada)\b/;
 /** Todo lo que habla de alergias o reacciones: si aparece y no hay valor seguro, se avisa. */
 const TEMA = /\b(?:alergi\w*|alergic\w*|reaccion\w*|hipersensib\w*|anafilax\w*|intoleran\w*)\b/;
 /** Frases que nunca se leen solas: las escribe él (reacciones, dudas, excepciones, familiares). */
@@ -121,6 +121,11 @@ export function leerAlergias(texto: string): LecturaAlergias {
       continue;
     }
     const ini = fin + prep[0].length;
+    // «Alergias: ninguna / negadas / no / niega»: es negar todo, no el nombre de una alergia.
+    if (/^(?:ningun[oa]s?|nada|negad[oa]s?|negativ[oa]s?|niega|no)\b/.test(t.slice(ini))) {
+      negoTodo = true;
+      continue;
+    }
     const tramo = t.slice(ini);
     const c = tramo.search(CORTE);
     const largo = c >= 0 ? c : tramo.length;
@@ -192,7 +197,7 @@ export type Campo = { clave: Critico; nombre: string; valor: string; estado: "fa
  * procedimiento; si no se sabe, no se pregunta (una hernia inguinal no tiene nivel).
  */
 const COLUMNA_SEGURO =
-  /\b(?:columna|lumbar\w*|vertebr\w*|discectomi\w*|microdiscectomi\w*|hernia (?:de disco|discal)|discal|laminectomi\w*|laminotomi\w*|foraminotomi\w*|espondil\w*|raquid\w*|canal (?:lumbar )?estrecho|estenosis (?:de canal|lumbar|espinal)|cifoplasti\w*|vertebroplasti\w*|sacroiliac\w*|coccigectomi\w*)\b/;
+  /\b(?:columna|lumbar\w*|vertebr\w*|discectomi\w*|microdiscectomi\w*|hernia (?:de disco|discal)|discal|laminectomi\w*|laminotomi\w*|foraminotomi\w*|espondil\w*|raquid\w*|canal (?:lumbar )?estrecho|estenosis (?:de canal|lumbar|espinal)|cifoplasti\w*|vertebroplasti\w*|sacroiliac\w*|coccigectomi\w*|fusion (?:espinal|vertebral|intersomatica|lumbar\w*|lumbosacra|cervical\w*|toracic\w*|dorsal))\b/;
 /** «Cervical» y «artrodesis» solos no bastan: también son del cuello uterino, de un ganglio o del tobillo. */
 const COLUMNA_DEBIL = /\b(?:cervical\w*|artrodesis)\b/;
 const NO_COLUMNA =
