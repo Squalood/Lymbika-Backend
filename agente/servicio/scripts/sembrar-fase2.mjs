@@ -146,7 +146,14 @@ const producto = await publicado("api::product.product", {
   priceMember: 30,
   sal: "Paracetamol",
 });
-const catalogo = { clinica, paquetes, producto, servicios };
+// Alergias por sustancia (prueba 56): marcas sintéticas; lo que cuenta es la sal o la composición.
+const diclofenaco = (await strapi.documents("api::principio-activo.principio-activo").create({ data: { nombre: "Diclofenaco sódico" } })).documentId;
+const productosAlergia = {
+  bactrim: await publicado("api::product.product", { productName: "Bactrim Sintético F", slug: "bactrim-sintetico-f", active: true, price: 90, sal: "Sulfametoxazol / Trimetoprima" }),
+  voltaren: await publicado("api::product.product", { productName: "Voltaren Sintético 50 mg", slug: "voltaren-sintetico-50", active: true, price: 120, composicion: [{ principioActivo: diclofenaco, cantidad: 50, unidad: "mg" }] }),
+  sinFicha: await publicado("api::product.product", { productName: "Jarabe Sintético Sin Ficha", slug: "jarabe-sintetico-sin-ficha", active: true, price: 60 }),
+};
+const catalogo = { clinica, paquetes, producto, servicios, productosAlergia };
 
 // ── Agendas de médicos (triage de WhatsApp) ─────────────────────────────────
 // A: médico general con Google Calendar (el simulador de las pruebas hace de
