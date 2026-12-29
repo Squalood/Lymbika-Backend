@@ -1,6 +1,6 @@
 "use strict";
 
-import { alcanceDe } from "../utils/alcance";
+import { alcanceDe, dirigeConFicha } from "../utils/alcance";
 import {
   enlacePaciente,
   generarToken,
@@ -233,8 +233,21 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
       where: { id: userId },
       populate: { doctor: { select: ["documentId", "doctorName"] }, asisteA: { select: ["documentId", "doctorName"] } },
     });
-    // Quien asiste a un doctor (user.asisteA) queda en el alcance de ese doctor: ver alcance.ts.
+    // Quien asiste a un doctor (user.asisteA) queda en el alcance de ese doctor; dirección con
+    // ficha solo en su vista de médico: ver alcance.ts.
     return alcanceDe(usuario);
+  }
+
+  /** Solo dirección con ficha: { ficha, vista: "direccion" | "medico" }. Los demás, null. */
+  async function vistaDe(ctx): Promise<{ ficha: DoctorAsignado; actual: "direccion" | "medico" } | null> {
+    const userId = ctx.state.user?.id;
+    if (!userId) return null;
+    const u = await strapi.db.query("plugin::users-permissions.user").findOne({
+      where: { id: userId },
+      select: ["id", "nivelEquipo", "vistaMedico"],
+      populate: { doctor: { select: ["documentId", "doctorName"] } },
+    });
+    return dirigeConFicha(u) ? { ficha: u.doctor, actual: u.vistaMedico ? "medico" : "direccion" } : null;
   }
 
   // Por documentId y no por id: doctor tiene borrador y publicado, y la
@@ -413,8 +426,10 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
       // transformResponse es async en Strapi 5: sin await, el spread de abajo
       // copia una Promise y la respuesta sale sin `data` ni `pagination`.
       const respuesta = await this.transformResponse(datos, { pagination });
-      if (!doctor) return respuesta;
-      return { ...respuesta, meta: { ...respuesta.meta, doctorAsignado: doctor } };
+      // Dirección con ficha: el frontend necesita saber que puede «Atender como médico» y en qué vista está.
+      const vista = await vistaDe(ctx);
+      if (!doctor && !vista) return respuesta;
+      return { ...respuesta, meta: { ...respuesta.meta, ...(doctor ? { doctorAsignado: doctor } : {}), ...(vista ? { vista } : {}) } };
     },
 
     // GET /cases/:id — un caso ajeno responde 404, igual que uno inexistente.

@@ -613,7 +613,8 @@ function motor(strapi: any) {
   async function accesoPorSlug(slug: string): Promise<Acceso | null> {
     const u = await strapi.db.query(USER).findOne({ where: { doctor: { slug: { $eqi: slug } }, blocked: { $ne: true } }, select: ["id"] });
     if (!u) return null;
-    const doctor = await doctorDelUsuario(strapi, u.id);
+    // La tarea programada no depende de la vista que dirección tenga abierta.
+    const doctor = await doctorDelUsuario(strapi, u.id, { ignorarVista: true });
     if (!doctor || doctor.asistente) return null;
     return { userId: u.id, doctor, slug, nombre: doctor.doctorName };
   }

@@ -13,6 +13,7 @@
 
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { claveSolicitud, diagnosticarCuenta, usuarioDeSesion } from "../utils/acceso-medico";
+import { dirigeConFicha } from "../../case/utils/alcance";
 import { crearTareaServidor } from "../utils/tareas";
 
 const USER = "plugin::users-permissions.user";
@@ -40,6 +41,22 @@ export default ({ strapi }: { strapi: any }) => {
       const e = await estadoDe(u);
       if (!e) return ctx.unauthorized("La sesión no es válida.");
       ctx.body = { data: e };
+    },
+
+    /**
+     * Dirección con ficha de doctor cambia entre ver todo (dirección) y atender solo a sus pacientes
+     * (médico). Se guarda en su usuario: el límite lo aplica Strapi en `alcanceDe` y se recuerda en
+     * cualquier dispositivo. A nadie más le sirve: 403 (no amplía el alcance de nadie).
+     */
+    async miVista(ctx: any) {
+      const u = await usuarioDeSesion(strapi, ctx);
+      if (!u) return ctx.unauthorized("La sesión no es válida o ya venció.");
+      const vista = ctx.request.body?.data?.vista;
+      if (vista !== "medico" && vista !== "direccion") return ctx.badRequest("La vista es «medico» o «direccion».");
+      const fila = await strapi.db.query(USER).findOne({ where: { id: u.id }, select: ["id", "nivelEquipo", "vistaMedico"], populate: { doctor: { select: ["documentId", "doctorName"] } } });
+      if (!dirigeConFicha(fila)) return ctx.forbidden("Solo dirección con ficha de doctor cambia de vista.");
+      if (Boolean(fila.vistaMedico) !== (vista === "medico")) await strapi.db.query(USER).update({ where: { id: u.id }, data: { vistaMedico: vista === "medico" } });
+      ctx.body = { data: { vista, ficha: fila.doctor } };
     },
 
     async solicitudMedico(ctx: any) {

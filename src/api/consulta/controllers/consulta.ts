@@ -74,7 +74,8 @@ async function acceso(ctx: any): Promise<Acceso | null> {
     return null;
   }
   const [doctor, m] = await Promise.all([doctorDelUsuario(strapi, user.id), miembroPorId(strapi, user.id)]);
-  const todas = Boolean(m && ["direccion_medica", "direccion"].includes(m.nivel));
+  // Dirección en su vista de médico (doctor propio presente) ve solo sus consultas, como cualquier médico.
+  const todas = Boolean(m && ["direccion_medica", "direccion"].includes(m.nivel)) && !(doctor && !doctor.asistente);
   if (!doctor && !todas) {
     ctx.forbidden("Solo médicos o dirección médica.");
     return null;
