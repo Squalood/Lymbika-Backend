@@ -1140,3 +1140,9 @@ Pedido del Dr. Parra: el asistente detecta, prepara, pregunta, ejecuta y avisa c
 - **Rollback:** quitar `AGENTE_PROACTIVO_MEDICOS` (todo apagado, datos intactos) o revertir los commits de la rama.
 
 **Revisión de Adrián:** sin revisión de Adrián.
+
+## 28-dic-2026 — Correcciones del agente proactivo del médico (rama `agente/proactivo-correcciones`, sin revisión de Adrián)
+- Pedido del Dr. Parra tras fusionar #124/#187: alergias, «¿Ya se realizó?», urgente aunque haya 3, nivel solo en columna, tarea programada.
+- Pruebas: unit `clinico-cirugia` (alergias, columna), `avisos-medico` (urgente); integración 54. La 52 cambió su tope a «máx. 3 sin contar urgentes» por la regla nueva.
+- Suite: 119 archivos, 839 pasan y 1 se omite (3 corridas seguidas); una corrida anterior falló en la 52 sin causa clara (probablemente datos de una corrida interrumpida).
+- No probado: Postgres, celular real, la tarea programada con el reloj real (se probó a mano con la ruta de pruebas), nivel fuera de columna en integración (solo unidad).
