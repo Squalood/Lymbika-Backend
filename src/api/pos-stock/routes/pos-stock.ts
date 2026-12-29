@@ -15,6 +15,9 @@ export default {
     route('POST', '/pos-stock/sale', 'sale'),
     route('POST', '/pos-stock/return', 'saleReturn'),
     route('POST', '/pos-stock/purchase', 'purchase'),
+    // Venta bajo costo (dic-2026): habilitar las dos al rol que cobra (Cajero y Operador).
+    route('POST', '/pos-stock/revisar-costos', 'revisarCostos'),
+    route('POST', '/pos-stock/autorizar-bajo-costo', 'autorizarBajoCosto'),
     route('POST', '/pos-stock/transfer', 'transfer'),
     route('POST', '/pos-stock/adjust', 'adjust'),
     route('POST', '/pos-stock/count', 'count'),

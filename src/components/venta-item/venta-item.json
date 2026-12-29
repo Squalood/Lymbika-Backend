@@ -58,6 +58,15 @@
     },
     "precioLista": {
       "type": "decimal"
+    },
+    "alertaCosto": {
+      "type": "enumeration",
+      "enum": [
+        "bajo-costo-autorizado",
+        "bajo-costo-sin-autorizar",
+        "sin-costo",
+        "costo-dudoso"
+      ]
     }
   }
 }

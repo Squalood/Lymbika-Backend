@@ -32,6 +32,19 @@
 
 type Loc = string | null;
 
+import {
+  FrenoIntentos,
+  VIGENCIA_MS,
+  alertaDe,
+  cubre,
+  evaluarLinea,
+  firmarAutorizacion,
+  leerAutorizacion,
+  limpiarMotivo,
+  type AlertaCosto,
+  type Autorizacion,
+} from '../utils/bajo-costo';
+
 export const UID = {
   product: 'api::product.product',
   lot: 'api::inventory-lot.inventory-lot',
@@ -171,6 +184,11 @@ const isUniqueViolation = (e: any) =>
 const snake = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
 
 export default ({ strapi }: { strapi: any }) => {
+  // Intentos fallidos de clave de encargado, por cajero (en memoria: una instancia en Render).
+  const freno = new FrenoIntentos();
+  /** Secreto con el que se firman las autorizaciones (el de users-permissions, con propósito propio). */
+  const secretoAutorizacion = (): string =>
+    String(strapi.config.get('plugin::users-permissions.jwtSecret') ?? process.env.JWT_SECRET ?? '');
   // ── Metadata: nombres reales de tablas y columnas ────────────────────────────────
   const meta = (uid: string) => strapi.db.metadata.get(uid);
   const table = (uid: string): string => meta(uid).tableName;
@@ -615,8 +633,29 @@ export default ({ strapi }: { strapi: any }) => {
 
     // Un reintento (duplicate) no recalcula nada: el reparto ya se guardó la primera vez.
     if (!res.duplicate) {
+      // Venta bajo costo: se revisa con el costo real que acaba de salir. No bloquea (el POS
+      // anterior no pide autorización y vender no se detiene): marca la línea y avisa.
+      const { alertas, registro } = alertasDeVenta(venta, lines, costs, user);
+      for (const [i, a] of alertas.entries()) {
+        if (!a) continue;
+        const nombre = lines[i].product?.productName ?? lines[i].productName;
+        const mensajes: Record<AlertaCosto, string> = {
+          'bajo-costo-autorizado': `${nombre}: vendido bajo costo con autorización`,
+          'bajo-costo-sin-autorizar': `${nombre}: vendido bajo costo sin autorización de un encargado`,
+          'sin-costo': `${nombre}: sin costo registrado, queda para revisar`,
+          'costo-dudoso': `${nombre}: posible costo mal capturado, queda para revisar`,
+        };
+        res.warnings.push({ code: CODIGO_ALERTA[a], productDocumentId: lines[i].product?.documentId, message: mensajes[a] });
+      }
+      if (registro) {
+        try {
+          await strapi.db.query(UID.venta).updateMany({ where: { documentId: ventaDocumentId }, data: { autorizacionBajoCosto: registro } });
+        } catch (e) {
+          strapi.log.warn(`[pos-stock] No se guardó la autorización bajo costo de la venta ${ventaDocumentId}: ${e}`);
+        }
+      }
       try {
-        await writeDispensed(UID.venta, 'venta', ventaDocumentId, lines, dispensed, costs);
+        await writeDispensed(UID.venta, 'venta', ventaDocumentId, lines, dispensed, costs, alertas);
       } catch (e) {
         // Fuera de la transacción a propósito: el stock ya quedó descontado y no debe revertirse
         // por esto. La venta se queda sin reparto (el POS cae al lote elegido) y la bitácora
@@ -647,7 +686,8 @@ export default ({ strapi }: { strapi: any }) => {
     documentId: string,
     lines: any[],
     dispensed: (DispensedLot[] | null)[],
-    costs?: (number | null)[]
+    costs?: (number | null)[],
+    alertas?: (AlertaCosto | null)[]
   ) {
     if (!dispensed.some(Boolean)) return;
     const versions = await strapi.db.query(uid).findMany({
@@ -670,7 +710,11 @@ export default ({ strapi }: { strapi: any }) => {
         const unitCost = costs?.[i] ?? null;
         await strapi.db.query(UID.ventaItem).update({
           where: { id: rows[i].id },
-          data: { dispensedLots: dispensed[i], ...(unitCost != null ? { unitCost } : {}) },
+          data: {
+            dispensedLots: dispensed[i],
+            ...(unitCost != null ? { unitCost } : {}),
+            ...(alertas?.[i] ? { alertaCosto: alertas[i] } : {}),
+          },
         });
       }
     }
@@ -936,7 +980,7 @@ export default ({ strapi }: { strapi: any }) => {
       byProduct.set(pid, g);
     }
 
-    return runOperation(
+    const resCompra = await runOperation(
       { opKey: `purchase:${compraDocumentId}`, kind: 'purchase', refType: 'compra-pos', refDocumentId: compraDocumentId, location: label(loc), user },
       async (tx) => {
         let lotsCreated = 0;
@@ -980,6 +1024,252 @@ export default ({ strapi }: { strapi: any }) => {
         return { products: byProduct.size, lotsCreated };
       }
     );
+    try {
+      resCompra.warnings.push(...(await avisosDeCompra(compra)));
+    } catch (e) {
+      strapi.log.warn(`[pos-stock] No se revisaron los precios de la compra ${compraDocumentId}: ${e}`);
+    }
+    return resCompra;
+  }
+
+  /**
+   * Compra que deja el precio de mostrador o de miembro abajo del costo nuevo sin motivo: no
+   * bloquea (el stock ya entró), avisa. El POS nuevo no deja confirmar sin corregir o explicar.
+   */
+  async function avisosDeCompra(compra: any): Promise<Warning[]> {
+    const avisos: Warning[] = [];
+    const porProducto = new Map<string, { costos: { quantity: number; unitCost: number | null }[]; motivo: boolean }>();
+    for (const item of compra.items ?? []) {
+      const pid = item.product?.documentId;
+      if (!pid) continue;
+      const g = porProducto.get(pid) ?? { costos: [], motivo: false };
+      g.costos.push({ quantity: Number(item.quantity ?? 0), unitCost: costo(item.costoUnitario) });
+      if (limpiarMotivo(item.motivoPrecioBajoCosto)) g.motivo = true;
+      porProducto.set(pid, g);
+    }
+    for (const [pid, g] of porProducto) {
+      const nuevo = costoPromedio(g.costos);
+      if (nuevo == null || g.motivo) continue;
+      const p = await strapi.db.query(UID.product).findOne({
+        where: { documentId: pid, publishedAt: { $notNull: true } },
+        select: ['productName', 'price', 'priceMember'],
+      });
+      if (!p) continue;
+      const abajo = (['price', 'priceMember'] as const).filter((k) => p[k] != null && Number(p[k]) < nuevo - 0.005);
+      if (abajo.length) {
+        avisos.push({
+          code: 'PRICE_BELOW_COST',
+          productDocumentId: pid,
+          message: `${p.productName}: ${abajo.map((k) => (k === 'price' ? 'mostrador' : 'miembro')).join(' y ')} abajo del costo nuevo (${nuevo.toFixed(2)} sin IVA) y sin motivo`,
+          costo: nuevo,
+        });
+      }
+    }
+    return avisos;
+  }
+
+  // ── Venta bajo costo ──────────────────────────────────────────────────────────────
+  const CODIGO_ALERTA: Record<AlertaCosto, string> = {
+    'bajo-costo-autorizado': 'BELOW_COST_AUTHORIZED',
+    'bajo-costo-sin-autorizar': 'BELOW_COST_UNAUTHORIZED',
+    'sin-costo': 'NO_COST',
+    'costo-dudoso': 'SUSPECT_COST',
+  };
+
+  /**
+   * Alerta de cada línea de una venta ya descontada y el registro verificado de la
+   * autorización. El POS manda en `venta.autorizacionBajoCosto` solo `{ token }`; aquí se
+   * reemplaza por lo que dice la firma (o por `verificada: false` y el motivo), así que escribir
+   * a mano un registro "autorizado" en la venta no sirve.
+   */
+  function alertasDeVenta(venta: any, lines: any[], costs: (number | null)[], user?: any) {
+    const crudo = venta.autorizacionBajoCosto;
+    let auth: Autorizacion | null = null;
+    let rechazo: string | null = null;
+    if (crudo != null) {
+      auth = leerAutorizacion(crudo?.token, secretoAutorizacion());
+      if (!auth) rechazo = 'firma inválida';
+      else {
+        const desfase = new Date(venta.fecha ?? venta.createdAt ?? Date.now()).getTime() - new Date(auth.fecha).getTime();
+        if (!(desfase > -5 * 60 * 1000 && desfase < VIGENCIA_MS)) rechazo = 'autorización vencida';
+        else if (user?.id != null && Number(auth.cajeroId) !== Number(user.id)) rechazo = 'la pidió otro usuario';
+        else if (auth.farmacia && auth.farmacia !== (venta.pharmacies?.[0]?.documentId ?? null)) rechazo = 'otra farmacia';
+        if (rechazo) auth = null;
+      }
+    }
+    const alertas: (AlertaCosto | null)[] = lines.map((line, i) => {
+      if (line.type === 'service' || !line.product?.documentId) return null;
+      const ev = evaluarLinea(line.unitPrice, line.tax, costs[i]);
+      return alertaDe(ev.estado, !!auth && cubre(auth, line.product.documentId, Number(line.unitPrice)));
+    });
+    const registro =
+      crudo == null
+        ? null
+        : auth
+          ? {
+              verificada: true,
+              autorizoId: auth.autorizoId,
+              autorizoNombre: auth.autorizoNombre,
+              cajeroId: auth.cajeroId,
+              motivo: auth.motivo,
+              fecha: auth.fecha,
+              lineas: auth.lineas,
+            }
+          : { verificada: false, motivoRechazo: rechazo };
+    return { alertas, registro };
+  }
+
+  /** Lotes de una ubicación sin bloquear (solo para revisar costos antes de cobrar). */
+  async function lotesSinBloqueo(productDocId: string, loc: Loc): Promise<Lot[]> {
+    const found = await strapi.db.query(UID.lot).findMany({
+      where: { product: { documentId: productDocId }, pharmacy: loc ? { documentId: loc } : { id: { $null: true } } },
+      select: ['id', 'documentId', 'lotNumber', 'expirationDate', 'currentAmount', 'state', 'unitCost'],
+    });
+    return found.map((l: any) => ({
+      id: l.id,
+      documentId: l.documentId,
+      lotNumber: l.lotNumber ?? null,
+      expirationDate: l.expirationDate ?? null,
+      currentAmount: Number(l.currentAmount ?? 0),
+      state: l.state ?? 'activo',
+      compraDocumentId: null,
+      unitCost: costo(l.unitCost),
+    }));
+  }
+
+  interface LineaRevisar {
+    productDocumentId: string;
+    quantity: number;
+    unitPrice: number;
+    tax?: string | null;
+    lotDocumentId?: string | null;
+  }
+
+  function validarLineas(raw: unknown): LineaRevisar[] {
+    if (!Array.isArray(raw) || raw.length === 0 || raw.length > 200) {
+      throw new StockError(400, 'BAD_REQUEST', 'lines debe traer de 1 a 200 productos');
+    }
+    return raw.map((l: any, i) => {
+      const quantity = Number(l?.quantity);
+      const unitPrice = Number(l?.unitPrice);
+      if (typeof l?.productDocumentId !== 'string' || !l.productDocumentId || !Number.isInteger(quantity) || quantity <= 0 || !Number.isFinite(unitPrice) || unitPrice < 0) {
+        throw new StockError(400, 'BAD_REQUEST', `La línea ${i + 1} no es válida`);
+      }
+      return {
+        productDocumentId: l.productDocumentId,
+        quantity,
+        unitPrice,
+        tax: typeof l.tax === 'string' ? l.tax : null,
+        lotDocumentId: typeof l.lotDocumentId === 'string' && l.lotDocumentId ? l.lotDocumentId : null,
+      };
+    });
+  }
+
+  /**
+   * Revisión previa al cobro, de solo lectura: el costo de lo que va a salir de cada línea (la
+   * misma regla que `sale()`: lote elegido, luego FEFO, y el último costo para lo que no cubra
+   * un lote con costo) contra su precio sin IVA. Sirve con cualquier tarifa y precio manual
+   * porque compara el precio final de la línea.
+   */
+  async function revisarCostos(input: { pharmacy?: unknown; lines: unknown }) {
+    const lines = validarLineas(input.lines);
+    const loc = parseLocation(input.pharmacy);
+    if (loc) await assertPharmacy(loc);
+    const today = todayMx();
+    const porProducto = new Map<string, number[]>();
+    lines.forEach((l, i) => porProducto.set(l.productDocumentId, [...(porProducto.get(l.productDocumentId) ?? []), i]));
+    const costos: { costo: number | null; origen: 'lote' | 'ultima-compra' | 'lote-y-ultima-compra' | null }[] = lines.map(() => ({ costo: null, origen: null }));
+    const nombres = new Map<string, string>();
+    for (const [pid, idxs] of porProducto) {
+      const prod = await strapi.db.query(UID.product).findOne({ where: { documentId: pid }, select: ['productName'] });
+      if (prod) nombres.set(pid, prod.productName);
+      const respaldo = await lastCost(pid);
+      const lots = await lotesSinBloqueo(pid, loc);
+      for (const i of idxs) {
+        if (!lots.length) {
+          costos[i] = { costo: respaldo, origen: respaldo != null ? 'ultima-compra' : null };
+          continue;
+        }
+        const { portions, remaining } = consume(lots, lines[i].quantity, lines[i].lotDocumentId ?? null, today);
+        const partes = [
+          ...portions.map((p) => ({ quantity: p.qty, unitCost: p.lot.unitCost ?? respaldo, deLote: p.lot.unitCost != null })),
+          ...(remaining > 0 ? [{ quantity: remaining, unitCost: respaldo, deLote: false }] : []),
+        ];
+        const c = costoPromedio(partes);
+        const conLote = partes.some((p) => p.deLote);
+        const conRespaldo = partes.some((p) => !p.deLote && p.unitCost != null);
+        costos[i] = { costo: c, origen: c == null ? null : conLote && conRespaldo ? 'lote-y-ultima-compra' : conLote ? 'lote' : 'ultima-compra' };
+      }
+    }
+    const lineas = lines.map((l, i) => ({
+      idx: i,
+      productDocumentId: l.productDocumentId,
+      productName: nombres.get(l.productDocumentId) ?? null,
+      ...evaluarLinea(l.unitPrice, l.tax, costos[i].costo),
+      origenCosto: costos[i].origen,
+    }));
+    return { lineas, requiereAutorizacion: lineas.some((l) => l.estado === 'bajo-costo') };
+  }
+
+  /**
+   * Un encargado autoriza vender bajo costo. La clave se valida aquí y no se guarda ni se
+   * registra; el encargado necesita la casilla Pos-admin → autorizarBajoCosto y no puede ser
+   * quien tiene la sesión. Devuelve una autorización firmada atada a las líneas bajo costo, que
+   * el POS manda en la venta y `sale()` verifica.
+   */
+  async function autorizarBajoCosto(input: { identifier?: unknown; password?: unknown; motivo?: unknown; pharmacy?: unknown; lines: unknown; user?: any }) {
+    const cajero = input.user;
+    if (!cajero?.id) throw new StockError(401, 'UNAUTHORIZED', 'Falta la sesión');
+    const clave = `cajero:${cajero.id}`;
+    if (freno.bloqueado(clave)) throw new StockError(429, 'TOO_MANY_ATTEMPTS', 'Demasiados intentos. Espera 10 minutos.');
+    const motivo = limpiarMotivo(input.motivo);
+    if (!motivo) throw new StockError(400, 'MOTIVO_REQUERIDO', 'Escribe el motivo (al menos 5 letras)');
+    const identifier = String(input.identifier ?? '').trim();
+    const password = String(input.password ?? '');
+    if (!identifier || !password) throw new StockError(400, 'BAD_REQUEST', 'Falta usuario o clave del encargado');
+
+    const encargado = await strapi.db.query('plugin::users-permissions.user').findOne({
+      where: { $or: [{ username: identifier }, { email: identifier.toLowerCase() }] },
+      select: ['id', 'username', 'email', 'password', 'blocked'],
+      populate: { role: { select: ['id'] } },
+    });
+    const valida =
+      !!encargado?.password &&
+      !encargado.blocked &&
+      (await strapi.plugin('users-permissions').service('user').validatePassword(password, encargado.password));
+    if (!valida) {
+      freno.fallo(clave);
+      // Mismo mensaje para usuario inexistente o clave incorrecta: no revela cuentas.
+      throw new StockError(401, 'AUTORIZACION_INVALIDA', 'Usuario o clave del encargado incorrectos');
+    }
+    if (Number(encargado.id) === Number(cajero.id)) {
+      throw new StockError(403, 'MISMO_USUARIO', 'Debe autorizar otra persona, no quien está cobrando');
+    }
+    const permiso = encargado.role?.id
+      ? await strapi.db.query('plugin::users-permissions.permission').findOne({
+          where: { role: encargado.role.id, action: 'api::pos-admin.pos-admin.autorizarBajoCosto' },
+          select: ['id'],
+        })
+      : null;
+    if (!permiso) throw new StockError(403, 'SIN_PERMISO', 'Ese usuario no puede autorizar ventas bajo costo');
+    freno.limpiar(clave);
+
+    const revision = await revisarCostos({ pharmacy: input.pharmacy, lines: input.lines });
+    const bajo = revision.lineas.filter((l) => l.estado === 'bajo-costo');
+    if (!bajo.length) return { token: null, lineas: revision.lineas };
+    const precios = validarLineas(input.lines);
+    const auth: Autorizacion = {
+      v: 1,
+      autorizoId: encargado.id,
+      autorizoNombre: encargado.username,
+      cajeroId: cajero.id,
+      farmacia: parseLocation(input.pharmacy),
+      motivo,
+      fecha: new Date().toISOString(),
+      lineas: bajo.map((l) => ({ productDocumentId: l.productDocumentId, unitPrice: precios[l.idx].unitPrice })),
+    };
+    strapi.log.info(`[pos-stock] Venta bajo costo autorizada por ${encargado.username} para el usuario ${cajero.id} (${bajo.length} línea(s))`);
+    return { token: firmarAutorizacion(auth, secretoAutorizacion()), autorizoNombre: encargado.username, lineas: revision.lineas };
   }
 
   /** Traspaso inmediato entre ubicaciones, respetando lotes (los parte si es parcial). */
@@ -1753,5 +2043,7 @@ export default ({ strapi }: { strapi: any }) => {
     moveAll,
     levels,
     lotTrace,
+    revisarCostos,
+    autorizarBajoCosto,
   };
 };
