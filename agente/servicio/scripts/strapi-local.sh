@@ -39,5 +39,6 @@ case "${1:-develop}" in
   tipos)   exec npx strapi ts:generate-types ;;
   sembrar) exec node agente/servicio/scripts/sembrar.mjs ;;
   sembrar-fase2) exec node agente/servicio/scripts/sembrar-fase2.mjs ;;
-  *) echo "uso: $0 develop|start|build|tipos|sembrar|sembrar-fase2" >&2; exit 2 ;;
+  sembrar-bajo-costo) exec node agente/servicio/scripts/bajo-costo/sembrar.mjs ;;
+  *) echo "uso: $0 develop|start|build|tipos|sembrar|sembrar-fase2|sembrar-bajo-costo" >&2; exit 2 ;;
 esac

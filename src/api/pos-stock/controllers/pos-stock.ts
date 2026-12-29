@@ -33,6 +33,22 @@ export default ({ strapi }: { strapi: any }) => {
 
     purchase: handle((ctx) => core().purchase({ compraDocumentId: body(ctx).compraDocumentId, user: user(ctx) })),
 
+    // Venta bajo costo: revisión previa (solo lectura) y autorización del encargado. Solo se
+    // leen los campos esperados del cuerpo; la clave nunca se registra.
+    revisarCostos: handle((ctx) => core().revisarCostos({ pharmacy: body(ctx).pharmacy, lines: body(ctx).lines })),
+
+    autorizarBajoCosto: handle((ctx) => {
+      const b = body(ctx);
+      return core().autorizarBajoCosto({
+        identifier: b.identifier,
+        password: b.password,
+        motivo: b.motivo,
+        pharmacy: b.pharmacy,
+        lines: b.lines,
+        user: user(ctx),
+      });
+    }),
+
     transfer: handle((ctx) => {
       const b = body(ctx);
       return core().transfer({

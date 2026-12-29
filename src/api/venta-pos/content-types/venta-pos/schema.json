@@ -113,6 +113,9 @@
     },
     "aumentoTarifa": {
       "type": "decimal"
+    },
+    "autorizacionBajoCosto": {
+      "type": "json"
     }
   }
 }

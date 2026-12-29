@@ -37,6 +37,9 @@
         "iva16",
         "exento"
       ]
+    },
+    "motivoPrecioBajoCosto": {
+      "type": "text"
     }
   },
   "config": {}

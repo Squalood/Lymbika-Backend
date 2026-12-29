@@ -103,6 +103,7 @@ export interface CompraItemCompraItem extends Struct.ComponentSchema {
     fechaCaducidad: Schema.Attribute.Date;
     iva: Schema.Attribute.Enumeration<['iva8', 'iva16', 'exento']> &
       Schema.Attribute.DefaultTo<'exento'>;
+    motivoPrecioBajoCosto: Schema.Attribute.Text;
     numeroLote: Schema.Attribute.String;
     product: Schema.Attribute.Relation<'oneToOne', 'api::product.product'>;
     productName: Schema.Attribute.String;
@@ -917,6 +918,14 @@ export interface VentaItemVentaItem extends Struct.ComponentSchema {
     icon: 'shoppingCart';
   };
   attributes: {
+    alertaCosto: Schema.Attribute.Enumeration<
+      [
+        'bajo-costo-autorizado',
+        'bajo-costo-sin-autorizar',
+        'sin-costo',
+        'costo-dudoso',
+      ]
+    >;
     dispensedLots: Schema.Attribute.JSON;
     expirationDate: Schema.Attribute.Date;
     lotDocumentId: Schema.Attribute.String;
