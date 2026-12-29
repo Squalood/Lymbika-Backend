@@ -10,6 +10,7 @@
  * enlace de WhatsApp para que él lo envíe; la tarea queda para coordinación.
  */
 
+import { llamar, type Respuesta } from "../../entrega/utils/llamar";
 import { factories } from "@strapi/strapi";
 import { casoVisible, doctorDelUsuario, esDoctor, type DoctorAsignado } from "../../case/utils/alcance";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
@@ -282,7 +283,64 @@ async function clinicaDe(docId: string) {
   };
 }
 
+// ── Inicio del médico en una sola lectura (28-dic-2026, Dr. Parra: «lenta») ──────────────────
+// Inicio hacía ~11 peticiones desde el frontend y luego abría hasta 10 casos uno por uno (26
+// lecturas por carga). Aquí se juntan: cada parte llama a la misma acción de siempre con la sesión
+// del médico (`llamar`), así que permisos y alcance no cambian; solo se ahorran los viajes de red.
+// `partes=hoy` (lo que se pinta primero) o `partes=resto` (lo de abajo); sin `partes`, todo.
+const PARTES_HOY = ["membrete", "practica", "consultas", "casos", "perfil", "avisos", "cirugias"] as const;
+const PARTES_RESTO = ["resumen", "clinica", "primeraVez", "paquetes"] as const;
+const MAX_CIRUGIAS = 10;
+type Parte = { ok: true; data: any } | { ok: false; status: number; error: string };
+const parteDe = (r: Respuesta): Parte => (r.status >= 200 && r.status < 300 ? { ok: true, data: r.body?.data ?? null } : { ok: false, status: r.status, error: r.mensaje ?? r.body?.error?.message ?? `No se pudo (${r.status}).` });
+
+async function inicioDelMedico(user: { id: number }, partes: Set<string>) {
+  const pedir = async (uid: string, accion: string, params: Record<string, string> = {}): Promise<Parte> => {
+    try {
+      return parteDe(await llamar(strapi, uid, accion, user, params));
+    } catch (e: any) {
+      return { ok: false, status: e?.status ?? 500, error: e?.message ?? "Error" };
+    }
+  };
+  const C = "api::consulta.consulta";
+  const tareas: Record<string, () => Promise<Parte>> = {
+    membrete: () => pedir(C, "membrete"),
+    practica: () => pedir("api::practica.practica", "mia"),
+    consultas: () => pedir(C, "listar"),
+    perfil: () => pedir("api::paquete-cirugia.paquete-cirugia", "miPerfil"),
+    avisos: () => pedir("api::entrega.aviso-medico", "listar"),
+    resumen: () => pedir(C, "resumen"),
+    clinica: () => pedir(C, "clinica"),
+    primeraVez: () => pedir(C, "primeraVez"),
+    paquetes: () => pedir("api::paquete-cirugia.paquete-cirugia", "mios"),
+  };
+  const nombres = Object.keys(tareas).filter((k) => partes.has(k));
+  const [valores, casos] = await Promise.all([
+    Promise.all(nombres.map((k) => tareas[k]())),
+    partes.has("casos") || partes.has("cirugias") ? pedir(C, "casos") : Promise.resolve(null),
+  ]);
+  const out: Record<string, unknown> = Object.fromEntries(nombres.map((k, i) => [k, valores[i]]));
+  if (partes.has("casos")) out.casos = casos;
+  // Cirugías: la vista del paquete de los primeros casos, en el mismo proceso (antes, una petición por caso).
+  if (partes.has("cirugias")) {
+    const lista: any[] = casos?.ok && Array.isArray(casos.data) ? casos.data.slice(0, MAX_CIRUGIAS) : [];
+    const vistas = await Promise.all(lista.map((s) => pedir("api::paquete-cirugia.paquete-cirugia", "verCaso", { caso: String(s.caso) })));
+    out.cirugias = { ok: true, data: lista.map((s, i) => ({ caso: s.caso, vista: vistas[i].ok ? (vistas[i] as any).data : null })) };
+  }
+  return out;
+}
+
 export default factories.createCoreController("api::consulta.consulta" as any, () => ({
+  /** `GET /consultas/doctor/inicio?partes=hoy|resto`: Inicio del médico en una sola lectura. */
+  async inicio(ctx) {
+    const user = ctx.state.user;
+    if (!user) return ctx.unauthorized();
+    const p = String(ctx.query?.partes ?? "");
+    const partes = new Set<string>(p === "hoy" ? PARTES_HOY : p === "resto" ? PARTES_RESTO : [...PARTES_HOY, ...PARTES_RESTO]);
+    ctx.set("Cache-Control", "no-store");
+    ctx.body = { data: await inicioDelMedico({ id: user.id, ...user }, partes) };
+  },
+
   async listar(ctx) {
     const a = await acceso(ctx);
     if (!a) return;
