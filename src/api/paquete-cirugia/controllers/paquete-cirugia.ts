@@ -1142,7 +1142,7 @@ export default ({ strapi }) => {
       if (!u) return ctx.notFound("No hay una cuenta con ese correo.");
       if (b.permitir) {
         if (u.blocked) return ctx.badRequest("La cuenta está bloqueada.");
-        const doctor = await doctorDelUsuario(strapi, u.id);
+        const doctor = await doctorDelUsuario(strapi, u.id, { ignorarVista: true });
         if (doctor && !["direccion", "direccion_medica"].includes(u.nivelEquipo)) return ctx.badRequest("Los médicos de la red no ven costos internos.");
       }
       if (Boolean(u.verCostosPaquetes) !== b.permitir) {

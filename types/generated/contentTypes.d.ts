@@ -1274,6 +1274,7 @@ export interface ApiCompraPosCompraPos extends Struct.CollectionTypeSchema {
       Schema.Attribute.Private;
     notas: Schema.Attribute.Text;
     operador: Schema.Attribute.String;
+    opKey: Schema.Attribute.String & Schema.Attribute.Private;
     proveedor: Schema.Attribute.Relation<
       'manyToOne',
       'api::proveedor.proveedor'
@@ -3542,6 +3543,7 @@ export interface ApiVentaPosVentaPos extends Struct.CollectionTypeSchema {
   attributes: {
     aumentoPorTipo: Schema.Attribute.Decimal;
     aumentoTarifa: Schema.Attribute.Decimal;
+    autorizacionCosto: Schema.Attribute.JSON;
     cambio: Schema.Attribute.Decimal;
     createdAt: Schema.Attribute.DateTime;
     createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &

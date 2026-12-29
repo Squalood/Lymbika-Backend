@@ -103,6 +103,7 @@ export interface CompraItemCompraItem extends Struct.ComponentSchema {
     fechaCaducidad: Schema.Attribute.Date;
     iva: Schema.Attribute.Enumeration<['iva8', 'iva16', 'exento']> &
       Schema.Attribute.DefaultTo<'exento'>;
+    motivoBajoPrecio: Schema.Attribute.String;
     numeroLote: Schema.Attribute.String;
     product: Schema.Attribute.Relation<'oneToOne', 'api::product.product'>;
     productName: Schema.Attribute.String;

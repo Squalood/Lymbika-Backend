@@ -39,8 +39,8 @@ describe("prueba 43: activar doctor", () => {
     expect(antes.cuentasDoctor.map((c: any) => c.doctor.documentId)).toContain(s.doctores.A.documentId);
     expect(antes.roles.find((r: any) => r.id === antes.rolDoctor)?.nombre).toBe("Especialista (prueba)");
     const usados = new Set(antes.cuentasDoctor.map((c: any) => c.doctor.documentId));
-    // La ficha de la prueba 49 (cuenta sin confirmar) queda para esa prueba.
-    const ficha = antes.doctores.find((d: any) => !usados.has(d.documentId) && d.documentId !== s.fase2.porActivar?.doctor);
+    // Las fichas de la prueba 49 (cuenta sin confirmar) y de la 57 (dirección que atiende) quedan para esas pruebas.
+    const ficha = antes.doctores.find((d: any) => !usados.has(d.documentId) && d.documentId !== s.fase2.porActivar?.doctor && d.documentId !== s.fase2.vistaMedico?.doctor && d.documentId !== s.fase2.perfilCedula?.doctor);
     expect(ficha).toBeTruthy();
 
     // Solo dirección, y una cuenta por ficha.
@@ -79,13 +79,17 @@ describe("prueba 43: activar doctor", () => {
     expect((await api(dir, "POST", RUTA, { data: { email: correo, doctor: ficha.documentId } })).status).toBe(200);
   });
 
-  it("no activa correos sin cuenta, fichas inexistentes ni cuentas de dirección", async () => {
+  // Desde el 28-dic-2026 dirección sí puede ligarse a su ficha (ve todo en dirección y solo lo suyo
+  // en su vista de médico; prueba 57). Supervisión sigue rechazada: perdería la vista de los demás.
+  it("no activa correos sin cuenta, fichas inexistentes ni cuentas de supervisión", async () => {
     const ficha = (await configuracion()).doctores[0].documentId;
     const sinCuenta = await api(dir, "POST", RUTA, { data: { email: `nadie.${marca}@prueba.invalid`, doctor: ficha } });
     expect(sinCuenta.status).toBe(400);
     expect(JSON.stringify(sinCuenta.json)).toContain("No hay ninguna cuenta");
     expect((await api(dir, "POST", RUTA, { data: { email: correo, doctor: "x" } })).status).toBe(400);
-    const lider = (await configuracion()).equipo.find((p: any) => p.nivel === "direccion");
-    expect((await api(dir, "POST", RUTA, { data: { email: lider.email, doctor: ficha } })).status).toBe(400);
+    const supervision = (await configuracion()).equipo.find((p: any) => p.nivel === "control");
+    const r = await api(dir, "POST", RUTA, { data: { email: supervision.email, doctor: ficha } });
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r.json)).toContain("supervisión");
   });
 });

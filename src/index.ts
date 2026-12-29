@@ -146,6 +146,30 @@ async function asegurarIndicesDelAgente(strapi) {
   }
 }
 
+/**
+ * `opKey` único en `compras_pos`: un reintento del POS no guarda la compra dos veces (ver el
+ * controller de compra-pos). Cada compra son dos filas, borrador y publicada, con la misma llave;
+ * por eso el candado va solo sobre el borrador, que es la primera que se inserta.
+ */
+async function asegurarIndiceDeCompras(strapi) {
+  const client = strapi.db.dialect?.client;
+  if (client !== 'postgres' && client !== 'sqlite') {
+    strapi.log.warn(`[compras] base "${client}": no se crea el índice único de opKey`);
+    return;
+  }
+  try {
+    const meta = strapi.db.metadata.get('api::compra-pos.compra-pos');
+    await strapi.db.connection.raw('CREATE UNIQUE INDEX IF NOT EXISTS compras_pos_op_key_uq ON ?? (??) WHERE ?? IS NULL', [
+      meta.tableName,
+      meta.attributes.opKey.columnName,
+      meta.attributes.publishedAt.columnName,
+    ]);
+    strapi.log.info('[compras] índice único de opKey listo');
+  } catch (error) {
+    strapi.log.error(`[compras] no se pudo asegurar el índice de opKey: ${error.message}`);
+  }
+}
+
 export default {
   /**
    * An asynchronous register function that runs before
@@ -168,6 +192,7 @@ export default {
   async bootstrap({ strapi }) {
     await asegurarIndicesDeStock(strapi);
     await asegurarIndicesDelAgente(strapi);
+    await asegurarIndiceDeCompras(strapi);
     // Resúmenes diario/semanal por correo: solo con RESUMENES_CRON=true.
     programarResumenes(strapi);
     // Rutinas del agente (brief, seguimiento, supervisión, WBR) y detección: solo con OPERACION_CRON=true.

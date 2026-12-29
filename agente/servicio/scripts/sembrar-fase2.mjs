@@ -383,7 +383,23 @@ const referidoB = await strapi.documents("api::case.case").create({
 });
 const proactivo = { referidoB: referidoB.documentId };
 
-semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC, pos, paquete, porActivar, proactivo };
+// ── Dirección que también atiende (prueba 57, 28-dic-2026) ────────────────────
+// Solo la ficha y un caso suyo: la cuenta la crea y la sube a dirección la propia prueba 57, para que
+// las pruebas que cuentan a dirección (27, 30, 33) no vean a una persona de más.
+const doctorDir = await publicado("api::doctor.doctor", { doctorName: "Dr. Zacarías Director Sintético", slug: "dr-zacarias-director-sintetico" });
+const casoDir = await strapi.documents("api::case.case").create({
+  data: { ...base, caseNumber: "LYM-TEST-D57", fullName: "Paciente Sintético del Director", estado: "in_assessment", selected_doctor: doctorDir, nextAction: "Valorar", nextActionDue: d(2) },
+});
+const vistaMedico = { doctor: doctorDir, caso: casoDir.documentId };
+
+// ── Ficha que solo dice la cédula, con servicio de neurocirugía (prueba 60, caso Guinto) ──────
+// Solo la ficha: la cuenta la crea y la activa la propia prueba 60.
+const neurocirugia = await publicado("api::service.service", { serviceName: "Neurocirugía (prueba)", slug: "neurocirugia-prueba" });
+const perfilCedula = {
+  doctor: await publicado("api::doctor.doctor", { doctorName: "Dr. Neuro Cédula Sintético", slug: "dr-neuro-cedula-sintetico", credentials: "Cédula de especialidad 1234567", services: [neurocirugia] }),
+};
+
+semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC, pos, paquete, porActivar, proactivo, vistaMedico, perfilCedula };
 fs.writeFileSync(archivoSemilla, JSON.stringify(semilla, null, 2));
 console.log(`[sembrar-fase2] listo: ${Object.keys(equipo).length} personas, ${Object.keys(casos).length} casos, ${Object.keys(tareas).length} tareas, 3 estudios, ${Object.keys(procedimientos).length} procedimientos (hoy ${hoy}).`);
 await strapi.destroy();
