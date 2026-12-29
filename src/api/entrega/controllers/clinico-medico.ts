@@ -18,7 +18,7 @@ import { folioConsulta } from "../../consulta/utils/consulta";
 import { contextoDeAsignacion, crearTareaServidor } from "../../operacion/utils/tareas";
 import { llamar } from "../utils/llamar";
 import { CRITICOS, TIPO_AVISO, interruptorActivo, limpiarConfirmaciones, opKeyAviso, type Confirmacion, type Critico } from "../utils/avisos-medico";
-import { NOMBRES, campos, confirmar, leerClinico, preguntas, textos, validarAlergias, validarLado, validarNivel, type Valores } from "../utils/clinico-cirugia";
+import { NOMBRES, campos, confirmar, esColumna, leerClinico, preguntas, textos, validarAlergias, validarLado, validarNivel, type Valores } from "../utils/clinico-cirugia";
 
 const CASE = "api::case.case" as any;
 const CONSULTA = "api::consulta.consulta" as any;
@@ -61,7 +61,7 @@ export default ({ strapi }) => {
     return strapi.db.query(CASE).findOne({
       where: { documentId: id, selected_doctor: { documentId: a.doctor.documentId } },
       select: ["id", "documentId", "fullName", "caseNumber", "surgeryDate", "confirmacionesClinicas"],
-      populate: { paqueteCirugia: { select: ["documentId"] }, medical_service: { select: ["documentId"] } },
+      populate: { paqueteCirugia: { select: ["documentId", "nombre"] }, medical_service: { select: ["documentId", "name"] } },
     });
   }
 
@@ -136,10 +136,13 @@ export default ({ strapi }) => {
     return strapi.db.query(USER).findOne({ where: { asisteA: { documentId: a.doctor.documentId }, blocked: { $ne: true } }, select: ["id", "firstName", "lastName", "username"] });
   }
 
+  /** El nivel solo se pide en cirugía de columna. */
+  const aplicaNivel = (caso: any) => esColumna([caso.paqueteCirugia?.nombre, caso.medical_service?.name]);
+
   async function vista(a: Acceso, caso: any) {
     const consulta = await consultaDe(caso);
     const v = valoresDe(caso, consulta);
-    const cs = campos(v, confirmacionesDe(caso, consulta), true);
+    const cs = campos(v, confirmacionesDe(caso, consulta), true, aplicaNivel(caso));
     const prev = await anterior(a, caso);
     const asis = await asistenteDe(a);
     const encargo = await strapi.db.query(TAREA).findOne({ where: { opKey: `clinico:${caso.documentId}:indicaciones` }, select: ["estado", "vencimiento", "revisionMedico"], populate: { responsable: { select: ["firstName", "username"] } } });
@@ -182,14 +185,15 @@ export default ({ strapi }) => {
       if (leido) avisos.push(...leido.avisos);
       const nuevo: { lado?: string | null; nivel?: string | null; alergias?: string | null } = {};
       if (leido?.lado) nuevo.lado = leido.lado;
-      if (leido?.nivel) nuevo.nivel = leido.nivel;
+      const conNivel = aplicaNivel(caso);
+      if (leido?.nivel && conNivel) nuevo.nivel = leido.nivel;
       if (leido?.alergias) nuevo.alergias = leido.alergias;
       if ("lado" in b) {
         const l = validarLado(b.lado);
         if (l === undefined) return ctx.badRequest("Lado no válido.");
         nuevo.lado = l;
       }
-      if ("nivel" in b) {
+      if ("nivel" in b && conNivel) {
         const n = validarNivel(b.nivel);
         if (n === undefined) return ctx.badRequest("No entendí el nivel. Escríbelo como L4-L5.");
         nuevo.nivel = n;
@@ -199,7 +203,7 @@ export default ({ strapi }) => {
         if (al === undefined) return ctx.badRequest("Alergias no válidas.");
         nuevo.alergias = al;
       }
-      const confirmarPedido = Array.isArray(b.confirmar) ? b.confirmar.filter((k: unknown): k is Critico => typeof k === "string" && (CRITICOS as readonly string[]).includes(k)) : [];
+      const confirmarPedido = Array.isArray(b.confirmar) ? b.confirmar.filter((k: unknown): k is Critico => typeof k === "string" && (CRITICOS as readonly string[]).includes(k) && (k !== "nivel" || conNivel)) : [];
       if (b.quien != null && b.quien !== "asistente" && b.quien !== "lymbika") return ctx.badRequest("Quién lo llena no es válido.");
 
       let consulta = await consultaDe(caso);

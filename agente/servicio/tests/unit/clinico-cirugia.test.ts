@@ -1,6 +1,6 @@
 /** Datos clínicos que confirma el cirujano (28-dic-2026): lectura del texto, preguntas y confirmaciones. */
 import { describe, expect, it } from "vitest";
-import { campos, confirmar, leerClinico, leerNivel, preguntas, validarNivel, type Valores } from "../../../../src/api/entrega/utils/clinico-cirugia.ts";
+import { campos, confirmar, esColumna, leerAlergias, leerClinico, leerNivel, preguntas, validarNivel, type Valores } from "../../../../src/api/entrega/utils/clinico-cirugia.ts";
 import { limpiarConfirmaciones } from "../../../../src/api/entrega/utils/avisos-medico.ts";
 
 const vacio: Valores = { lado: null, nivel: null, alergias: null, medicamentos: [] };
@@ -28,6 +28,38 @@ describe("lectura de lo que escribe o dicta el cirujano", () => {
     const l = leerClinico("dolor izquierdo que irradia a pierna derecha");
     expect(l.lado).toBeNull();
     expect(l.avisos[0]).toMatch(/elige el lado/);
+  });
+});
+
+describe("alergias: nunca «Ninguna» si el texto menciona una", () => {
+  it("los cuatro casos del Dr. Parra", () => {
+    expect(leerClinico("No tiene alergia a penicilina, pero es alérgica a sulfas").alergias).toBe("sulfas");
+    expect(leerClinico("Niega alergias a medicamentos, alérgico al látex").alergias).toBe("látex");
+    expect(leerClinico("Alérgico a penicilina, sulfas y látex").alergias).toBe("penicilina, sulfas, látex");
+    expect(leerClinico("niega alergias").alergias).toBe("Ninguna");
+  });
+  it("otras formas de decirlo", () => {
+    expect(leerAlergias("alérgica a la penicilina y al ibuprofeno").valor).toBe("penicilina, ibuprofeno");
+    expect(leerAlergias("Alergias: ninguna").valor).toBe("Ninguna");
+    expect(leerAlergias("sin alergias conocidas, hernia L4-L5").valor).toBe("Ninguna");
+    expect(leerAlergias("no es alérgico").valor).toBe("Ninguna");
+    expect(leerAlergias("niega alergias, alérgico al látex").valor).toBe("látex");
+    expect(leerAlergias("hernia L4-L5 izquierda, alérgica a sulfas, igual que la última vez").valor).toBe("sulfas");
+    expect(leerAlergias("Alergias: penicilina").valor).toBe("penicilina");
+  });
+  it("con duda no pone valor y pide que lo escriba", () => {
+    for (const t of ["es alérgica", "alérgica a penicilina, L4-L5 izquierda y igual", "Niega alergias a medicamentos"]) {
+      const r = leerAlergias(t);
+      expect(r.valor, t).not.toBe("Ninguna");
+      if (t !== "Niega alergias a medicamentos") expect(r).toEqual({ valor: null, duda: true });
+    }
+    const l = leerClinico("es alérgica");
+    expect(l.alergias).toBeNull();
+    expect(l.avisos.join(" ")).toMatch(/escríbelas tú/);
+  });
+  it("negar una alergia concreta no es «Ninguna»", () => {
+    expect(leerAlergias("alérgica a penicilina y no a sulfas").valor).toBe("penicilina");
+    expect(leerAlergias("no tiene alergia a penicilina").valor).toBeNull();
   });
 });
 
@@ -64,5 +96,22 @@ describe("confirmar, no llenar", () => {
     expect(ps[0].opciones.map((o) => o.texto)).toContain("Izquierdo");
     expect(ps[2].opciones.map((o) => o.texto)).toEqual(["Ninguna"]);
     expect(preguntas(campos({ ...vacio, lado: "derecho", nivel: "L5-S1", alergias: "Ninguna" }, {}, true)).map((p) => p.clave)).toEqual(["medicamentos"]);
+  });
+});
+
+describe("nivel solo en cirugía de columna", () => {
+  it("reconoce columna por el paquete o el procedimiento", () => {
+    expect(esColumna(["Columna lumbar (prueba)"])).toBe(true);
+    expect(esColumna([null, "Microdiscectomía L4-L5"])).toBe(true);
+    expect(esColumna(["Hernia de disco cervical"])).toBe(true);
+    expect(esColumna(["Hernia inguinal", "Hernia (prueba)"])).toBe(false);
+    expect(esColumna(["Artroscopia de rodilla"])).toBe(false);
+    expect(esColumna([null, undefined])).toBe(false);
+  });
+  it("sin columna, el nivel no sale ni se pregunta", () => {
+    const cs = campos(vacio, {}, true, false);
+    expect(cs.map((c) => c.clave)).not.toContain("nivel");
+    expect(preguntas(cs).map((p) => p.clave)).toEqual(["lado", "alergias", "medicamentos"]);
+    expect(preguntas(campos(vacio, {}, true, true)).map((p) => p.clave)).toEqual(["lado", "nivel", "alergias"]);
   });
 });

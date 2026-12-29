@@ -36,6 +36,79 @@ export function leerNivel(texto: string): string | null {
   return vistos.length ? vistos.join(" y ") : null;
 }
 
+/** Palabras que cierran lo que se dijo de una alergia: lo que sigue ya es otra cosa. */
+const CORTE = /[.;\n]|\b(?:pero|aunque|sin embargo|niega|niegan|no|alergi\w*|igual que|como (?:la )?ultima|lo (?:mismo )?de siempre)\b/;
+const NEGACION = /\b(?:no|niega|niegan|sin|nunca|negativ[oa]s?)\b/;
+/** Lo que no puede ser el nombre de una alergia (lado, nivel, números, negaciones, frases largas). */
+const NO_ES_ALERGENO = /\d|\b(?:izquierd\w*|derech\w*|bilateral|igual|ultima|hernia|cirugia|dolor|no|niega|sin|tiene|es|nivel|lado)\b/;
+
+/**
+ * Alergias del texto. Lo que dijo que NO es alergia no cuenta; «Ninguna» solo si negó las alergias
+ * en general y no mencionó ninguna. Si algo no se entiende, no hay valor (`duda`): lo escribe él.
+ *  - «No tiene alergia a penicilina, pero es alérgica a sulfas» → sulfas
+ *  - «Niega alergias a medicamentos, alérgico al látex» → látex
+ *  - «Alérgico a penicilina, sulfas y látex» → penicilina, sulfas, látex
+ *  - «niega alergias» → Ninguna
+ */
+export function leerAlergias(texto: string): { valor: string | null; duda: boolean } {
+  const orig = String(texto ?? "").normalize("NFC");
+  const t = sin(orig);
+  // Mismo largo: los índices del texto sin acentos sirven para recortar el original (con acentos).
+  const fuente = t.length === orig.length ? orig : t;
+  const positivas: string[] = [];
+  let negoTodo = false;
+  let duda = false;
+  for (const m of t.matchAll(/\balergi(?:a|as|co|ca|cos|cas)\b/g)) {
+    const i = m.index ?? 0;
+    const fin = i + m[0].length;
+    // Negación en la misma frase, antes de la palabra: «no tiene alergia», «niega alergias», «sin alergias».
+    const antes = t.slice(0, i);
+    let desde = 0;
+    for (const b of antes.matchAll(/[,.;\n]|\b(?:pero|aunque)\b/g)) desde = (b.index ?? 0) + b[0].length;
+    const negada = NEGACION.test(antes.slice(desde));
+    const resto = t.slice(fin);
+    // «Alergias: ninguna», «alergias negadas».
+    if (/^\s*:?\s*(?:ninguna|negadas?|niega|no)\b/.test(resto)) {
+      negoTodo = true;
+      continue;
+    }
+    const prep = resto.match(/^\s*(?::|a\s+las|a\s+los|a\s+la|a\s+el|al|a)\s+/);
+    if (!prep) {
+      // «niega alergias», «sin alergias conocidas», «no es alérgica»: negación general.
+      if (negada) negoTodo = true;
+      else duda = true; // «es alérgica» sin decir a qué
+      continue;
+    }
+    const ini = fin + prep[0].length;
+    const tramo = t.slice(ini);
+    const c = tramo.search(CORTE);
+    const largo = c >= 0 ? c : tramo.length;
+    if (negada) continue; // «no tiene alergia a penicilina»: no es alergia (y tampoco es «Ninguna»)
+    // Lista: «A, B y C». Tras la primera coma solo sigue si más adelante hay «y»/«e» que la cierre.
+    const segs = fuente.slice(ini, ini + largo).split(",");
+    let k = 0;
+    segs.forEach((sg, j) => {
+      if (/\s(?:y|e)\s/i.test(` ${sg} `) && j > 0) k = j;
+    });
+    const items = segs
+      .slice(0, k + 1)
+      .flatMap((sg) => sg.split(/\s+(?:y|e)\s+/i))
+      .map((x) => x.replace(/^\s*(?:a\s+)?(?:la|el|los|las|al)\s+/i, "").trim())
+      .filter(Boolean);
+    if (!items.length) {
+      duda = true;
+      continue;
+    }
+    for (const it of items) {
+      if (it.split(/\s+/).length > 4 || NO_ES_ALERGENO.test(sin(it))) duda = true;
+      else if (!positivas.some((p) => sin(p) === sin(it))) positivas.push(it);
+    }
+  }
+  if (duda) return { valor: null, duda: true };
+  if (positivas.length) return { valor: positivas.join(", ").slice(0, 200), duda: false };
+  return { valor: negoTodo ? "Ninguna" : null, duda: false };
+}
+
 export function leerClinico(texto: string): Lectura {
   const t = sin(texto ?? "");
   const avisos: string[] = [];
@@ -47,15 +120,10 @@ export function leerClinico(texto: string): Lectura {
   else if (izq) lado = "izquierdo";
   else if (der) lado = "derecho";
 
-  let alergias: string | null = null;
-  if (/\b(sin|niega|no tiene|no refiere|ninguna)\s+alergi/.test(t) || /\balergias?\s*:?\s*(ninguna|negadas?|no)\b/.test(t)) alergias = "Ninguna";
-  else {
-    // «alérgica a la penicilina y al ibuprofeno», «alergia a sulfas»: hasta la coma o el punto.
-    const m = (texto ?? "").match(/al[eé]rgi(?:a|co|ca|as)s?\s+(?:a\s+la\s+|a\s+los\s+|a\s+las\s+|al\s+|a\s+)([^,.;\n]+)/i);
-    if (m) alergias = m[1].replace(/\s+(y|e)\s+(igual|lo|la|el|mismo|misma)\b.*$/i, "").trim().slice(0, 200) || null;
-  }
+  const al = leerAlergias(texto ?? "");
+  if (al.duda) avisos.push("No entendí bien las alergias: escríbelas tú.");
   const igual = /\b(igual que (la )?ultima vez|como la ultima vez|lo (mismo )?de siempre|como siempre|igual que siempre)\b/.test(t);
-  return { lado, nivel: leerNivel(texto ?? ""), alergias, igual, avisos };
+  return { lado, nivel: leerNivel(texto ?? ""), alergias: al.valor, igual, avisos };
 }
 
 export const NOMBRES: Record<Critico, string> = { lado: "Lado", nivel: "Nivel", alergias: "Alergias", medicamentos: "Medicamentos", dosis: "Dosis" };
@@ -79,11 +147,20 @@ export function textos(v: Valores): Record<Critico, string> {
 
 export type Campo = { clave: Critico; nombre: string; valor: string; estado: "falta" | "por_confirmar" | "confirmado"; confirmadoPor: string | null; confirmadoEn: string | null };
 
-export function campos(v: Valores, conf: Record<string, Confirmacion>, aplicaLado: boolean): Campo[] {
+/**
+ * ¿Es cirugía de columna? Solo entonces se pide el nivel (L4-L5…). Por el nombre del paquete o del
+ * procedimiento; si no se sabe, no se pregunta (una hernia inguinal no tiene nivel).
+ */
+const COLUMNA = /\b(?:columna|lumbar\w*|cervical\w*|vertebr\w*|discectomi\w*|microdiscectomi\w*|hernia (?:de disco|discal)|discal|laminectomi\w*|laminotomi\w*|artrodesis|foraminotomi\w*|espondil\w*|raquid\w*|canal (?:lumbar )?estrecho|estenosis (?:de canal|lumbar|cervical|espinal)|cifoplasti\w*|vertebroplasti\w*|espinal|sacroiliac\w*|coccigectomi\w*)\b/;
+export function esColumna(nombres: Array<string | null | undefined>): boolean {
+  return nombres.some((n) => COLUMNA.test(sin(String(n ?? ""))));
+}
+
+export function campos(v: Valores, conf: Record<string, Confirmacion>, aplicaLado: boolean, aplicaNivel = true): Campo[] {
   const tx = textos(v);
   const claves: Critico[] = ["lado", "nivel", "alergias", "medicamentos", "dosis"];
   return claves
-    .filter((k) => k !== "dosis" || v.medicamentos.length > 0)
+    .filter((k) => (k !== "dosis" || v.medicamentos.length > 0) && (k !== "nivel" || aplicaNivel))
     .map((k) => {
       const valor = k === "lado" && !aplicaLado && !tx.lado ? "" : tx[k];
       const estado = estadoCritico(valor, conf[k]);
