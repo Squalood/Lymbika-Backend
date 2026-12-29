@@ -7,13 +7,19 @@
  * - `POST /operacion/solicitud-medico`: quien se registró desde la liga para médicos pide su
  *   alta. Crea una tarea para dirección (una por cuenta) y no da rol, ficha ni acceso a casos.
  *
- * Las dos van con `auth: false` y validan el JWT aquí (`usuarioDeSesion`), como
+ * - `GET /operacion/mi-entorno` (28-dic-2026, Dr. Parra: «lenta la entrada»): lo que el layout del
+ *   asistente leía en tres peticiones (`/cases` para saber si entra y su doctor, y `/users/me` dos
+ *   veces) en una sola. `acceso` = lo mismo que respondería `GET /cases` (el rol tiene `case.find`);
+ *   `doctorAsignado` y `vista` = lo mismo que su `meta.doctorAsignado` y `meta.vista`. No
+ *   trae datos de pacientes. Sin caché: cada petición lee la cuenta y el rol de esa sesión.
+ *
+ * Las tres van con `auth: false` y validan el JWT aquí (`usuarioDeSesion`), como
  * pos-admin/mis-permisos: así no hay que darle permisos nuevos al rol Authenticated.
  */
 
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { claveSolicitud, diagnosticarCuenta, usuarioDeSesion } from "../utils/acceso-medico";
-import { dirigeConFicha } from "../../case/utils/alcance";
+import { alcanceDe, dirigeConFicha } from "../../case/utils/alcance";
 import { crearTareaServidor } from "../utils/tareas";
 
 const USER = "plugin::users-permissions.user";
@@ -41,6 +47,42 @@ export default ({ strapi }: { strapi: any }) => {
       const e = await estadoDe(u);
       if (!e) return ctx.unauthorized("La sesión no es válida.");
       ctx.body = { data: e };
+    },
+
+    async miEntorno(ctx: any) {
+      const s = await usuarioDeSesion(strapi, ctx);
+      if (!s) return ctx.unauthorized("La sesión no es válida o ya venció.");
+      const u = await strapi.db.query(USER).findOne({
+        where: { id: s.id },
+        select: ["id", "username", "firstName", "lastName", "nivelEquipo", "areasTrabajo", "vistaMedico"],
+        populate: {
+          role: { select: ["id"] },
+          doctor: { select: ["documentId", "doctorName", "slug"] },
+          asisteA: { select: ["documentId", "doctorName"] },
+        },
+      });
+      if (!u) return ctx.unauthorized("La sesión no es válida.");
+      const permiso = u.role?.id
+        ? await strapi.db.query("plugin::users-permissions.permission").findOne({ where: { role: u.role.id, action: "api::case.case.find" }, select: ["id"] })
+        : null;
+      // Mismo alcance que `GET /cases` (dirección con ficha en su vista de dirección: sin doctor) y su
+      // `meta.vista` (solo dirección con ficha), para que «Atender como médico» siga igual.
+      const alcance = alcanceDe(u);
+      const vista = dirigeConFicha(u) ? { ficha: { documentId: u.doctor.documentId, doctorName: u.doctor.doctorName }, actual: u.vistaMedico ? "medico" : "direccion" } : null;
+      ctx.set("Cache-Control", "private, no-store");
+      ctx.body = {
+        data: {
+          acceso: permiso ? "ok" : "sin-permiso",
+          doctorAsignado: alcance ? { documentId: alcance.documentId, doctorName: alcance.doctorName, ...(alcance.asistente ? { asistente: true } : {}) } : null,
+          doctor: u.doctor?.documentId ? { documentId: u.doctor.documentId, doctorName: u.doctor.doctorName ?? null, slug: u.doctor.slug ?? null } : null,
+          username: u.username ?? null,
+          firstName: u.firstName ?? null,
+          lastName: u.lastName ?? null,
+          nivelEquipo: u.nivelEquipo ?? null,
+          areasTrabajo: Array.isArray(u.areasTrabajo) ? u.areasTrabajo : [],
+          vista,
+        },
+      };
     },
 
     /**
