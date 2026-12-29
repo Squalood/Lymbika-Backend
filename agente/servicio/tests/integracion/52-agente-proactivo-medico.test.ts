@@ -68,7 +68,8 @@ describe("prueba 52: agente proactivo del médico", () => {
     const d = await avisos(cirujano);
     expect(d).toMatchObject({ activo: true, perfil: "cirujano" });
     expect(d.avisos.length).toBeGreaterThan(0);
-    expect(d.avisos.length).toBeLessThanOrEqual(3);
+    // Máximo 3, más los urgentes por decidir (corrección del 28-dic-2026: lo urgente sale aunque ya haya 3).
+    expect(d.avisos.filter((a: any) => !a.urgente).length).toBeLessThanOrEqual(3);
     const cerca = delCaso(d.avisos, casoCerca);
     const lejos = delCaso(d.avisos, casoLejos);
     expect(cerca).toMatchObject({ estado: "propuesto", accion: "conseguir", requisito: "resonancia_lumbar" });
@@ -237,7 +238,8 @@ describe("prueba 52: agente proactivo del médico", () => {
     // El doctor A ya usó su cupo de hoy: un caso nuevo con algo faltante no genera un 4.º aviso hoy.
     const extra = await casoConPaquete("Paciente Sintético Extra", "6560005205", 5, "rx_dinamicas_lumbar");
     const d = await avisos(cirujano);
-    expect(d.avisos.length).toBeLessThanOrEqual(3);
+    // Máximo 3 sin contar urgentes por decidir (regla del 28-dic-2026); el extra (no urgente) no sale hoy.
+    expect(d.avisos.filter((a: any) => !a.urgente).length).toBeLessThanOrEqual(3);
     expect(delCaso(d.avisos, extra)).toBeUndefined();
   });
 });

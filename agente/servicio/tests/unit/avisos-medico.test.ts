@@ -71,6 +71,26 @@ describe("máximo 3 al día y orden", () => {
   });
 });
 
+describe("lo urgente sale aunque ya haya 3", () => {
+  it("con el cupo del día lleno, el urgente se crea igual y no gasta cupo", () => {
+    const ya = ["a", "b", "c"].map((k) => guardado(opKeyAviso("doc", k)));
+    const c = [cand("normal"), cand("urg", { urgente: true, prioridad: 3, cirugia: "2026-12-29" })];
+    expect(nuevosDeHoy(c, ya, "doc", hoy).map((x) => x.clave)).toEqual(["urg"]);
+    // Un urgente creado hoy no le quita lugar a los normales.
+    const conUrg = [guardado(opKeyAviso("doc", "u0"), { contenido: { urgente: true } }), ...ya.slice(0, 2)];
+    expect(nuevosDeHoy([cand("normal")], conUrg, "doc", hoy).map((x) => x.clave)).toEqual(["normal"]);
+    // Nunca dos veces la misma clave, urgente o no.
+    expect(nuevosDeHoy([cand("urg", { urgente: true })], [guardado(opKeyAviso("doc", "urg"))], "doc", hoy)).toEqual([]);
+  });
+  it("visibles: 3 normales más el urgente por decidir, el urgente primero", () => {
+    const l = [guardado("1", { estado: "terminado" }), guardado("2"), guardado("3"), guardado("4"), guardado("u", { contenido: { urgente: true } })];
+    expect(visibles(l, hoy).map((g) => g.documentId)).toEqual(["u", "1", "2", "3"]);
+    // Ya respondido (en curso) deja de saltarse el tope.
+    const enCurso = l.map((g) => (g.documentId === "u" ? { ...g, estado: "en_curso" as const } : g));
+    expect(visibles(enCurso, hoy)).toHaveLength(3);
+  });
+});
+
 describe("«Ahora no» y cirugía a 72 h", () => {
   it("hoy, mañana, pasado y a 3 días cuentan; a 4 días o ya pasada, no", () => {
     expect(cirugiaCercana("2026-12-28", hoy)).toBe(true);

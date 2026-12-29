@@ -19,6 +19,7 @@ import { doctorDelUsuario, filtroCasoDeDoctor, nombreDeUsuario, type DoctorAsign
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { contextoDeAsignacion, crearTareaServidor } from "../../operacion/utils/tareas";
 import { llamar } from "../utils/llamar";
+import { diaDe, preguntarRealizada, type Registro } from "../utils/cirugia-pasada";
 import {
   TIPO_AVISO,
   cirugiaCercana,
@@ -59,7 +60,7 @@ const corto = (nombre: string | null | undefined) => {
 export function fechaObjetivo(cirugia: string | null | undefined, hoy: string) {
   const normal = sumarDias(hoy, 2);
   if (!cirugia) return normal;
-  const antes = sumarDias(cirugia.slice(0, 10), -1);
+  const antes = sumarDias(diaDe(cirugia)!, -1);
   return antes < normal ? (antes > hoy ? antes : hoy) : normal;
 }
 
@@ -73,7 +74,7 @@ type Acceso = { userId: number; doctor: DoctorAsignado; slug: string | null; nom
  * «Sí, hazlo» se atienden uno tras otro; el segundo encuentra el aviso ya respondido.
  */
 const candados = new Map<string, Promise<unknown>>();
-async function enFila<T>(clave: string, fn: () => Promise<T>): Promise<T> {
+export async function enFila<T>(clave: string, fn: () => Promise<T>): Promise<T> {
   const previo = candados.get(clave) ?? Promise.resolve();
   const actual = previo.catch(() => undefined).then(fn);
   candados.set(clave, actual);
@@ -84,7 +85,7 @@ async function enFila<T>(clave: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-export default ({ strapi }) => {
+function motor(strapi: any) {
   async function acceso(ctx): Promise<Acceso | null | "apagado"> {
     const user = ctx.state.user;
     if (!user) {
@@ -124,7 +125,7 @@ export default ({ strapi }) => {
           process.env.NODE_ENV === "production" ? { isTest: { $ne: true } } : {},
         ],
       },
-      select: ["documentId", "caseNumber", "fullName", "surgeryDate"],
+      select: ["id", "documentId", "caseNumber", "fullName", "surgeryDate", "cirugiaRealizadaEn", "estado"],
       orderBy: [{ surgeryDate: "asc" }, { id: "desc" }],
       limit: MAX_CASOS_CIRUGIA,
     });
@@ -139,12 +140,40 @@ export default ({ strapi }) => {
         }
       }),
     );
-    return vistas.filter(Boolean).map((x: any) => ({ ...x, cirugia: x.caso.surgeryDate ? String(x.caso.surgeryDate).slice(0, 10) : null, hoy })) as Array<{ caso: any; vista: any; cirugia: string | null }>;
+    const out = vistas.filter(Boolean).map((x: any) => ({ ...x, cirugia: diaDe(x.caso.surgeryDate), pasada: false, preguntar: false })) as Array<{ caso: any; vista: any; cirugia: string | null; pasada: boolean; preguntar: boolean }>;
+    // Fecha pasada sin «realizada»: no es atraso, es una pregunta («¿Ya se realizó?»).
+    for (const x of out) {
+      if (!x.cirugia || x.cirugia >= hoy) continue;
+      x.pasada = true;
+      const registro = (await strapi.db.query("api::actividad.actividad").findMany({ where: { caso: x.caso.id, opKey: { $startsWith: `cirugia-realizada:${x.caso.documentId}:` } }, select: ["datos"], limit: 50 })).map((f: any) => f.datos as Registro);
+      x.preguntar = preguntarRealizada({ ...x.caso, registro }, hoy);
+    }
+    return out;
   }
 
   function candidatosCirugia(vistas: Awaited<ReturnType<typeof vistasDeCirugia>>, hoy: string): Candidato[] {
     const out: Candidato[] = [];
-    for (const { caso, vista, cirugia } of vistas) {
+    for (const { caso, vista, cirugia, pasada, preguntar } of vistas) {
+      if (pasada) {
+        if (preguntar)
+          out.push({
+            clave: `realizada:${caso.documentId}:${cirugia}`,
+            caso: caso.documentId,
+            folio: caso.caseNumber ?? null,
+            paciente: corto(caso.fullName),
+            texto: `¿Ya se realizó la cirugía de ${corto(caso.fullName)}?`,
+            detalle: `Estaba programada para el ${fechaCorta(cirugia!)}.`,
+            preparado: "Si ya se hizo, el caso pasa a seguimiento y te propongo cerrar lo que solo servía antes de operar.",
+            accion: { tipo: "realizada" },
+            href: rutaCirugia(caso.documentId),
+            cirugia,
+            prioridad: 3,
+            // La fecha ya pasó y el caso queda detenido hasta saberlo: sale aunque ya haya 3.
+            urgente: true,
+          });
+        // Sus requisitos no se avisan como atrasados mientras no se sepa si ya se operó.
+        continue;
+      }
       const reqs = (vista?.requisitos ?? []).filter((r: any) => r.aplica !== "no");
       const pendientes = reqs.filter((r: any) => r.estado !== "revisado" && r.estado !== "no_aplica");
       const cuando = cirugia ? `Cirugía el ${fechaCorta(cirugia)}.` : "Sin fecha de cirugía todavía.";
@@ -159,6 +188,7 @@ export default ({ strapi }) => {
             preparado: `Preparé: Lymbika lo consigue para el ${fechaCorta(fechaObjetivo(cirugia, hoy))} y te aviso cuando llegue.`,
             accion: { tipo: "conseguir", requisito: r.clave },
             prioridad: cirugiaCercana(cirugia, hoy) ? 3 : 2,
+            urgente: cirugiaCercana(cirugia, hoy),
           });
         } else if (r.estado === "recibido") {
           out.push({
@@ -169,6 +199,7 @@ export default ({ strapi }) => {
             preparado: "Te lo abro en su cirugía para que lo revises.",
             accion: { tipo: "abrir" },
             prioridad: cirugiaCercana(cirugia, hoy) ? 3 : 2,
+            urgente: cirugiaCercana(cirugia, hoy),
           });
         }
       }
@@ -216,7 +247,7 @@ export default ({ strapi }) => {
       if (!segs.length) continue;
       const s = segs[segs.length - 1];
       const mismo = (o: any) => (c.caso?.documentId && o.caso?.documentId === c.caso.documentId) || (normalizar(o.pacienteNombre) && normalizar(o.pacienteNombre) === normalizar(c.pacienteNombre));
-      const volvio = consultas.some((o: any) => o.documentId !== c.documentId && mismo(o) && String(o.fecha).slice(0, 10) >= String(c.fecha).slice(0, 10) && String(o.fecha) > String(c.fecha));
+      const volvio = consultas.some((o: any) => o.documentId !== c.documentId && mismo(o) && diaDe(o.fecha)! >= diaDe(c.fecha)! && String(o.fecha) > String(c.fecha));
       if (volvio) continue;
       out.push({
         clave: `seg:${c.documentId}:${s.fecha}`,
@@ -256,9 +287,9 @@ export default ({ strapi }) => {
       // Si él mismo lo atiende, no es un referido.
       if (c.selected_doctor?.documentId === a.doctor.documentId) continue;
       const base = { caso: c.documentId, folio: c.caseNumber ?? null, paciente: corto(c.fullName), href: rutaCaso(c.documentId), cirugia: null };
-      const desde = String(c.createdAt).slice(0, 10);
-      const cita = c.citaConsulta ? String(c.citaConsulta).slice(0, 10) : null;
-      const operado = c.cirugiaRealizadaEn ? String(c.cirugiaRealizadaEn).slice(0, 10) : null;
+      const desde = diaDe(c.createdAt)!;
+      const cita = diaDe(c.citaConsulta);
+      const operado = diaDe(c.cirugiaRealizadaEn);
       if (operado && operado >= sumarDias(hoy, -14) && operado <= hoy) {
         out.push({
           ...base,
@@ -354,12 +385,25 @@ export default ({ strapi }) => {
   }
 
   /** Pone al día cada aviso abierto con lo que pasó en el caso, la tarea o el estudio. */
-  async function actualizar(lista: AvisoGuardado[], candidatos: Map<string, Candidato>, vistas: Map<string, any>, a: Acceso, hoy: string) {
+  async function actualizar(lista: AvisoGuardado[], candidatos: Map<string, Candidato>, vistas: Map<string, any>, a: Acceso, hoy: string, pasadas: Set<string>) {
+    // Casos ya operados (o perdidos): lo de antes de operar ya no se avisa.
+    const deCirugia = [...new Set(lista.filter((g) => !g.respondidaEn && g.contenido?.caso && (g.contenido.requisito || g.contenido.accion?.tipo === "realizada")).map((g) => g.contenido.caso as string))];
+    const terminados = new Set<string>(
+      deCirugia.length
+        ? (await strapi.db.query(CASE).findMany({ where: { documentId: { $in: deCirugia }, $or: [{ cirugiaRealizadaEn: { $notNull: true } }, { estado: "closed_lost" }] }, select: ["documentId"] })).map((x: any) => x.documentId)
+        : [],
+    );
     for (const g of lista) {
       if (g.respondidaEn) continue;
       const c = g.contenido ?? {};
       const accion = c.accion?.tipo;
       const estado = g.estado as EstadoAviso | null;
+      if (terminados.has(c.caso) && (c.requisito || accion === "realizada")) {
+        await cerrar(g, "La cirugía ya se realizó.");
+        continue;
+      }
+      // Cirugía con fecha pasada sin registrar: nada de «Va retrasado» ni escalar; se pregunta antes.
+      const pasada = pasadas.has(c.caso) && accion !== "realizada";
       // Requisito de cirugía: su estado real sale de la vista del caso.
       if (c.requisito && c.caso) {
         const v = vistas.get(c.caso);
@@ -391,11 +435,11 @@ export default ({ strapi }) => {
         g.estado = "terminado";
         continue;
       }
-      if (g.tarea) await escalarRetraso(g, a, hoy);
+      if (g.tarea && !pasada) await escalarRetraso(g, a, hoy);
       // Propuesto que ya no hace falta (el dato cambió solo): se quita sin molestar.
       const sinTarea = !g.tarea && (estado === "propuesto" || estado === "cambiado" || estado === "ahora_no");
       const clave = String(g.opKey).split(":").slice(2).join(":");
-      if (sinTarea && !candidatos.has(clave) && accion !== "abrir") await cerrar(g, "Ya no hace falta.");
+      if (sinTarea && !pasada && !candidatos.has(clave) && accion !== "abrir") await cerrar(g, "Ya no hace falta.");
     }
   }
 
@@ -417,6 +461,7 @@ export default ({ strapi }) => {
       resultado: c.resultado ?? null,
       seguimiento: g.estado === "terminado" ? null : seguimiento,
       porEquipo: Boolean(c.porEquipo),
+      urgente: Boolean(c.urgente),
       /** Terminado por otro (asistente o Lymbika): pide «Ya lo revisé» en vez de «Entendido». */
       revisar: Boolean(c.revision) && g.estado === "terminado" && g.tarea?.estado === "hecha",
     };
@@ -434,8 +479,9 @@ export default ({ strapi }) => {
     const lista =
       perfil === "cirujano" ? candidatosCirugia(vistasLista, hoy) : perfil === "especialista" ? await candidatosClinico(a, hoy) : await candidatosGeneral(a, hoy);
     const candidatos = new Map(lista.map((c) => [c.clave, c]));
+    const pasadas = new Set(vistasLista.filter((x) => x.pasada).map((x) => x.caso.documentId as string));
     let previos = await guardados(a);
-    await actualizar(previos, candidatos, vistas, a, hoy);
+    await actualizar(previos, candidatos, vistas, a, hoy, pasadas);
     // Nuevos de hoy (máx. 3 al día, contando los ya creados hoy).
     for (const c of nuevosDeHoy(lista, previos, a.doctor.documentId, hoy)) {
       const req = c.requisito ? vistas.get(c.caso)?.requisitos?.find((r: any) => r.clave === c.requisito) : null;
@@ -458,7 +504,9 @@ export default ({ strapi }) => {
       }
     }
     previos = await guardados(a);
-    return { hoy, perfil, lista: previos };
+    // Mientras no se sepa si ya se operó, lo de antes de operar no sale (solo la pregunta).
+    const lista2 = previos.filter((g) => !(pasadas.has(g.contenido?.caso) && g.contenido?.accion?.tipo !== "realizada"));
+    return { hoy, perfil, lista: lista2 };
   }
 
   async function avisoPropio(a: Acceso, id: unknown) {
@@ -481,6 +529,8 @@ export default ({ strapi }) => {
     }
     const c = g.contenido ?? {};
     const accion = c.accion ?? {};
+    // «¿Ya se realizó?» tiene sus propias respuestas (POST /cirugia-realizada/:caso); aquí solo «Ahora no».
+    if (accion.tipo === "realizada" && r.accion !== "ahora_no") return ctx.badRequest("Responde con: Sí, ese día · Sí, otra fecha · Se reprogramó · Se canceló.");
 
     if (r.accion === "ahora_no") {
       let tarea: string | null = null;
@@ -559,7 +609,25 @@ export default ({ strapi }) => {
     ctx.body = { data: dto((await avisoPropio(a, g.documentId))!, hoy) };
   }
 
-  return {
+  /** Acceso del médico por su slug (para la tarea programada: no hay sesión). */
+  async function accesoPorSlug(slug: string): Promise<Acceso | null> {
+    const u = await strapi.db.query(USER).findOne({ where: { doctor: { slug: { $eqi: slug } }, blocked: { $ne: true } }, select: ["id"] });
+    if (!u) return null;
+    const doctor = await doctorDelUsuario(strapi, u.id);
+    if (!doctor || doctor.asistente) return null;
+    return { userId: u.id, doctor, slug, nombre: doctor.doctorName };
+  }
+
+  /** Una sola cuenta a la vez por médico (Inicio y la tarea programada): nada se calcula dos veces. */
+  const calcular = (a: Acceso) => enFila(`estado:${a.userId}`, () => estadoActual(a));
+
+  const acciones = {
+    /** Solo pruebas locales (`AGENTE_PROACTIVO_PRUEBAS=true`, nunca en producción): corre la tarea programada. */
+    async programado(ctx) {
+      if (process.env.NODE_ENV === "production" || process.env.AGENTE_PROACTIVO_PRUEBAS !== "true") return ctx.notFound();
+      ctx.body = { data: await avisosProgramados(strapi) };
+    },
+
     async listar(ctx) {
       const a = await acceso(ctx);
       if (!a) return;
@@ -567,7 +635,7 @@ export default ({ strapi }) => {
         ctx.body = { data: { activo: false, perfil: null, avisos: [] } };
         return;
       }
-      const { hoy, perfil, lista } = await estadoActual(a);
+      const { hoy, perfil, lista } = await calcular(a);
       const asistente = await asistenteDe(a);
       ctx.body = { data: { activo: true, perfil, hoy, asistente: asistente ? asistente.firstName || nombreDeUsuario(asistente) : null, avisos: visibles(lista, hoy).map((g) => dto(g, hoy)) } };
     },
@@ -617,4 +685,33 @@ export default ({ strapi }) => {
       ctx.body = { data: { cerrado: true } };
     },
   };
-};
+  return { acciones, accesoPorSlug, calcular };
+}
+
+export default ({ strapi }) => motor(strapi).acciones;
+
+/**
+ * Tarea programada (28-dic-2026): calcula avisos y retrasos de cada médico con el interruptor
+ * encendido, sin esperar a que abra Inicio. Usa la misma cuenta que Inicio (mismas claves únicas
+ * y el mismo candado), así que correrla varias veces no duplica avisos ni alertas.
+ */
+export async function avisosProgramados(strapi: any, valor = process.env.AGENTE_PROACTIVO_MEDICOS) {
+  const slugs = String(valor ?? "")
+    .split(",")
+    .map((x) => x.trim().toLowerCase())
+    .filter(Boolean);
+  const m = motor(strapi);
+  const out: Array<{ medico: string; avisos: number; error?: string }> = [];
+  for (const slug of [...new Set(slugs)]) {
+    try {
+      const a = await m.accesoPorSlug(slug);
+      if (!a || !interruptorActivo(slug, valor)) continue;
+      const { lista } = await m.calcular(a);
+      out.push({ medico: slug, avisos: lista.length });
+    } catch (error: any) {
+      strapi.log.warn(`[aviso-medico] programado ${slug}: ${error.message}`);
+      out.push({ medico: slug, avisos: 0, error: String(error?.message ?? error) });
+    }
+  }
+  return out;
+}

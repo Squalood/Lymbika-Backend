@@ -9,6 +9,8 @@ const escribir = { auth: { scope: ["api::case.case.update"] }, policies: [], mid
 export default {
   routes: [
     { method: "GET", path: "/avisos-medico", handler: "aviso-medico.listar", config: leer },
+    // Solo pruebas locales: corre la tarea programada (404 fuera de AGENTE_PROACTIVO_PRUEBAS=true).
+    { method: "POST", path: "/avisos-medico/programado", handler: "aviso-medico.programado", config: escribir },
     { method: "POST", path: "/avisos-medico/:id/responder", handler: "aviso-medico.responder", config: escribir },
     { method: "POST", path: "/avisos-medico/:id/revisado", handler: "aviso-medico.revisado", config: escribir },
     { method: "POST", path: "/avisos-medico/:id/enterado", handler: "aviso-medico.enterado", config: escribir },
