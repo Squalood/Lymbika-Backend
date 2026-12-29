@@ -1274,6 +1274,7 @@ export interface ApiCompraPosCompraPos extends Struct.CollectionTypeSchema {
       Schema.Attribute.Private;
     notas: Schema.Attribute.Text;
     operador: Schema.Attribute.String;
+    opKey: Schema.Attribute.String & Schema.Attribute.Private;
     proveedor: Schema.Attribute.Relation<
       'manyToOne',
       'api::proveedor.proveedor'

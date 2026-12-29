@@ -61,6 +61,10 @@
       "type": "relation",
       "relation": "manyToOne",
       "target": "api::pharmacy.pharmacy"
+    },
+    "opKey": {
+      "type": "string",
+      "private": true
     }
   }
 }
