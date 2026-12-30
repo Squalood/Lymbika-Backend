@@ -1,3 +1,7 @@
+import { revisarAlergias, sin } from '../../consulta/utils/alergias-receta';
+import { revisarCondiciones } from './condiciones';
+import { sustanciasDe } from './sustancias';
+
 /**
  * Reglas de seguridad del recomendador: qué producto se le puede sugerir a quién.
  *
@@ -12,6 +16,9 @@
  * Embarazo, lactancia y somnolencia se verifican sustancia por sustancia y se toma el caso
  * más restrictivo: un filtro de Strapi sobre la composición coincide si *alguna* sustancia lo
  * cumple, no todas (§6.2 de la guía).
+ *
+ * 30-dic-2026: lo que no se sabe tampoco pasa. Sin edad, o sin saber si hay embarazo o lactancia,
+ * un medicamento no es apto y el modelo tiene que preguntarlo (`datosQueFaltan`).
  */
 
 /** Interruptor por variable de entorno: acepta "true" con mayúsculas o espacios ("True ", "TRUE"). */
@@ -29,9 +36,34 @@ export interface Perfil {
   embarazo: boolean | null;
   lactancia: boolean | null;
   evitarSomnolencia: boolean | null;
+  sexo: 'hombre' | 'mujer' | null;
+  /** Vacías si no tiene o no lo ha dicho: el modelo lo pregunta, pero no es obligatorio contestar. */
+  alergias: string[];
+  enfermedades: string[];
+  medicamentosActuales: string[];
 }
 
-export const PERFIL_VACIO: Perfil = { edadMeses: null, embarazo: null, lactancia: null, evitarSomnolencia: null };
+export const PERFIL_VACIO: Perfil = {
+  edadMeses: null, embarazo: null, lactancia: null, evitarSomnolencia: null,
+  sexo: null, alergias: [], enfermedades: [], medicamentosActuales: [],
+};
+
+/** De 12 a 55 años se pregunta por embarazo y lactancia, salvo a hombres. */
+const EDAD_FERTIL_MESES = [144, 56 * 12];
+
+/** Lo que hay que preguntar antes de sugerir un medicamento a esta persona. */
+export function datosQueFaltan(perfil: Perfil): string[] {
+  const falta: string[] = [];
+  if (perfil.edadMeses === null) falta.push('edad de quien lo va a usar');
+  const edad = perfil.edadMeses;
+  const puedeEmbarazo = perfil.sexo !== 'hombre' && (edad === null || (edad >= EDAD_FERTIL_MESES[0] && edad < EDAD_FERTIL_MESES[1]));
+  const seSabe = perfil.embarazo === true || (perfil.embarazo !== null && perfil.lactancia !== null);
+  if (puedeEmbarazo && !seSabe) falta.push('si es mujer, si está embarazada o lactando');
+  return falta;
+}
+
+/** Lo que se toma o se absorbe: necesita los datos de la persona. Un termómetro o un jabón, no. */
+export const necesitaPerfil = (p: any) => ['medicamento', 'suplemento'].includes(p.tipoProducto);
 
 export interface Evaluacion {
   /** Se puede recomendar a este perfil. */
@@ -62,7 +94,30 @@ function compatibleCon(p: any, campo: 'embarazo' | 'lactancia'): boolean {
   return principios.every((pa: any) => pa[campo] === 'compatible');
 }
 
-export function evaluar(p: any, perfil: Perfil, opciones: { soloRevisadas: boolean }): Evaluacion {
+/** Inicio del motivo cuando solo faltan datos de la persona. */
+export const FALTA_PREGUNTAR = 'falta preguntar';
+
+export interface OpcionesReglas {
+  soloRevisadas: boolean;
+  /** Alergia a una marca → sus sustancias según el catálogo (lo arma catalogo.ts). */
+  sustanciasPorTermino?: Record<string, string[]>;
+}
+
+/** Motivo por el que choca con sus alergias, o null. «No pude comprobarlo» también descarta. */
+function motivoAlergia(p: any, alergias: string[], extra: Record<string, string[]> = {}): string | null {
+  const texto = alergias.join(', ');
+  const sustancias = sustanciasDe(p);
+  if (['dispositivoMedico', 'higienePersonal'].includes(p.tipoProducto)) {
+    // Lo que importa es el material (condones, guantes, vendas adhesivas), esté o no capturado.
+    const material = /latex|adhesiv|cinta|esparadrapo|metal|niquel/.test(sin(texto)) ? 'no pude comprobar el material por su alergia' : null;
+    if (material || !sustancias.length) return material;
+  }
+  const [r] = revisarAlergias(texto, [{ nombre: p.productName ?? '', producto: sustancias.length ? 'p' : null }], () => sustancias, extra);
+  if (r.estado === 'conflicto') return `choca con su alergia (${r.motivo})`;
+  return r.estado === 'no_pude' ? 'no pude comprobarlo contra su alergia' : null;
+}
+
+export function evaluar(p: any, perfil: Perfil, opciones: OpcionesReglas): Evaluacion {
   const motivos: string[] = [];
   const avisos: string[] = [];
   const revisada = fichaRevisada(p);
@@ -79,6 +134,20 @@ export function evaluar(p: any, perfil: Perfil, opciones: { soloRevisadas: boole
   }
 
   if (!((p.stock_central ?? 0) > 0)) motivos.push('sin existencia');
+
+  if (!(p.price > 0)) motivos.push('sin precio');
+
+  if (necesitaPerfil(p)) {
+    const falta = datosQueFaltan(perfil);
+    if (falta.length) motivos.push(`${FALTA_PREGUNTAR}: ${falta.join('; ')}`);
+    const c = revisarCondiciones(p, [...perfil.enfermedades, ...perfil.medicamentosActuales]);
+    motivos.push(...c.motivos);
+    avisos.push(...c.avisos);
+  }
+  if (perfil.alergias.length) {
+    const alergia = motivoAlergia(p, perfil.alergias, opciones.sustanciasPorTermino);
+    if (alergia) motivos.push(alergia);
+  }
 
   if (perfil.edadMeses !== null) {
     if (p.edadMinimaMeses != null && perfil.edadMeses < p.edadMinimaMeses) {

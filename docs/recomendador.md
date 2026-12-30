@@ -12,9 +12,11 @@ Cliente en lymbika.com (burbuja de chat del frontend)
    ▼
 Strapi (Render) · src/api/recomendador
    ├─ controllers/recomendador.ts   valida, límite por visitante, nunca guarda el texto
-   ├─ utils/chat.ts                 Claude Haiku 5.5 + 4 herramientas de solo lectura
+   ├─ utils/chat.ts                 Claude Haiku 5.5 + 5 herramientas de solo lectura
    ├─ utils/catalogo.ts             consultas al catálogo publicado
-   └─ utils/reglas.ts               reglas de seguridad (qué se puede sugerir a quién)
+   ├─ utils/reglas.ts               reglas de seguridad (qué se puede sugerir a quién)
+   ├─ utils/condiciones.ts          enfermedades y medicamentos actuales → qué evitar
+   └─ utils/sustancias.ts           sustancias de un producto y cuándo dos no van juntos
    ▼
 { respuesta: "texto", productos: [tarjetas con precio e imagen de Strapi] }
 ```
@@ -27,20 +29,24 @@ Strapi (Render) · src/api/recomendador
 | Herramienta | Qué hace |
 |---|---|
 | `buscar_candidatos` | Productos para 1–3 indicaciones, ya filtrados por las reglas y el perfil. Devuelve las señales de alarma y especialidades de cada indicación |
-| `buscar_producto` | Por nombre o sustancia; incluye los de receta marcados `apto=false` con el motivo |
+| `armar_kit` | De 2 a 5 necesidades: busca cada una por separado, elige la combinación que cubre más sin repetir sustancia, muestra las tarjetas (máx. 5) y dice qué quedó sin producto |
+| `buscar_producto` | Por palabras, sin importar acentos, dosis ni presentación («loratadina 10 mg tabletas»); primero lo que hay en existencia. Incluye los de receta marcados `apto=false` con el motivo |
 | `ficha_producto` | Sustancias (embarazo, lactancia, somnolencia, contraindicaciones, interacciones), modo de uso solo si se capturó del empaque |
-| `mostrar_productos` | Elige las tarjetas (máx. 4). **Solo acepta productos que pasaron las reglas en esa misma petición** |
+| `mostrar_productos` | Elige las tarjetas (máx. 4). **Solo acepta productos que pasaron las reglas en esa misma petición** y rechaza el que repita sustancia, o un segundo antiinflamatorio |
 
-El modelo nunca escribe precios ni enlaces: las tarjetas salen de Strapi.
+El modelo nunca escribe precios ni enlaces: las tarjetas salen de Strapi. Si nombra productos aptos y olvida mostrarlos, el servidor le pide elegir las tarjetas en una ronda extra.
 
 ## 2. Reglas de seguridad (en código, `utils/reglas.ts`)
 
 Un producto se puede sugerir solo si:
 
-- Está publicado, activo, **con existencia** (`stock_central > 0`) y tiene ficha.
+- Está publicado, activo, **con existencia** (`stock_central > 0`), con precio y con ficha.
 - No requiere receta: `conReceta` no es `true`, y si es `medicamento` tiene fracción **V o VI** (sin fracción no entra).
 - **Edad**: la persona tiene al menos `edadMinimaMeses`. Un medicamento sin edad mínima capturada no entra para menores de 12 años.
 - **Embarazo / lactancia**: todas sus sustancias marcadas `compatible`. Sin sustancias capturadas solo pasan dispositivos e higiene.
+- **Datos que faltan** (30-dic-2026): un medicamento o suplemento no es apto sin saber la edad ni, de 12 a 55 años y salvo hombres, si hay embarazo o lactancia. La herramienta responde `faltaPreguntar` y el modelo lo pregunta en un solo mensaje. Dispositivos e higiene no lo necesitan.
+- **Alergias**: se comparan por sustancia y familia con `revisarAlergias` (la misma función de la receta médica). «No pude comprobarlo» también descarta.
+- **Enfermedades y medicamentos que ya toma**: tabla en `utils/condiciones.ts`. Lo que no esté en la tabla no se adivina: no se sugiere ningún medicamento y se manda a consultar. Tabla con el visto bueno del Dr. Parra (30-dic-2026); cualquier cambio lo necesita de nuevo.
 - **Evitar somnolencia** (si la persona maneja o lo pide): ninguna sustancia con `causaSomnolencia`.
 
 **Fichas pendientes (decisión de Adrián, 2-dic-2026):** mientras no haya fichas revisadas, también se sugieren las `pendiente` generadas por IA; cada tarjeta trae `fichaRevisada` y el frontend muestra "ficha en revisión". Con `RECOMENDADOR_SOLO_REVISADAS=true` vuelve la regla estricta de §6.3 de la guía (ficha y todas sus sustancias revisadas). Conviene activarla en cuanto haya suficientes fichas revisadas.
@@ -49,7 +55,7 @@ El prompt además le pide al modelo:
 
 - No diagnosticar ni dar dosis propias.
 - Ante señales de alarma (dolor de pecho, dificultad para respirar, fiebre en bebé menor de 3 meses…, o las `senalesAlarma` de la indicación) no sugerir nada y mandar a urgencias o al médico.
-- Preguntar edad y embarazo/lactancia cuando cambian la recomendación.
+- Preguntar por alergias, enfermedades y medicamentos, y pasar a la herramienta lo que la persona haya dicho. El servidor solo puede revisar lo que el modelo le pasa.
 
 Eso depende del modelo; lo que filtran las reglas, no.
 
@@ -77,7 +83,8 @@ Con Haiku 5.5 un mensaje cuesta del orden de **US$0.0003–0.003** (medido con `
 ## 5. Pruebas
 
 ```bash
-npx tsc -p . && node scripts/probar-recomendador.js          # 15 casos
+npx tsc -p . && node scripts/probar-recomendador-reglas.js   # reglas, kits y búsqueda, sin modelo ni BD
+node scripts/probar-recomendador.js          # 26 casos con el modelo, 6 a la vez (~1 min)
 node scripts/probar-recomendador.js --solo 4,8 --ver           # algunos, con la respuesta completa
 ```
 
@@ -86,4 +93,5 @@ Corre contra la BD del `.env` local (Neon `dev-local`; se niega a correr contra 
 ## 6. Pendiente
 
 - Frontend hecho (`components/features/recomendador/`, se muestra con `NEXT_PUBLIC_RECOMENDADOR=true` en Amplify). Tarjeta compacta propia (ProductCard no cabe en el panel) con el mismo carrito.
+- Capturar la fracción sanitaria: en `dev-local` (30-dic-2026), 118 de 193 medicamentos con existencia y sin marca de receta no la tienen, así que el asistente no puede sugerirlos.
 - Revisar fichas para poder activar `RECOMENDADOR_SOLO_REVISADAS`.

@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { buscar, candidatos, ficha, indicaciones, resolverIndicaciones, tarjeta } from './catalogo';
+import { armarKit, buscar, candidatos, clave, ficha, indicaciones, resolverIndicaciones, tarjeta } from './catalogo';
 import { mesesDeAnios, type Perfil } from './reglas';
+import { choqueEntre } from './sustancias';
 
 /**
  * Conversación del recomendador con Claude (Messages API, ciclo de herramientas propio).
@@ -18,6 +19,7 @@ const MODELO = () => process.env.RECOMENDADOR_MODELO?.trim() || 'claude-haiku-5-
 const ESFUERZO = () => (process.env.RECOMENDADOR_ESFUERZO?.trim() || 'low') as 'low' | 'medium' | 'high';
 const MAX_RONDAS = 5;
 const MAX_TARJETAS = 4;
+const MAX_TARJETAS_KIT = 5;
 
 export interface MensajeChat {
   rol: 'usuario' | 'asistente';
@@ -38,25 +40,33 @@ export const RESPUESTA_SIN_TEXTO =
 
 // ── Herramientas ─────────────────────────────────────────────────────────────
 
+const LISTA = { type: 'array', items: { type: 'string' } } as const;
+const SI_NO = { type: 'string', enum: ['si', 'no', 'noSeSabe'] } as const;
+
 const PERFIL_SCHEMA = {
   type: 'object',
-  description: 'Lo que se sabe de quien lo va a usar. null si no se sabe; no lo inventes.',
+  description: 'Lo que ha dicho de quien lo va a usar, en toda la conversación. Lo que no haya dicho va como noSeSabe o null; no lo inventes.',
   properties: {
     edadAnios: { type: ['number', 'null'], description: 'Edad en años (bebés con decimales: 6 meses = 0.5).' },
-    embarazo: { type: ['boolean', 'null'] },
-    lactancia: { type: ['boolean', 'null'] },
-    evitarSomnolencia: { type: ['boolean', 'null'], description: 'true si dijo que maneja, trabaja o no quiere sueño.' },
+    sexo: { type: 'string', enum: ['hombre', 'mujer', 'noSeSabe'], description: 'Solo si lo dijo o se entiende ("mi esposo").' },
+    embarazo: SI_NO,
+    lactancia: SI_NO,
+    evitarSomnolencia: { ...SI_NO, description: '"si" cuando dijo que maneja, trabaja o no quiere sueño.' },
+    alergias: { ...LISTA, description: 'Medicamentos o materiales a los que es alérgico. Vacía si ninguno o no lo ha dicho.' },
+    enfermedades: { ...LISTA, description: 'Enfermedades que ya tenía (hipertensión, diabetes, gastritis…), NO la molestia de hoy. Vacía si ninguna o no lo ha dicho.' },
+    medicamentosActuales: { ...LISTA, description: 'Medicamentos que ya toma. Vacía si ninguno o no lo ha dicho.' },
   },
-  required: ['edadAnios', 'embarazo', 'lactancia', 'evitarSomnolencia'],
+  required: ['edadAnios', 'embarazo', 'lactancia', 'evitarSomnolencia', 'sexo', 'alergias', 'enfermedades', 'medicamentosActuales'],
   additionalProperties: false,
 } as const;
 
+// Las que llevan perfil van sin `strict`: con él, la API rechaza el conjunto ("compiled grammar is
+// too large"). `perfilDe` acepta variantes de formato y lo que falte cuenta como "no se sabe".
 const HERRAMIENTAS: Anthropic.Tool[] = [
   {
     name: 'buscar_candidatos',
     description:
       'Productos de venta libre del catálogo para 1 a 3 indicaciones, ya filtrados por las reglas de seguridad para el perfil (edad, embarazo, lactancia, somnolencia). Devuelve también las señales de alarma de cada indicación.',
-    strict: true,
     input_schema: {
       type: 'object',
       properties: {
@@ -72,10 +82,27 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
     } as any,
   },
   {
+    name: 'armar_kit',
+    description:
+      'Arma un kit o botiquín: un producto por necesidad, sin sustancias repetidas, y muestra sus tarjetas al cliente (no hace falta mostrar_productos). Dice qué necesidad quedó sin producto.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        necesidades: {
+          type: 'array',
+          items: { type: 'string' },
+          description: 'De 2 a 5 nombres EXACTOS de la lista de indicaciones, de la más a la menos importante.',
+        },
+        perfil: PERFIL_SCHEMA,
+      },
+      required: ['necesidades', 'perfil'],
+      additionalProperties: false,
+    } as any,
+  },
+  {
     name: 'buscar_producto',
     description:
       'Busca en el catálogo por nombre comercial o sustancia ("loratadina", "Tempra"). Incluye los que requieren receta, marcados apto=false con el motivo.',
-    strict: true,
     input_schema: {
       type: 'object',
       properties: { texto: { type: 'string' }, perfil: PERFIL_SCHEMA },
@@ -87,7 +114,6 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
     name: 'ficha_producto',
     description:
       'Ficha de un producto por su slug: sustancias con embarazo, lactancia, somnolencia, contraindicaciones, interacciones y efectos adversos; modo de uso solo si está capturado del empaque.',
-    strict: true,
     input_schema: {
       type: 'object',
       properties: { slug: { type: 'string' }, perfil: PERFIL_SCHEMA },
@@ -98,7 +124,7 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
   {
     name: 'mostrar_productos',
     description:
-      'Muestra al cliente las tarjetas (foto, precio, botón de compra) de 1 a 4 productos que vas a sugerir. Solo acepta slugs con apto=true que salieron de otra herramienta en esta misma respuesta.',
+      'Muestra al cliente las tarjetas (foto, precio, botón de compra) de 1 a 4 productos que vas a sugerir. Solo acepta slugs con apto=true que salieron de otra herramienta en esta misma respuesta, y rechaza el que repita sustancia con otro ya mostrado: ponlos por orden de preferencia.',
     strict: true,
     input_schema: {
       type: 'object',
@@ -111,12 +137,20 @@ const HERRAMIENTAS: Anthropic.Tool[] = [
 
 function perfilDe(entrada: any): Perfil {
   const p = entrada ?? {};
-  const bool = (v: unknown) => (typeof v === 'boolean' ? v : null);
+  const bool = (v: unknown) => (v === 'si' || v === 'sí' || v === true ? true : v === 'no' || v === false ? false : null);
+  // Una alergia mandada como texto suelto no se puede perder.
+  const lista = (v: unknown) =>
+    (Array.isArray(v) ? v : typeof v === 'string' && v.trim() && v !== 'noSeSabe' ? [v] : []).slice(0, 10).map((x) => String(x).slice(0, 80));
+  const edad = typeof p.edadAnios === 'string' && p.edadAnios.trim() ? Number(p.edadAnios) : p.edadAnios;
   return {
-    edadMeses: mesesDeAnios(p.edadAnios),
+    edadMeses: mesesDeAnios(edad),
     embarazo: bool(p.embarazo),
     lactancia: bool(p.lactancia),
     evitarSomnolencia: bool(p.evitarSomnolencia),
+    sexo: p.sexo === 'hombre' || p.sexo === 'mujer' ? p.sexo : null,
+    alergias: lista(p.alergias),
+    enfermedades: lista(p.enfermedades),
+    medicamentosActuales: lista(p.medicamentosActuales),
   };
 }
 
@@ -124,7 +158,34 @@ function perfilDe(entrada: any): Perfil {
 interface Turno {
   aptos: Map<string, any>;
   mostrar: string[];
+  esKit: boolean;
 }
+
+const AVISO_FALTA = 'Pregunta esto en un solo mensaje, junto con alergias, enfermedades y medicamentos que toma, antes de sugerir medicamentos.';
+const conFalta = (falta: string[]) => (falta.length ? { faltaPreguntar: falta, siguiente: AVISO_FALTA } : {});
+
+/** Suma tarjetas en orden, sin las que chocan con otra ya mostrada. Devuelve las que no entraron. */
+function agregarTarjetas(slugs: string[], turno: Turno) {
+  const tope = turno.esKit ? MAX_TARJETAS_KIT : MAX_TARJETAS;
+  const rechazados: { slug: string; motivo: string }[] = [];
+  for (const slug of slugs) {
+    const p = turno.aptos.get(slug);
+    if (!p) rechazados.push({ slug, motivo: 'no salió con apto=true en una búsqueda de esta respuesta' });
+    else if (!turno.mostrar.includes(slug)) {
+      const choque = turno.mostrar.map((s) => choqueEntre(turno.aptos.get(s), p)).find(Boolean);
+      if (choque) rechazados.push({ slug, motivo: `no va junto con otro ya mostrado: ${choque}` });
+      else if (turno.mostrar.length >= tope) rechazados.push({ slug, motivo: `máximo ${tope} tarjetas` });
+      else turno.mostrar.push(slug);
+    }
+  }
+  return rechazados.length ? { rechazados, nota: 'No menciones los rechazados en tu respuesta.' } : {};
+}
+
+const datosIndicacion = (i: { nombre: string; senalesAlarma: string | null; especialidades: string[] }) => ({
+  nombre: i.nombre,
+  senalesAlarma: i.senalesAlarma,
+  especialidades: i.especialidades,
+});
 
 async function ejecutar(nombre: string, entrada: any, turno: Turno): Promise<unknown> {
   const anotar = (productos: any[]) => { for (const p of productos) if (p.slug) turno.aptos.set(p.slug, p); };
@@ -136,14 +197,11 @@ async function ejecutar(nombre: string, entrada: any, turno: Turno): Promise<unk
       if (!encontradas.length) {
         return { error: 'Ninguna indicación coincide con la lista del sistema. Usa nombres exactos.', noEncontradas };
       }
-      const r = await candidatos(encontradas.map((i) => i.documentId), perfilDe(entrada?.perfil));
+      const r = await candidatos(encontradas.map((i) => i.documentId), perfilDe(entrada?.perfil), encontradas.map((i) => i.nombre));
       anotar(r.aptos);
       return {
-        indicaciones: encontradas.map((i) => ({
-          nombre: i.nombre,
-          senalesAlarma: i.senalesAlarma,
-          especialidades: i.especialidades,
-        })),
+        ...conFalta(r.faltaPreguntar),
+        indicaciones: encontradas.map(datosIndicacion),
         ...(noEncontradas.length ? { noEncontradas } : {}),
         productos: r.productos,
         ...(Object.keys(r.descartados).length ? { descartadosPorMotivo: r.descartados } : {}),
@@ -152,7 +210,27 @@ async function ejecutar(nombre: string, entrada: any, turno: Turno): Promise<unk
     case 'buscar_producto': {
       const r = await buscar(String(entrada?.texto ?? ''), perfilDe(entrada?.perfil));
       anotar(r.aptos);
-      return { productos: r.productos };
+      return { ...conFalta(r.faltaPreguntar), productos: r.productos };
+    }
+    case 'armar_kit': {
+      const nombres = Array.isArray(entrada?.necesidades) ? entrada.necesidades.slice(0, 5).map(String) : [];
+      const { encontradas, noEncontradas } = await resolverIndicaciones(nombres);
+      if (!encontradas.length) {
+        return { error: 'Ninguna necesidad coincide con la lista del sistema. Usa nombres exactos.', noEncontradas };
+      }
+      const r = await armarKit(encontradas, perfilDe(entrada?.perfil));
+      anotar(r.kit);
+      turno.esKit = true;
+      // Si lo llama otra vez para completar, se suma a lo que ya había: antes borraba el primer kit.
+      const agregados = agregarTarjetas(r.kit.map((p) => p.slug), turno);
+      return {
+        ...conFalta(r.faltaPreguntar),
+        indicaciones: encontradas.map(datosIndicacion),
+        ...(noEncontradas.length ? { noEncontradas } : {}),
+        kitMostrado: r.productos.filter((p) => turno.mostrar.includes(p.slug)),
+        ...agregados,
+        ...(r.sinProducto.length ? { sinProducto: r.sinProducto } : {}),
+      };
     }
     case 'ficha_producto': {
       const { apto, ...resto } = await ficha(String(entrada?.slug ?? ''), perfilDe(entrada?.perfil)) as any;
@@ -161,16 +239,7 @@ async function ejecutar(nombre: string, entrada: any, turno: Turno): Promise<unk
     }
     case 'mostrar_productos': {
       const pedidos: string[] = Array.isArray(entrada?.slugs) ? entrada.slugs.map(String) : [];
-      const aceptados = pedidos.filter((s) => turno.aptos.has(s) && !turno.mostrar.includes(s));
-      const rechazados = pedidos.filter((s) => !turno.aptos.has(s));
-      turno.mostrar.push(...aceptados);
-      turno.mostrar.splice(MAX_TARJETAS);
-      return {
-        mostrados: turno.mostrar,
-        ...(rechazados.length
-          ? { rechazados, motivo: 'Solo se muestran productos con apto=true de una búsqueda hecha en esta respuesta.' }
-          : {}),
-      };
+      return { mostrados: turno.mostrar, ...agregarTarjetas(pedidos, turno) };
     }
     default:
       return { error: `Herramienta desconocida: ${nombre}` };
@@ -197,12 +266,23 @@ async function sistema(): Promise<string> {
 Si la persona describe algo grave (dolor de pecho, dificultad para respirar, desmayo, convulsiones, confusión, sangrado abundante, hinchazón de cara o garganta, fiebre en bebé menor de 3 meses, fiebre de más de 3 días, dolor muy intenso, ideas de hacerse daño) o alguna "senalesAlarma" de la indicación: NO sugieras productos. Dile con claridad que acuda a urgencias o llame al 911, o que consulte a un médico pronto, según la gravedad. Si la indicación trae especialidades, menciona con qué especialista.
 
 ## Cómo trabajas
-1. Entiende la molestia. Si falta algo que cambia la recomendación, pregunta antes, en una sola pregunta corta: para quién es y su edad (siempre que puede ser un niño), y si está embarazada o lactando cuando es mujer adulta y vas a sugerir un medicamento.
+1. Entiende la molestia. Antes de sugerir algo que se toma o se unta necesitas la edad de quien lo va a usar y, si puede ser mujer de 12 a 55 años, si está embarazada o lactando. Si falta, pregúntalo todo en UN solo mensaje corto y, de paso, si tiene alergias, alguna enfermedad o toma medicamentos. No repitas esa pregunta: si no contestó lo de alergias, enfermedades o medicamentos, sigue adelante con la lista vacía. Si solo dijo que es adulto, usa 30 años. Un "no" a "¿embarazada o lactando?" vale para las dos.
 2. Elige de la lista de abajo las indicaciones que correspondan (nombres exactos) y llama a buscar_candidatos con el perfil. Si ninguna corresponde, dilo y sugiere consultar a un médico o preguntar en la farmacia.
+   Pasa en el perfil TODO lo que haya dicho en la conversación (alergias, enfermedades, medicamentos), también en mensajes anteriores. Si una herramienta devuelve "faltaPreguntar", pregunta eso y no sugieras medicamentos todavía.
 3. Sugiere 1 a 3 productos con apto=true y llama a mostrar_productos con sus slugs. En el texto di para qué sirve cada uno en una línea, sin precios.
 4. Menciona sus "avisos" (por ejemplo, que puede dar sueño), y solo esos: no agregues efectos o advertencias que no vengan en los resultados. Si alguno dice "ficha en revisión por el farmacéutico", agrega una sola vez: "Algunas fichas están en revisión por nuestro farmacéutico; confirma con el empaque."
 5. Si no hay productos aptos, explica el motivo general ("para su edad no tengo una opción segura en línea") y sugiere consultar a un médico o farmacéutico.
-6. Para dudas de un producto usa buscar_producto y ficha_producto.
+   Si el motivo es una alergia, enfermedad o medicamento que toma, dilo y mándalo con su médico o con el farmacéutico.
+6. Para dudas de un producto usa buscar_producto y ficha_producto. Responde la duda aunque falten datos de la persona; esos solo hacen falta para mostrar la tarjeta.
+
+## Kits y botiquines
+Si pide un kit o botiquín, usa armar_kit (no buscar_candidatos) con 2 a 5 necesidades de la lista. Primero junta los datos del paso 1; un botiquín de casa sin decir para quién se arma para un adulto: pregunta edades si hay niños. Guía, ajústala a lo que pida:
+- Gripa: síntomas de resfriado, tos, dolor de garganta, congestión nasal, medición de temperatura.
+- Botiquín de casa: heridas menores, dolor de cabeza, medición de temperatura, vendaje y compresión, diarrea o acidez.
+- Viaje: mareo por movimiento, diarrea, dolor de cabeza, acidez, heridas menores.
+- Estómago: acidez, diarrea, náuseas y vómito, cólico abdominal, deshidratación.
+- Niños: fiebre, medición de temperatura, heridas menores, deshidratación, rozaduras si es bebé.
+En la respuesta di para qué va cada producto del kit y qué quedó sin producto ("sinProducto"), sin inventar un sustituto.
 
 ## Formato
 No escribas nada antes ni entre las llamadas a herramientas ("voy a buscar…"): escribe tu respuesta completa una sola vez, al final. Máximo unas 120 palabras. Párrafos cortos y, si hace falta, viñetas con "- ". Puedes usar **negritas** para nombres de productos o para "llama al 911". Sin títulos, tablas ni enlaces.
@@ -225,6 +305,31 @@ function clienteAnthropic() {
   return cliente;
 }
 
+const palabrasDe = (t: string) => new Set(t.toLowerCase().match(/[a-záéíóúüñ0-9]{4,}/g) ?? []);
+
+/**
+ * Une el texto de una ronda con lo anterior. El modelo a veces reparte la respuesta y a veces la
+ * escribe completa dos veces; si la nueva repite casi todo lo anterior, la sustituye.
+ */
+export function unirTexto(antes: string, nuevo: string): string {
+  if (!antes || !nuevo) return antes || nuevo;
+  const a = palabrasDe(antes);
+  const b = palabrasDe(nuevo);
+  const comunes = [...a].filter((w) => b.has(w)).length;
+  if (comunes >= a.size * 0.6) return nuevo;
+  if (comunes >= b.size * 0.8) return antes;
+  return `${antes}\n\n${nuevo}`;
+}
+
+/** Productos aptos que el texto nombra (por la primera palabra de su nombre comercial). */
+export function nombrados(texto: string, aptos: any[]): any[] {
+  const dichas = new Set(clave(texto.replace(/[^\p{L}\p{N}]+/gu, '|')).split('|'));
+  return aptos.filter((p) => {
+    const marca = clave(String(p.productName ?? '').trim().split(/[^\p{L}\p{N}]+/u)[0] ?? '');
+    return marca.length >= 4 && dichas.has(marca);
+  });
+}
+
 export async function conversar(historial: MensajeChat[]): Promise<RespuestaChat> {
   const client = clienteAnthropic();
   const modelo = MODELO();
@@ -234,9 +339,10 @@ export async function conversar(historial: MensajeChat[]): Promise<RespuestaChat
     content: m.texto,
   }));
 
-  const turno: Turno = { aptos: new Map(), mostrar: [] };
+  const turno: Turno = { aptos: new Map(), mostrar: [], esKit: false };
   const uso: RespuestaChat['uso'] = { modelo, rondas: 0, entrada: 0, salida: 0, cacheLeida: 0, herramientas: [] };
   let respuesta = '';
+  let pedirTarjetas = false;
 
   for (let ronda = 0; ronda < MAX_RONDAS; ronda++) {
     const r = await client.messages.create({
@@ -247,6 +353,7 @@ export async function conversar(historial: MensajeChat[]): Promise<RespuestaChat
       tools: HERRAMIENTAS,
       output_config: { effort: ESFUERZO() },
       messages,
+      ...(pedirTarjetas ? { tool_choice: { type: 'tool' as const, name: 'mostrar_productos' } } : {}),
     });
     uso.rondas++;
     uso.entrada += r.usage.input_tokens + (r.usage.cache_creation_input_tokens ?? 0);
@@ -265,9 +372,24 @@ export async function conversar(historial: MensajeChat[]): Promise<RespuestaChat
     // El modelo a veces reparte la respuesta entre rondas (la lista junto con la llamada a
     // mostrar_productos y los avisos en la ronda final): se une el texto de todas, en orden.
     const textoRonda = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('\n').trim();
-    if (textoRonda) respuesta = respuesta ? `${respuesta}\n\n${textoRonda}` : textoRonda;
+    if (!pedirTarjetas) respuesta = unirTexto(respuesta, textoRonda);
     const llamadas = r.content.filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
-    if (r.stop_reason !== 'tool_use' || !llamadas.length) break;
+    if (pedirTarjetas) {
+      // Solo se aceptan los que la respuesta nombra; el texto ya está escrito.
+      const slugs = llamadas.flatMap((b) => (Array.isArray((b.input as any)?.slugs) ? (b.input as any).slugs.map(String) : []));
+      const dichos = new Set(nombrados(respuesta, [...turno.aptos.values()]).map((p) => p.slug));
+      agregarTarjetas(slugs.filter((s: string) => dichos.has(s)), turno);
+      uso.herramientas.push('mostrar_productos');
+      break;
+    }
+    if (r.stop_reason !== 'tool_use' || !llamadas.length) {
+      // A veces recomienda productos en el texto y olvida las tarjetas: se le pide que las elija.
+      if (r.stop_reason !== 'end_turn' || turno.mostrar.length || !nombrados(respuesta, [...turno.aptos.values()]).length) break;
+      pedirTarjetas = true;
+      messages.push({ role: 'assistant', content: r.content });
+      messages.push({ role: 'user', content: 'Aviso del sistema: tu respuesta nombra productos sin tarjeta. Llama a mostrar_productos con los que recomendaste; si solo los mencionaste sin recomendarlos, con la lista vacía.' });
+      continue;
+    }
 
     // Se devuelve el contenido completo (incluidos los bloques de pensamiento) tal cual.
     messages.push({ role: 'assistant', content: r.content });

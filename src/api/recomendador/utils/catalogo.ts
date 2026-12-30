@@ -1,4 +1,7 @@
-import { encendido, evaluar, fichaRevisada, PERFIL_VACIO, textoEdad, TIPOS_NO_MEDICAMENTO, FRACCIONES_VENTA_LIBRE, type Perfil } from './reglas';
+import { leerAlergenos, sin } from '../../consulta/utils/alergias-receta';
+import { datosQueFaltan, encendido, evaluar, FALTA_PREGUNTAR, fichaRevisada, textoEdad, TIPOS_NO_MEDICAMENTO, FRACCIONES_VENTA_LIBRE, type OpcionesReglas, type Perfil } from './reglas';
+import { sinRegla } from './condiciones';
+import { choqueEntre, sustanciasDe } from './sustancias';
 
 /**
  * Lectura del catálogo para el recomendador. Todo con el Document Service y solo lo
@@ -120,7 +123,8 @@ export function tarjeta(p: any) {
  * inactivo, sin ficha); `evaluar` vuelve a revisar todo y aplica lo que depende de la persona.
  * Regresa los aptos (máx. 8, primero los revisados) y cuántos se descartaron por qué.
  */
-export async function candidatos(ids: string[], perfil: Perfil) {
+export async function candidatos(ids: string[], perfilDicho: Perfil, molestias: string[] = []) {
+  const perfil = sinMolestiaActual(perfilDicho, molestias);
   const filas = await strapi.documents(UID).findMany({
     status: 'published',
     fields: CAMPOS as any,
@@ -143,7 +147,7 @@ export async function candidatos(ids: string[], perfil: Perfil) {
     limit: 200,
   });
 
-  const opciones = { soloRevisadas: soloRevisadas() };
+  const opciones = await opcionesPara(perfil);
   const aptos: any[] = [];
   const descartados: Record<string, number> = {};
   for (const p of filas as any[]) {
@@ -157,25 +161,169 @@ export async function candidatos(ids: string[], perfil: Perfil) {
     productos: elegidos.map(({ p, ev }) => resumen(p, ev)),
     aptos: elegidos.map(({ p }) => p),
     descartados,
+    faltaPreguntar: Object.keys(descartados).some((m) => m.startsWith(FALTA_PREGUNTAR)) ? datosQueFaltan(perfil) : [],
   };
+}
+
+/**
+ * El modelo a veces pone la molestia de hoy («gripa») como enfermedad. Si la tabla no la conoce y es
+ * justo lo que se está buscando, no cuenta; las que sí conoce (gastritis) siguen contando.
+ */
+function sinMolestiaActual(perfil: Perfil, molestias: string[]): Perfil {
+  if (!perfil.enfermedades.length || !molestias.length) return perfil;
+  const actuales = new Set(molestias.map(clave));
+  const desconocidas = new Set(sinRegla(perfil.enfermedades));
+  return { ...perfil, enfermedades: perfil.enfermedades.filter((e) => !(desconocidas.has(sin(e).trim()) && actuales.has(clave(e)))) };
+}
+
+/** Reglas para este perfil. Una alergia a una marca («Voltaren») se traduce por el catálogo. */
+async function opcionesPara(perfil: Perfil): Promise<OpcionesReglas> {
+  const sustanciasPorTermino: Record<string, string[]> = {};
+  if (perfil.alergias.length) {
+    const { terminos } = leerAlergenos(perfil.alergias.join(', '));
+    const catalogo = terminos.length ? await indice() : [];
+    for (const t of terminos.slice(0, 6)) {
+      const k = clave(t);
+      const subs = catalogo.filter((p) => clave(p.nombre).includes(k)).slice(0, 5).flatMap((p) => p.sustancias);
+      sustanciasPorTermino[t] = [...new Set(subs)].filter((s) => sin(s) !== t);
+    }
+  }
+  return { soloRevisadas: soloRevisadas(), sustanciasPorTermino };
+}
+
+// ── Búsqueda por nombre ──────────────────────────────────────────────────────
+
+interface Entrada { documentId: string; nombre: string; sustancias: string[]; texto: string; pegado: string }
+
+/**
+ * Índice en memoria del catálogo activo (nombre, sal, sustancias y sus sinónimos), sin acentos: en
+ * Postgres «acetilsalicilico» no encuentra «acetilsalicílico». Existencia y precio no van aquí: se
+ * leen al momento con los productos encontrados.
+ */
+let cacheIndice: { hasta: number; lista: Promise<Entrada[]> } | null = null;
+
+function indice(): Promise<Entrada[]> {
+  if (cacheIndice && cacheIndice.hasta > Date.now()) return cacheIndice.lista;
+  const lista = leerIndice();
+  cacheIndice = { hasta: Date.now() + 10 * 60_000, lista };
+  lista.catch(() => { cacheIndice = null; });
+  return lista;
+}
+
+async function leerIndice(): Promise<Entrada[]> {
+  const filas = await strapi.documents(UID).findMany({
+    status: 'published',
+    fields: ['productName', 'sal'] as any,
+    populate: { composicion: { populate: { principioActivo: { fields: ['nombre', 'sinonimos'] } } } } as any,
+    filters: { active: true } as any,
+    limit: 10_000,
+  });
+  return (filas as any[]).map((p) => {
+    const sinonimos = (p.composicion ?? []).map((c: any) => `${c.principioActivo?.nombre ?? ''} ${c.principioActivo?.sinonimos ?? ''}`);
+    const texto = sin([p.productName, p.sal, ...sinonimos].filter(Boolean).join(' '));
+    return { documentId: p.documentId, nombre: sin(p.productName).trim(), sustancias: sustanciasDe(p), texto, pegado: texto.replace(/\s+/g, '') };
+  });
+}
+
+const PRESENTACION = new Set((
+  'mg g gr mcg ml ui l tableta tabletas tab tabs pastilla pastillas capsula capsulas cap caps jarabe suspension solucion ' +
+  'gotas crema gel pomada unguento sobre sobres caja frasco pieza piezas pza con de del la el los las para sin y o un una ' +
+  'en quiero busco tienes tienen medicamento medicina producto generico'
+).split(' '));
+
+/** Separa lo que identifica al producto («loratadina») de la dosis y presentación («10 mg tabletas»). */
+export function partesDeBusqueda(texto: string) {
+  const t = sin(texto).slice(0, 80);
+  const dosis = [...t.matchAll(/(\d+(?:[.,]\d+)?)\s*(mg|mcg|ml|g|ui|%)/g)].map((m) => m[1].replace(',', '.') + m[2]);
+  const todas = t.replace(/\d+(?:[.,]\d+)?\s*(?:mg|mcg|ml|g|ui|%)/g, ' ').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
+  const detalles = todas.filter((w) => PRESENTACION.has(w) && w.length > 3);
+  return { palabras: todas.filter((w) => !PRESENTACION.has(w) && (w.length > 1 || /\d/.test(w))), dosis, detalles };
+}
+
+/** Los que más se parecen. Si ninguno tiene todas las palabras, los que tengan alguna de 4 letras o más. */
+export function ordenarBusqueda(lista: Entrada[], texto: string, max = 20): { e: Entrada; puntos: number }[] {
+  const { palabras, dosis, detalles } = partesDeBusqueda(texto);
+  if (!palabras.some((w) => w.length >= 3)) return [];
+  const largas = palabras.filter((w) => w.length >= 4);
+  const conTodas = lista.filter((e) => palabras.every((w) => e.texto.includes(w)));
+  const base = conTodas.length ? conTodas : lista.filter((e) => largas.some((w) => e.texto.includes(w)));
+  return base.map((e) => {
+    let puntos = palabras.filter((w) => e.texto.includes(w)).length * 10;
+    if (e.nombre.startsWith(palabras[0])) puntos += 6;
+    else if (palabras.some((w) => e.nombre.includes(w))) puntos += 3;
+    if (e.sustancias.length === 1) puntos += 1; // el de una sola sustancia antes que el combinado
+    puntos += dosis.filter((d) => new RegExp(`(?<![\\d.])${d.replace('.', '\\.')}`).test(e.pegado)).length * 2;
+    puntos += detalles.filter((w) => e.texto.includes(w.replace(/s$/, ''))).length;
+    return { e, puntos };
+  }).sort((a, b) => b.puntos - a.puntos || a.e.nombre.localeCompare(b.e.nombre)).slice(0, max);
 }
 
 /** Búsqueda por nombre o sustancia (incluye los que requieren receta, marcados como no aptos). */
 export async function buscar(texto: string, perfil: Perfil) {
-  const t = texto.trim().slice(0, 80);
-  if (t.length < 3) return { productos: [], aptos: [] };
+  const hallados = ordenarBusqueda(await indice(), texto);
+  if (!hallados.length) return { productos: [], aptos: [], faltaPreguntar: [] };
   const filas = await strapi.documents(UID).findMany({
     status: 'published',
     fields: CAMPOS as any,
     populate: POPULATE,
-    filters: { active: true, $or: [{ productName: { $containsi: t } }, { sal: { $containsi: t } }] } as any,
-    limit: 6,
+    filters: { active: true, documentId: { $in: hallados.map(({ e }) => e.documentId) } } as any,
+    limit: hallados.length,
   });
-  const opciones = { soloRevisadas: soloRevisadas() };
-  const evaluados = (filas as any[]).map((p) => ({ p, ev: evaluar(p, perfil, opciones) }));
+  const puntos = new Map(hallados.map(({ e, puntos: n }) => [e.documentId, n]));
+  const valor = (p: any) => (puntos.get(p.documentId) ?? 0) + (p.stock_central > 0 && p.price > 0 ? 5 : 0);
+  const opciones = await opcionesPara(perfil);
+  const evaluados = (filas as any[]).sort((a, b) => valor(b) - valor(a)).slice(0, 6).map((p) => ({ p, ev: evaluar(p, perfil, opciones) }));
   return {
     productos: evaluados.map(({ p, ev }) => resumen(p, ev)),
     aptos: evaluados.filter(({ ev }) => ev.apto).map(({ p }) => p),
+    faltaPreguntar: evaluados.some(({ ev }) => ev.motivos.length === 1 && ev.motivos[0].startsWith(FALTA_PREGUNTAR)) ? datosQueFaltan(perfil) : [],
+  };
+}
+
+// ── Kits ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Un producto por necesidad, sin sustancias repetidas ni dos antiinflamatorios. Prueba las
+ * combinaciones y se queda con la que cubre más necesidades (y, a igualdad, los primeros de cada
+ * lista). Un producto puede cubrir dos: un antigripal ya trae para la fiebre.
+ */
+export function combinarKit(opciones: any[][]): (any | null)[] {
+  let mejor: { cubre: number; costo: number; elegidos: (any | null)[] } = { cubre: -1, costo: 0, elegidos: [] };
+  const probar = (i: number, elegidos: (any | null)[], costo: number) => {
+    if (i === opciones.length) {
+      const cubre = elegidos.filter(Boolean).length;
+      if (cubre > mejor.cubre || (cubre === mejor.cubre && costo < mejor.costo)) mejor = { cubre, costo, elegidos };
+      return;
+    }
+    opciones[i].slice(0, 6).forEach((p, lugar) => {
+      const yaVa = elegidos.some((e) => e?.slug === p.slug);
+      if (yaVa || !elegidos.some((e) => e && choqueEntre(e, p))) probar(i + 1, [...elegidos, p], costo + lugar);
+    });
+    probar(i + 1, [...elegidos, null], costo);
+  };
+  probar(0, [], 0);
+  return mejor.elegidos;
+}
+
+export async function armarKit(necesidades: Indicacion[], perfil: Perfil) {
+  const nombres = necesidades.map((n) => n.nombre);
+  const porNecesidad = await Promise.all(necesidades.map((n) => candidatos([n.documentId], perfil, nombres)));
+  const faltaPreguntar = [...new Set(porNecesidad.flatMap((c) => c.faltaPreguntar))];
+  if (faltaPreguntar.length) return { faltaPreguntar, productos: [], kit: [], sinProducto: [] };
+
+  const elegidos = combinarKit(porNecesidad.map((c) => c.aptos));
+  const kit = [...new Map(elegidos.filter(Boolean).map((p) => [p.slug, p])).values()];
+  return {
+    faltaPreguntar,
+    kit,
+    productos: kit.map((p) => ({
+      ...porNecesidad.flatMap((c) => c.productos).find((r) => r.slug === p.slug)!,
+      cubre: nombres.filter((_, i) => elegidos[i]?.slug === p.slug),
+    })),
+    sinProducto: nombres.flatMap((necesidad, i) => (elegidos[i] ? [] : [{
+      necesidad,
+      motivos: porNecesidad[i].aptos.length ? ['repetiría una sustancia del kit'] : Object.keys(porNecesidad[i].descartados),
+    }])),
   };
 }
 
@@ -206,7 +354,7 @@ export async function ficha(slug: string, perfil: Perfil) {
     },
   });
   if (!p) return { error: 'No encontré ese producto' };
-  const ev = evaluar(p, perfil ?? PERFIL_VACIO, { soloRevisadas: soloRevisadas() });
+  const ev = evaluar(p, perfil, await opcionesPara(perfil));
   return {
     producto: resumen(p, ev),
     // Solo si viene del empaque o del instructivo: el pre-llenado con IA nunca la llena.
