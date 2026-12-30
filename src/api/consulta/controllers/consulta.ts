@@ -44,8 +44,9 @@ import {
   frecuentesDeRecetas,
   recetasPorDiagnostico,
 } from "../utils/consulta";
-import { estructurarDictado } from "../utils/dictado";
+import { estructurarCirugia, estructurarDictado } from "../utils/dictado";
 import { NO_SALE_DE_EJEMPLO, SIN_EJEMPLO, cambiarPrimeraVez, datosDeEjemplo, ejemploProbado, leerPrimeraVez, limpiarEdicionDeEjemplo } from "../utils/primera-vez";
+import { MAX_TEXTO } from "../../paquete-cirugia/utils/solicitud";
 import { resumenPractica } from "../utils/resumen-practica";
 import { resumen as resumenDePractica } from "../../practica/utils/practica";
 import { contextoConsulta, pensarConsulta } from "../utils/agente-consulta";
@@ -881,9 +882,17 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     const a = await acceso(ctx);
     if (!a) return;
     const body = ctx.request.body?.data ?? {};
-    const t = texto(body.texto, 8000);
-    if (!t || t.length < 15) return ctx.badRequest("Escribe o dicta la consulta.");
+    // La hoja de una cirugía («Cuéntame la cirugía»): lo dicho nunca se corta; de más, se avisa.
+    const cirugia = body.tipo === "cirugia";
+    if (cirugia && typeof body.texto === "string" && body.texto.length > MAX_TEXTO) return ctx.badRequest("El dictado es muy largo para acomodarlo; tu texto sigue completo en la pantalla.");
+    const t = texto(body.texto, cirugia ? MAX_TEXTO : 8000);
+    if (!t || t.length < (cirugia ? 3 : 15)) return ctx.badRequest(cirugia ? "Escribe o dicta la cirugía." : "Escribe o dicta la consulta.");
     try {
+      if (cirugia) {
+        const c = await estructurarCirugia(t, body.ocultar, body.simular);
+        ctx.body = { data: { hoja: c.hoja } };
+        return;
+      }
       const r = await estructurarDictado(t, body.simular);
       ctx.body = { data: { campos: r.campos, signos: r.signos, receta: r.receta, faltan: r.faltan } };
     } catch (error: any) {

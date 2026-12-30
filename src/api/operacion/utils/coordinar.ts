@@ -98,6 +98,8 @@ export async function casoDelMedico(
     doctorDocumentId: string | null;
     origenDetalle: string;
     narrativa: string;
+    /** El médico ya dijo que es otra persona con ese WhatsApp (p. ej. un familiar): caso aparte. */
+    otroPaciente?: boolean;
   },
 ): Promise<CasoDelMedico> {
   const abiertos = await strapi.db.query(CASO).findMany({
@@ -110,7 +112,7 @@ export async function casoDelMedico(
   const propio = e.doctorDocumentId
     ? abiertos.find((c: any) => c.selected_doctor?.documentId === e.doctorDocumentId || c.doctorReferente?.documentId === e.doctorDocumentId)
     : null;
-  if (propio) return { documentId: propio.documentId, estado: propio.estado ?? null, caseNumber: propio.caseNumber ?? null, creado: false };
+  if (propio && !e.otroPaciente) return { documentId: propio.documentId, estado: propio.estado ?? null, caseNumber: propio.caseNumber ?? null, creado: false };
 
   const doctorId = e.doctorDocumentId
     ? (await strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: e.doctorDocumentId }, select: ["id"] }))?.id ?? null

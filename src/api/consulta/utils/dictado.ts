@@ -7,6 +7,8 @@
  */
 
 import { pedirJsonOSimular, type Simulacion } from "../../operacion/utils/modelo";
+import { hoyLocal } from "../../case/utils/fechas";
+import { ESQUEMA_CIRUGIA, SISTEMA_CIRUGIA, limpiarDictadoCirugia, sinIdentidad } from "../../paquete-cirugia/utils/solicitud";
 import { limpiarReceta, limpiarSignos, texto } from "./consulta";
 
 export const SISTEMA_DICTADO = `Eres el asistente de captura de un médico en México. Recibes lo que el médico dictó o escribió de corrido sobre una consulta y lo acomodas en los campos de la nota médica.
@@ -87,4 +89,21 @@ const SIMULADO = () => ({
 export async function estructurarDictado(textoDictado: string, simular?: Simulacion | null) {
   const { datos, uso } = await pedirJsonOSimular(simular, SIMULADO, SISTEMA_DICTADO, textoDictado, ESQUEMA_DICTADO, [], { interactivo: true });
   return { ...limpiarDictado(datos), uso };
+}
+
+/** Simulado de la cirugía: la frase del Dr. Parra y un implante inventado que la limpieza debe tirar. */
+const SIMULADO_CIRUGIA = () => {
+  const v = (valor: string, frase = "") => ({ valor, frase });
+  return {
+    cirugia: v(""), nivel: v("L5-S1", "L5-S1"), lado: v(""), hospital: v(""), fecha: v(""),
+    horasQuirofano: v("5", "cinco horas de quirófano"), diasHospital: v("3", "tres días posoperatorio de hospital"), notas: v(""),
+    equipo: [v("Microscopio", "microscopio")], implantes: [v("Tornillos", "tornillos")], equipoQuirurgico: [], estudios: [],
+  };
+};
+
+/** «Cuéntame la cirugía» (30-dic-2026): mismo servicio, otra hoja. Sin nombre ni teléfono hacia el modelo. */
+export async function estructurarCirugia(textoDictado: string, ocultar: unknown, simular?: Simulacion | null) {
+  const limpio = sinIdentidad(textoDictado, ocultar);
+  const { datos, uso } = await pedirJsonOSimular(simular, SIMULADO_CIRUGIA, SISTEMA_CIRUGIA, `Hoy es ${hoyLocal()}.\n\nDictado:\n${limpio}`, ESQUEMA_CIRUGIA, [], { interactivo: true });
+  return { hoja: limpiarDictadoCirugia(datos, limpio), uso };
 }
