@@ -5,7 +5,7 @@
     "singularName": "agenda-cita",
     "pluralName": "agenda-citas",
     "displayName": "Agenda de citas",
-    "description": "Horario de consulta de un médico para el agendador de citas en línea (una por médico). Privada: el público solo ve horas libres calculadas (GET /citas/disponibilidad). No es agenda-medico, que usa el asistente de WhatsApp."
+    "description": "Horario de consulta de un médico para el agendador de citas en línea (una por médico). Privada: el público solo ve horas libres calculadas (GET /citas/disponibilidad). No es «Asistente: contacto de agenda» (agenda-medico), que usa el asistente de WhatsApp."
   },
   "options": {
     "draftAndPublish": false

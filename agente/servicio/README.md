@@ -203,7 +203,7 @@ Listo para activar cuando haya número; **apagado sin variables** (`.env.example
 Ninguna línea se conecta a un bot: quien atiende pega el mensaje que llegó (con el teléfono) y el asistente prepara; esa persona envía desde su WhatsApp. No hay recordatorios automáticos al contacto.
 
 1. **Revisión sin modelo** (`servicios/triage.ts`): síntomas o urgencia, queja, precio/descuento/convenio y temas clínicos → se escala solo, con un resumen sin texto clínico (nombre de pila, últimos 4 dígitos, folio, motivo). El modelo no lo ve.
-2. **Consulta**: el asistente identifica la especialidad y busca horarios en la **Agenda de médico** (Strapi):
+2. **Consulta**: el asistente identifica la especialidad y busca horarios en la **Asistente: contacto de agenda** (Strapi):
    - **Google** (médicos generales): libre/ocupado del calendario + horario de consulta; 2 h de anticipación; días distintos. Solo esos horarios se pueden ofrecer.
    - **Doctoralia** (especialistas): da el enlace; la persona pega los horarios libres que ve.
    - **WhatsApp** (otros): prepara el mensaje para preguntarle al médico.
@@ -213,7 +213,7 @@ Ninguna línea se conecta a un bot: quien atiende pega el mensaje que llegó (co
 6. **Registro**: `case.estadoContacto` (agendado, esperando respuesta, declinó, escalado); cada cambio queda en la bitácora. El resumen del día trae las listas *WhatsApp: esperando respuesta* y *escalados*; la bandeja de Operación tiene las dos vistas.
 
 **Configurar (admin de Strapi, una vez):**
-- **Agenda de médico** por cada médico: `tipo` google / doctoralia / whatsapp; `calendarioId` (Google: el correo o id del calendario), `enlaceDoctoralia` o `whatsapp`; `duracionMin`; `horario` en hora de Juárez, por ejemplo `{"lun": [["09:00","14:00"]], "mar": [["09:00","14:00"],["16:00","19:00"]]}` (días `dom lun mar mie jue vie sab`).
+- **Asistente: contacto de agenda** por cada médico: `tipo` google / doctoralia / whatsapp; `calendarioId` (Google: el correo o id del calendario), `enlaceDoctoralia` o `whatsapp`; `duracionMin`; `horario` en hora de Juárez, por ejemplo `{"lun": [["09:00","14:00"]], "mar": [["09:00","14:00"],["16:00","19:00"]]}` (días `dom lun mar mie jue vie sab`).
 - **Procedimiento** con `clave` = `triage-whatsapp`: responsable (quien retoma; su bloque en el perfil, p. ej. 15:00–17:00) y respaldo.
 - **Usuario › whatsapp** (10 dígitos) de responsable y respaldo, para el botón de aviso.
 - **Google Calendar**: la misma cuenta de servicio de Drive (abajo). Activa **Google Calendar API** en el proyecto y que cada médico general comparta su calendario con el correo de la cuenta de servicio con permiso **"Hacer cambios en eventos"**.

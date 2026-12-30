@@ -64,7 +64,7 @@ export default factories.createCoreController(UID, ({ strapi }) => ({
         horario: a.horario ?? null,
         notas: a.notas ?? null,
       })),
-      meta: { total: resultado.length, fuente: "Agendas de médicos (Strapi › Agenda de médico)." },
+      meta: { total: resultado.length, fuente: "Agendas de médicos (Strapi › Asistente: contacto de agenda)." },
     };
   },
 }));

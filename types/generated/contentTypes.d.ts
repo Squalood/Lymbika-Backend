@@ -545,7 +545,7 @@ export interface ApiActividadActividad extends Struct.CollectionTypeSchema {
 export interface ApiAgendaCitaAgendaCita extends Struct.CollectionTypeSchema {
   collectionName: 'agenda_citas';
   info: {
-    description: 'Horario de consulta de un m\u00E9dico para el agendador de citas en l\u00EDnea (una por m\u00E9dico). Privada: el p\u00FAblico solo ve horas libres calculadas (GET /citas/disponibilidad). No es agenda-medico, que usa el asistente de WhatsApp.';
+    description: 'Horario de consulta de un m\u00E9dico para el agendador de citas en l\u00EDnea (una por m\u00E9dico). Privada: el p\u00FAblico solo ve horas libres calculadas (GET /citas/disponibilidad). No es \u00ABAsistente: contacto de agenda\u00BB (agenda-medico), que usa el asistente de WhatsApp.';
     displayName: 'Agenda de citas';
     pluralName: 'agenda-citas';
     singularName: 'agenda-cita';
@@ -610,8 +610,8 @@ export interface ApiAgendaMedicoAgendaMedico
   extends Struct.CollectionTypeSchema {
   collectionName: 'agendas_medicos';
   info: {
-    description: 'D\u00F3nde vive la agenda real de cada m\u00E9dico para que el asistente ofrezca solo horarios verificados: Google Calendar (m\u00E9dicos generales), Doctoralia (especialistas) o WhatsApp (se acuerda con el m\u00E9dico). Solo la ve el equipo.';
-    displayName: 'Agenda de m\u00E9dico';
+    description: 'NO es la agenda para apartar citas: esa es \u00ABAgenda de citas\u00BB. Aqu\u00ED se le dice al asistente de WhatsApp d\u00F3nde vive la agenda real de cada m\u00E9dico para que el asistente ofrezca solo horarios verificados: Google Calendar (m\u00E9dicos generales), Doctoralia (especialistas) o WhatsApp (se acuerda con el m\u00E9dico). Solo la ve el equipo.';
+    displayName: 'Asistente: contacto de agenda';
     pluralName: 'agendas-medicos';
     singularName: 'agenda-medico';
   };

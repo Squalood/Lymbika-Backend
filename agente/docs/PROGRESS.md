@@ -9,6 +9,10 @@ Fase actual: **asistente y triage de WhatsApp en `main` y en producción desde e
 
 ## Registro de entregas
 
+### Aviso de Adrián: «Agenda de médico» ahora se llama «Asistente: contacto de agenda» — 30 de diciembre de 2026 (backend y frontend)
+
+Solo cambia el nombre que se ve en el admin y en Configuración, porque se confundía con «Agenda de citas» (`agenda-cita`, la que sirve para apartar). La colección sigue siendo `agenda-medico`: mismos datos, rutas (`/agendas`) y permisos.
+
 ### Aviso de Adrián para el agente del asistente: agenda única, paso 2 — 29 de diciembre de 2026 (backend y frontend)
 
 **Hecho por Adrián (con Claude Code), con permiso del Dr. Parra.** Las citas nuevas con médico se guardan en la colección `cita` y se ven en `/dashboard/asistente/citas` y en la Agenda del médico.

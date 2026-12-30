@@ -258,7 +258,7 @@ export async function buscarHorarios(ctx: Contexto, entrada: z.input<typeof esqu
   if (!agendas.length) {
     return {
       medicos: [],
-      aviso: "No hay agenda capturada para esa especialidad o médico. No ofrezcas horarios: dile a la persona que confirme la agenda con el médico o que la capturen en el admin (Agenda de médico).",
+      aviso: "No hay agenda capturada para esa especialidad o médico. No ofrezcas horarios: dile a la persona que confirme la agenda con el médico o que la capturen en el admin (Asistente: contacto de agenda).",
       fuente: r?.meta?.fuente ?? "Agendas de médicos (Strapi).",
     };
   }
@@ -274,13 +274,13 @@ export async function buscarHorarios(ctx: Contexto, entrada: z.input<typeof esqu
         continue;
       }
       if (!a.calendarioId) {
-        medicos.push({ ...base, verificados: false, aviso: "Su agenda es de Google pero falta el calendario en el admin (Agenda de médico)." });
+        medicos.push({ ...base, verificados: false, aviso: "Su agenda es de Google pero falta el calendario en el admin (Asistente: contacto de agenda)." });
         continue;
       }
       const horario = leerHorario(a.horario);
       let avisoApartadas: string | null = null;
       if (!Object.keys(horario).length) {
-        medicos.push({ ...base, verificados: false, aviso: "Falta su horario de consulta en el admin (Agenda de médico): no calculo huecos sin él." });
+        medicos.push({ ...base, verificados: false, aviso: "Falta su horario de consulta en el admin (Asistente: contacto de agenda): no calculo huecos sin él." });
         continue;
       }
       const hasta = instanteLocal(sumarDiasFecha(fechaLocal(ahora), dias), "00:00");
