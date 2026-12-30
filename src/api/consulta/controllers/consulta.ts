@@ -12,7 +12,7 @@
 
 import { llamar, type Respuesta } from "../../entrega/utils/llamar";
 import { factories } from "@strapi/strapi";
-import { casoVisible, doctorDelUsuario, esDoctor, type DoctorAsignado } from "../../case/utils/alcance";
+import { FORMATO_OPKEY, casoVisible, doctorDelUsuario, esDoctor, type DoctorAsignado } from "../../case/utils/alcance";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { soloCedula } from "../../paquete-cirugia/utils/paquete";
 import { createHash } from "node:crypto";
@@ -45,7 +45,7 @@ import {
   recetasPorDiagnostico,
 } from "../utils/consulta";
 import { estructurarDictado } from "../utils/dictado";
-import { NO_SALE_DE_EJEMPLO, SIN_EJEMPLO, cambiarPrimeraVez, datosDeEjemplo, ejemploProbado, leerPrimeraVez, limpiarEdicionDeEjemplo } from "../utils/primera-vez";
+import { NO_SALE_DE_EJEMPLO, NO_EN_BLANCO, SIN_EJEMPLO, cambiarPrimeraVez, datosDeEjemplo, ejemploProbado, leerPrimeraVez, limpiarEdicionDeEjemplo } from "../utils/primera-vez";
 import { resumenPractica } from "../utils/resumen-practica";
 import { resumen as resumenDePractica } from "../../practica/utils/practica";
 import { contextoConsulta, pensarConsulta } from "../utils/agente-consulta";
@@ -544,7 +544,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     const desde = new Date(ahora.getTime() - 120 * 86_400_000).toISOString();
     const [consultas, citasDeCaso, citas, practicas] = await Promise.all([
       strapi.db.query(UID).findMany({
-        where: { $and: [{ $or: [{ autor: { id: a.userId } }, ...(a.doctor ? [{ doctor: { documentId: a.doctor.documentId } }] : [])] }, SIN_EJEMPLO], createdAt: { $gte: desde } },
+        where: { $and: [{ $or: [{ autor: { id: a.userId } }, ...(a.doctor ? [{ doctor: { documentId: a.doctor.documentId } }] : [])] }, SIN_EJEMPLO, NO_EN_BLANCO], createdAt: { $gte: desde } },
         select: ["fecha", "createdAt", "pacienteNombre", "pacienteTelefono", "pedidoEstado", "receta"],
         limit: 3000,
       }),
@@ -589,10 +589,13 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
       if (lugar) {
         const donde = { farmacia: lugar.farmacia, ...(lugar.tarifa ? { cobroConsulta: lugar.tarifa } : {}) };
         Object.assign(datos, donde);
-        // Una hoja suya que quedó en blanco se vuelve a usar: ni doble toque ni «Sin nombre» de más.
-        if (!datos.pacienteNombre && !caso) {
+        // Su hoja en blanco se vuelve a usar (ni doble toque ni «Sin nombre» de más), pero solo en la
+        // pantalla que la apartó: con celular y computadora abiertos no se mezclan dos pacientes.
+        const pantalla = typeof body.pantalla === "string" && FORMATO_OPKEY.test(body.pantalla) ? body.pantalla.slice(0, 60) : null;
+        if (pantalla && !datos.pacienteNombre && !caso) {
+          datos.apartadaPor = pantalla;
           const recientes = await strapi.documents(UID).findMany({
-            filters: { autor: { id: a.userId }, doctor: { documentId: a.doctor!.documentId }, estado: "borrador", pedidoEstado: "sin_pedido", caso: { id: { $null: true } }, fecha: { $gte: new Date(ahora.getTime() - 12 * 3600_000).toISOString() } } as any,
+            filters: { autor: { id: a.userId }, doctor: { documentId: a.doctor!.documentId }, apartadaPor: pantalla, estado: "borrador", pedidoEstado: "sin_pedido", caso: { id: { $null: true } }, fecha: { $gte: new Date(ahora.getTime() - 12 * 3600_000).toISOString() } } as any,
             populate: POPULATE as any,
             sort: "fecha:desc",
             limit: 5,

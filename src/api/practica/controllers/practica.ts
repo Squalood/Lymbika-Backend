@@ -9,6 +9,7 @@
  * Una práctica abierta por doctor a la vez: abrir con una ya abierta la actualiza.
  */
 
+import { NO_EN_BLANCO, SIN_EJEMPLO } from "../../consulta/utils/primera-vez";
 import { factories } from "@strapi/strapi";
 import { doctorDelUsuario } from "../../case/utils/alcance";
 import { miembroPorId } from "../../operacion/utils/equipo";
@@ -66,7 +67,7 @@ async function tuDia(doctor: string, userId: number, ahora: Date) {
         limit: 60,
       } as any),
       citasVigentes(strapi, doctor, new Date(desde), new Date(hasta)),
-      strapi.db.query("api::consulta.consulta").findMany({ where: { autor: { id: userId }, createdAt: { $gte: desde }, $or: [{ esEjemplo: false }, { esEjemplo: { $null: true } }] }, select: ["createdAt"], limit: 200 }),
+      strapi.db.query("api::consulta.consulta").findMany({ where: { $and: [{ autor: { id: userId }, createdAt: { $gte: desde } }, SIN_EJEMPLO, NO_EN_BLANCO] }, select: ["createdAt"], limit: 200 }),
     ]);
     return {
       citas: unirCitas(

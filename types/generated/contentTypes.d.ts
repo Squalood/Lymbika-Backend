@@ -1302,6 +1302,11 @@ export interface ApiConsultaConsulta extends Struct.CollectionTypeSchema {
   attributes: {
     alergias: Schema.Attribute.Text;
     antecedentes: Schema.Attribute.Text;
+    apartadaPor: Schema.Attribute.String &
+      Schema.Attribute.Private &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 60;
+      }>;
     archivos: Schema.Attribute.Media<'images' | 'files', true>;
     autor: Schema.Attribute.Relation<
       'manyToOne',

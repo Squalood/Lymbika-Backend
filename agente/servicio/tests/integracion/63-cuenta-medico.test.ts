@@ -37,14 +37,18 @@ describe("prueba 63: cuenta del médico general", () => {
   });
 
   it("la consulta iniciada en R+C queda en su farmacia con su cobro; en blanco no cuenta", async () => {
-    const c = (await api(jwt, "POST", "/consultas", { data: { lugar: g.farmacia } })).json.data;
+    const c = (await api(jwt, "POST", "/consultas", { data: { lugar: g.farmacia, pantalla: "pantalla-uno" } })).json.data;
     expect(c).toMatchObject({ farmacia: { documentId: g.farmacia }, cobroConsulta: { documentId: g.tarifa }, pedidoEstado: "sin_pedido" });
     expect(de(await ver(), rc).consultas).toBe(0);
     // Doble toque: la misma hoja en blanco, no otra.
-    expect((await api(jwt, "POST", "/consultas", { data: { lugar: g.farmacia } })).json.data.documentId).toBe(c.documentId);
+    expect((await api(jwt, "POST", "/consultas", { data: { lugar: g.farmacia, pantalla: "pantalla-uno" } })).json.data.documentId).toBe(c.documentId);
+    // Otro aparato abierto a la vez recibe otra hoja: no se mezclan pacientes.
+    expect((await api(jwt, "POST", "/consultas", { data: { lugar: g.farmacia, pantalla: "pantalla-dos" } })).json.data.documentId).not.toBe(c.documentId);
     await api(jwt, "PUT", `/consultas/${c.documentId}`, { data: { estado: "cerrada", pacienteNombre: "Paciente Sintético Uno" } });
     expect(de(await ver(), rc).consultas).toBe(1);
-    expect((await api(jwt, "POST", "/consultas", { data: { lugar: g.farmacia } })).json.data.documentId).not.toBe(c.documentId);
+    expect((await api(jwt, "POST", "/consultas", { data: { lugar: g.farmacia, pantalla: "pantalla-uno" } })).json.data.documentId).not.toBe(c.documentId);
+    // La hoja en blanco que espera al siguiente paciente no infla su resumen.
+    expect((await api(jwt, "GET", "/consultas/doctor/resumen")).json.data.actual.consultas).toBe(1);
     // Una farmacia que no es suya no se liga.
     const x = (await api(jwt, "POST", "/consultas", { data: { lugar: s.fase2.pos.farmaciaId, pacienteNombre: "Paciente Sintético Sin Lugar" } })).json.data;
     expect(x.farmacia ?? null).toBeNull();
