@@ -1177,3 +1177,7 @@ Pedido del Dr. Parra: el asistente detecta, prepara, pregunta, ejecuta y avisa c
 - Tareas: lo de salir o después nunca se propone; logística sin decirlo, desmarcada.
 - `esColumna`: tobillo, cerclaje, conización y ganglio fuera.
 - Prueba 52: la falla intermitente venía del orden de archivos de vitest (primero lo que falló y lo más lento). Reproducida corriendo la 54 antes de la 52 (7 fallas, mismos síntomas). Orden fijo por nombre en `vitest.config.ts`.
+
+## 30-dic-2026 — Carátula del médico general (`feat/caratula-medico-general`)
+- Hecho: `/cuenta-medico` (lugares, conteo, hoy y periodo), `lugar` en `POST /consultas`, prueba 63 y unitarias.
+- Falta: que dirección confirme el acuerdo del médico de R+C y que esté ligado a su farmacia. Revisión de Adrián.

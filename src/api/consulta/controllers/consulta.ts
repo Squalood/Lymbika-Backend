@@ -51,6 +51,7 @@ import { resumen as resumenDePractica } from "../../practica/utils/practica";
 import { contextoConsulta, pensarConsulta } from "../utils/agente-consulta";
 import { casosDelMedico } from "../utils/casos-medico";
 import { leerAlergenos, revisarAlergias, sin, sinConfirmar, sustanciasDeSal, type Conflicto } from "../utils/alergias-receta";
+import { lugarDeConsulta } from "../../cuenta-medico/utils/lugares";
 import { incluirCasosDePrueba } from "../../resumen/utils/datos";
 import type { Adjunto } from "../../operacion/utils/modelo";
 import { promises as fs } from "node:fs";
@@ -332,6 +333,10 @@ async function inicioDelMedico(user: { id: number }, partes: Set<string>) {
   return out;
 }
 
+/** Hoja abierta en la que no se escribió nada (el membrete se llena solo y no cuenta). */
+const CON_CONTENIDO = ["pacienteNombre", "pacienteTelefono", "pacienteEdad", "alergias", "motivo", "antecedentes", "exploracion", "diagnostico", "plan", "indicaciones", "signos", "receta", "documentos", "seguimientos", "archivos"];
+const sinNada = (c: any) => !c.esEjemplo && CON_CONTENIDO.every((k) => !c[k] || (typeof c[k] === "object" ? Object.values(c[k]).filter(Boolean).length === 0 : !String(c[k]).trim()));
+
 export default factories.createCoreController("api::consulta.consulta" as any, () => ({
   /** `GET /consultas/doctor/inicio?partes=hoy|resto`: Inicio del médico en una sola lectura. */
   async inicio(ctx) {
@@ -578,6 +583,28 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
     // Un doctor (o quien le asiste) solo liga la consulta a un caso suyo. El ejemplo, a ninguno.
     const caso = ejemplo ? null : a.todas ? await documentoPorId("api::case.case", body.caso) : await casoVisible(strapi, body.caso, a.doctor);
     if (caso) datos.caso = caso.documentId;
+    // Desde la carátula del médico general: en qué farmacia consulta y su tarifa. No manda nada al POS.
+    if (!ejemplo && body.lugar && esDoctor(a.doctor)) {
+      const lugar = await lugarDeConsulta(a.userId, a.doctor!, body.lugar);
+      if (lugar) {
+        const donde = { farmacia: lugar.farmacia, ...(lugar.tarifa ? { cobroConsulta: lugar.tarifa } : {}) };
+        Object.assign(datos, donde);
+        // Una hoja suya que quedó en blanco se vuelve a usar: ni doble toque ni «Sin nombre» de más.
+        if (!datos.pacienteNombre && !caso) {
+          const recientes = await strapi.documents(UID).findMany({
+            filters: { autor: { id: a.userId }, doctor: { documentId: a.doctor!.documentId }, estado: "borrador", pedidoEstado: "sin_pedido", caso: { id: { $null: true } }, fecha: { $gte: new Date(ahora.getTime() - 12 * 3600_000).toISOString() } } as any,
+            populate: POPULATE as any,
+            sort: "fecha:desc",
+            limit: 5,
+          });
+          const enBlanco = recientes.find(sinNada);
+          if (enBlanco) {
+            ctx.body = { data: await strapi.documents(UID).update({ documentId: enBlanco.documentId, data: { ...donde, fecha: ahora.toISOString() } as any, populate: POPULATE as any }) };
+            return;
+          }
+        }
+      }
+    }
     for (let intento = 0; intento < 3; intento++) {
       datos.folio = await siguienteFolio(Number(hoyLocal(ahora).slice(0, 4)));
       try {

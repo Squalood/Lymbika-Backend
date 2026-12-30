@@ -398,7 +398,30 @@ const perfilCedula = {
   doctor: await publicado("api::doctor.doctor", { doctorName: "Dr. Neuro Cédula Sintético", slug: "dr-neuro-cedula-sintetico", credentials: "Cédula de especialidad 1234567", services: [neuro] }),
 };
 
-semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC, pos, paquete, porActivar, proactivo, vistaMedico, perfilCedula };
+// ── Médico general en una farmacia de Lymbika (prueba 63, 30-dic-2026) ────────
+// Consulta de $70 y aplicación de inyección de $50 en su farmacia; la caja de hoy tiene 3 consultas
+// (2 en efectivo, 1 con tarjeta), una cancelada y 1 inyección a su nombre. Todo sintético.
+const doctorGeneral = await publicado("api::doctor.doctor", { doctorName: "Dr. General Sintético", slug: "dr-general-sintetico", credentials: "Medicina general", services: [medicinaGeneral] });
+const rolEsp = await strapi.db.query("plugin::users-permissions.role").findOne({ where: { type: "especialista-prueba" } });
+const cuentaGeneral = await persona("medicogeneral", "General", {});
+await strapi.db.query(U).update({ where: { id: cuentaGeneral.id }, data: { doctor: (await strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: doctorGeneral, publishedAt: null } })).id, role: rolEsp.id } });
+const servConsulta = await publicado("api::medical-service.medical-service", { name: "Consulta general (prueba)", slug: "consulta-general-prueba", type: "consultation", specialty: medicinaGeneral });
+const servInyeccion = await publicado("api::medical-service.medical-service", { name: "Inyección", slug: "inyeccion-prueba", type: "procedure", specialty: medicinaGeneral });
+const rateConsulta = await strapi.documents("api::service-rate.service-rate").create({ data: { medical_service: servConsulta, doctor: doctorGeneral, price: 70 } });
+const rateInyeccion = await strapi.documents("api::service-rate.service-rate").create({ data: { medical_service: servInyeccion, doctor: doctorGeneral, price: 50 } });
+const farmaciaGeneral = await strapi.documents("api::pharmacy.pharmacy").create({ data: { nombre: "R+C Farma Sintética", clave: "rc-farma-sintetica", estado: "activo", consultas: [rateConsulta.documentId, rateInyeccion.documentId] } });
+await strapi.documents("api::agenda-cita.agenda-cita").create({
+  data: { doctor: doctorGeneral, enLinea: false, enPerfil: false, zona: "America/Ciudad_Juarez", duracionMin: 20, horario: ["lunes", "martes", "miercoles", "jueves", "viernes", "sabado", "domingo"].map((dia) => ({ dia, inicio: "00:00:00", fin: "23:59:00" })) },
+});
+for (const [tarifa, precio, metodoPago, estado] of [[rateConsulta, 70, "efectivo", "completada"], [rateConsulta, 70, "efectivo", "completada"], [rateConsulta, 70, "tarjeta", "completada"], [rateConsulta, 70, "efectivo", "cancelada"], [rateInyeccion, 50, "efectivo", "completada"]]) {
+  await strapi.documents("api::venta-pos.venta-pos").create({
+    data: { fecha: new Date().toISOString(), total: precio, subtotal: precio, iva: 0, metodoPago, estado, operador: "Cajero sintético", pharmacies: [farmaciaGeneral.documentId], venta: [{ type: "service", productName: "Servicio sintético", quantity: 1, unitPrice: precio, totalLine: precio, service_rate: tarifa.documentId }] },
+    status: "published",
+  });
+}
+const medicoGeneral = { ...cuentaGeneral, doctor: doctorGeneral, farmacia: farmaciaGeneral.documentId, tarifa: rateConsulta.documentId };
+
+semilla.fase2 = { hoy, equipo, casos, tareas, hospitales, laboratorio, procedimientos, catalogo, agendas, doctorC, pos, paquete, porActivar, proactivo, vistaMedico, perfilCedula, medicoGeneral };
 fs.writeFileSync(archivoSemilla, JSON.stringify(semilla, null, 2));
 console.log(`[sembrar-fase2] listo: ${Object.keys(equipo).length} personas, ${Object.keys(casos).length} casos, ${Object.keys(tareas).length} tareas, 3 estudios, ${Object.keys(procedimientos).length} procedimientos (hoy ${hoy}).`);
 await strapi.destroy();
