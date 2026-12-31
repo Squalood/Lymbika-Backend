@@ -5,7 +5,8 @@
  *
  * Entra a su espacio solo si se cumple todo, comprobado en el servidor:
  * - la cuenta está confirmada y no bloqueada;
- * - está ligada a una ficha de doctor publicada;
+ * - está ligada a una ficha de doctor. Publicada o no: el perfil público es opcional (30-dic-2026,
+ *   Dr. Parra: el general atiende en cuanto se verifica su cédula); `publicada` solo se informa;
  * - su rol es del equipo (tiene `case.find`, lo que pide el dashboard para dejarlo pasar)
  *   y conserva `users-permissions › user › me` (sin él la página no sabe quién es).
  *
@@ -17,12 +18,14 @@ const USER = "plugin::users-permissions.user";
 const PERMISO_CASOS = "api::case.case.find";
 const PERMISO_YO = "plugin::users-permissions.user.me";
 
-export type Faltante = { clave: "confirmar" | "bloqueada" | "ficha" | "ficha_sin_publicar" | "rol" | "rol_sin_me"; texto: string };
+export type Faltante = { clave: "confirmar" | "bloqueada" | "ficha" | "rol" | "rol_sin_me"; texto: string };
 
 export type Diagnostico = {
   /** La cuenta está ligada a una ficha de doctor (aunque le falte algo para entrar). */
   ligada: boolean;
   doctor: { documentId: string; nombre: string } | null;
+  /** Tiene perfil público. No hace falta para atender. */
+  publicada: boolean;
   rol: string | null;
   faltan: Faltante[];
 };
@@ -38,7 +41,6 @@ export function evaluarAcceso(u: {
   if (u.blocked) faltan.push({ clave: "bloqueada", texto: "La cuenta está desactivada. Actívala en Configuración › Equipo." });
   if (!u.confirmed) faltan.push({ clave: "confirmar", texto: "No ha confirmado su correo. Pídele que abra el correo de confirmación de Lymbika, o pulsa «Activar» y confirma tú que el correo es del doctor." });
   if (!u.ficha) faltan.push({ clave: "ficha", texto: "La cuenta no está ligada a su ficha de doctor. Actívala aquí con su correo y su ficha." });
-  else if (!u.ficha.publicada) faltan.push({ clave: "ficha_sin_publicar", texto: `La ficha de ${u.ficha.nombre} no está publicada. Publícala en el admin (Content Manager › Doctor).` });
   if (!u.rol?.tieneCasos) {
     faltan.push({ clave: "rol", texto: `${u.rol ? `Su rol (${u.rol.nombre}) no da acceso a casos` : "No tiene rol"}. Pulsa «Terminar de activar» para darle el rol de los doctores.` });
   } else if (!u.rol.tieneMe) {
@@ -76,13 +78,17 @@ export async function diagnosticarCuenta(strapi: any, userId: number): Promise<D
   return {
     ligada: Boolean(u.doctor),
     doctor: u.doctor ? { documentId: u.doctor.documentId, nombre: String(u.doctor.doctorName ?? "").trim() } : null,
+    publicada: Boolean(ficha?.publicada),
     rol: rol?.nombre ?? null,
     faltan: evaluarAcceso({ confirmed: u.confirmed, blocked: u.blocked, rol, ficha }),
   };
 }
 
+/** Prefijo de `claveSolicitud`, para listarlas. */
+export const PREFIJO_SOLICITUD = "solicitud-medico:";
+
 /** Clave de la solicitud de un médico que se registró desde la liga para médicos (una por cuenta). */
-export const claveSolicitud = (userDocumentId: string) => `solicitud-medico:${userDocumentId}`;
+export const claveSolicitud = (userDocumentId: string) => `${PREFIJO_SOLICITUD}${userDocumentId}`;
 
 /**
  * Usuario de la sesión, para rutas con `auth: false` (mismo criterio que pos-admin/mis-permisos):

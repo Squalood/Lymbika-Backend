@@ -23,9 +23,9 @@ describe("evaluarAcceso", () => {
     expect(claves(f)).toEqual(["rol_sin_me"]);
     expect(f[0].texto).toContain("Users & Permissions");
   });
-  it("sin ficha, ficha sin publicar, sin confirmar, bloqueada y sin rol: cada cosa por separado", () => {
+  it("sin ficha, sin confirmar, bloqueada y sin rol: cada cosa por separado; sin perfil público sí entra", () => {
     expect(claves(evaluarAcceso({ confirmed: true, blocked: false, rol: rolEquipo, ficha: null }))).toEqual(["ficha"]);
-    expect(claves(evaluarAcceso({ confirmed: true, blocked: false, rol: rolEquipo, ficha: { nombre: "Dr. X", publicada: false } }))).toEqual(["ficha_sin_publicar"]);
+    expect(claves(evaluarAcceso({ confirmed: true, blocked: false, rol: rolEquipo, ficha: { nombre: "Dr. X", publicada: false } }))).toEqual([]);
     expect(claves(evaluarAcceso({ confirmed: false, blocked: true, rol: null, ficha: null }))).toEqual(["bloqueada", "confirmar", "ficha", "rol"]);
   });
 });
