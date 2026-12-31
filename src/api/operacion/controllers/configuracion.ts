@@ -9,6 +9,7 @@
  * - POST /operacion/configuracion/equipo             alta (usuario existente por correo o nuevo)
  * - PUT  /operacion/configuracion/equipo/:documentId edición y activar/desactivar
  * - POST /operacion/configuracion/doctores           activa a un doctor: liga su cuenta (por correo) a su ficha y le da rol
+ * - POST /operacion/configuracion/solicitudes/:documentId activa a un médico que mandó su registro corto
  * - POST /operacion/configuracion/agendas            agenda de un médico
  * - PUT  /operacion/configuracion/agendas/:documentId
  * - PUT  /operacion/configuracion/triage             responsable, respaldo y sus bloques
@@ -39,7 +40,8 @@ import { AREAS } from "../utils/tipos";
 import { AcuerdoInvalido, normalizarAcuerdos } from "../utils/acuerdos";
 import { leerLineasPOS } from "../utils/metricas-pos";
 import { sumarDias } from "../../case/utils/fechas";
-import { diagnosticarCuenta } from "../utils/acceso-medico";
+import { normalNombre, slugDe } from "../../alta-medico/utils/alta-medico";
+import { PREFIJO_SOLICITUD, claveSolicitud, diagnosticarCuenta } from "../utils/acceso-medico";
 import { SIN_AVISOS_MEDICO } from "../../entrega/utils/avisos-medico";
 
 const USER = "plugin::users-permissions.user";
@@ -54,6 +56,9 @@ const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CAMPOS_PERFIL = [...CAMPOS_USUARIO, "email", "whatsapp", "horasJornada", "bloqueInicio", "bloqueFin", "areasTrabajo", "nivelEquipo", "veConfidencial", "blocked"];
 
 class Invalido extends Error {}
+
+/** Solicitudes activándose ahora: dos toques seguidos no crean dos fichas. */
+const activando = new Set<string>();
 
 const texto = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const minutos = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
@@ -248,6 +253,29 @@ export default ({ strapi }) => {
     return [...usos].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   }
 
+  /**
+   * Médicos que mandaron su registro y esperan activación. `ficha`: una con su mismo nombre y sin
+   * cuenta (quizá es la suya); nunca se liga sola, dirección lo decide al activar.
+   */
+  async function solicitudesMedico(cuentas: any[]) {
+    const tareas = await strapi.db.query(TAREA).findMany({ where: { opKey: { $startsWith: PREFIJO_SOLICITUD }, estado: { $ne: "cancelada" } }, select: ["opKey", "createdAt"], orderBy: { createdAt: "asc" }, limit: 500 });
+    if (!tareas.length) return [];
+    const desde = new Map<string, any>(tareas.map((t: any) => [String(t.opKey).slice(PREFIJO_SOLICITUD.length), t.createdAt]));
+    const [roles, usuarios, fichas] = await Promise.all([
+      rolesDelEquipo(strapi),
+      strapi.db.query(USER).findMany({ where: { documentId: { $in: [...desde.keys()] }, blocked: { $ne: true } }, select: ["id", "documentId", "email", "confirmed", "whatsapp", "membreteMedico"], populate: { role: { select: ["id"] }, doctor: { select: ["id"] } }, limit: 500 }),
+      strapi.db.query("api::doctor.doctor").findMany({ select: ["documentId", "doctorName"], limit: 4000 }),
+    ]);
+    const conCuenta = new Set(cuentas.map((c) => c.doctor?.documentId));
+    return usuarios
+      .filter((u: any) => !u.doctor && !roles.some((r) => r.id === u.role?.id) && u.membreteMedico?.cedula)
+      .map((u: any) => {
+        const m = u.membreteMedico;
+        const f = fichas.find((x: any) => !conCuenta.has(x.documentId) && normalNombre(String(x.doctorName ?? "")) === normalNombre(m.nombre));
+        return { documentId: u.documentId, email: u.email, confirmado: Boolean(u.confirmed), nombre: m.nombre, cedula: m.cedula, especialidad: m.especialidad ?? null, whatsapp: u.whatsapp ?? null, fecha: desde.get(u.documentId) ?? null, ficha: f ? { documentId: f.documentId, nombre: String(f.doctorName).trim() } : null };
+      });
+  }
+
   /** Integrantes activos del equipo (para asignar cada persona del documento a su cuenta). */
   async function equipoActivo() {
     const roles = (await rolesDelEquipo(strapi)).map((r) => r.id);
@@ -413,12 +441,13 @@ export default ({ strapi }) => {
             await Promise.all(
               cuentas.map(async (c: any) => {
                 const d = await diagnosticarCuenta(strapi, c.id);
-                return { documentId: c.documentId, email: c.email ?? null, activo: !c.blocked, rol: c.role?.name ?? null, doctor: { documentId: c.doctor.documentId, nombre: c.doctor.doctorName }, puedeEntrar: Boolean(d && !d.faltan.length), faltan: d?.faltan ?? [] };
+                return { documentId: c.documentId, email: c.email ?? null, activo: !c.blocked, rol: c.role?.name ?? null, doctor: { documentId: c.doctor.documentId, nombre: c.doctor.doctorName }, perfilPublico: Boolean(d?.publicada), puedeEntrar: Boolean(d && !d.faltan.length), faltan: d?.faltan ?? [] };
               }),
             )
           )
             .sort((a: any, b: any) => String(a.doctor.nombre).localeCompare(String(b.doctor.nombre), "es")),
           rolDoctor: rolDeDoctores(cuentas, roles),
+          solicitudesMedico: await solicitudesMedico(cuentas),
           asistentes: (
             await strapi.db.query(USER).findMany({ where: { asisteA: { id: { $notNull: true } } }, select: ["documentId", "email", "blocked", "firstName", "lastName"], populate: { role: { select: ["name"] }, asisteA: { select: ["documentId", "doctorName"] } }, limit: 500 })
           ).map((c: any) => ({ documentId: c.documentId, email: c.email ?? null, nombre: nombreDeUsuario(c), activo: !c.blocked, rol: c.role?.name ?? null, asisteA: { documentId: c.asisteA.documentId, nombre: c.asisteA.doctorName } })),
@@ -589,6 +618,55 @@ export default ({ strapi }) => {
         const diagnostico = await diagnosticarCuenta(strapi, u.id);
         const faltan = diagnostico?.faltan ?? [{ clave: "ficha", texto: "No se pudo comprobar la cuenta después de ligarla; recarga e inténtalo de nuevo." }];
         return { documentId: u.documentId, email: u.email, doctor: { documentId: ficha.documentId, nombre: ficha.doctorName }, rol: rol.nombre, listo: faltan.length === 0, faltan };
+      });
+    },
+
+    /**
+     * Activa con un botón a un médico que mandó su registro corto: crea su ficha en borrador (sin
+     * perfil público; o liga la que dirección eligió), le da el rol de los doctores y cierra la
+     * tarea. `verificada: true` es dirección diciendo que revisó la cédula y que la cuenta es suya:
+     * confirma el correo y queda en la bitácora con quién lo hizo.
+     */
+    async activarSolicitud(ctx) {
+      return conDireccion(ctx, async () => {
+        const d = ctx.request.body?.data ?? {};
+        const clave = String(ctx.params.documentId ?? "");
+        if (d.verificada !== true) throw new Invalido("Confirma que revisaste su cédula.");
+        if (activando.has(clave)) throw new Invalido("Ya se está activando.");
+        activando.add(clave);
+        try {
+          const [roles, cuentas] = await Promise.all([rolesDelEquipo(strapi), cuentasDeDoctor()]);
+          const s = (await solicitudesMedico(cuentas)).find((x: any) => x.documentId === clave);
+          if (!s) throw new Invalido("Esa solicitud ya no está pendiente. Recarga la página.");
+          if (texto(d.cedula, 20) !== s.cedula) throw new Invalido("Su cédula cambió desde que la revisaste. Recarga la página y verifícala otra vez.");
+          if (s.ficha && d.ficha !== s.ficha.documentId && d.ficha !== "nueva") throw new Invalido(`Ya hay una ficha de ${s.ficha.nombre}. Elige si es la suya.`);
+          const rolId = rolDeDoctores(cuentas, roles) ?? (roles.length === 1 ? roles[0].id : null);
+          const rol = roles.find((r) => r.id === rolId);
+          if (!rol) throw new Invalido("Aún no hay un rol de doctores. Activa al primero en «Activar a otro doctor».");
+
+          let ficha: string | null = s.ficha && d.ficha === s.ficha.documentId ? s.ficha.documentId : null;
+          if (!ficha) {
+            const servicios = await strapi.db.query("api::service.service").findMany({ select: ["documentId", "serviceName"], limit: 500 });
+            const servicio = servicios.find((x: any) => normalNombre(String(x.serviceName ?? "")) === normalNombre(s.especialidad ?? ""));
+            let slug = slugDe(s.nombre);
+            if (await strapi.db.query("api::doctor.doctor").findOne({ where: { slug }, select: ["id"] })) slug = `${slug}-${s.cedula.slice(-4)}`;
+            const creada = await strapi.documents("api::doctor.doctor").create({
+              status: "draft",
+              data: { doctorName: s.nombre, slug, credentials: `${s.especialidad ?? "Medicina general"}. Cédula profesional ${s.cedula}`.slice(0, 250), ...(servicio ? { services: { connect: [{ documentId: servicio.documentId }] } } : {}) } as any,
+            });
+            ficha = creada.documentId as string;
+          }
+          const fila = await strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: ficha }, select: ["id"], orderBy: { publishedAt: "desc" } });
+          const u = await strapi.db.query(USER).findOne({ where: { documentId: clave }, select: ["id"] });
+          // Por id de fila: por documentId, Strapi busca la versión publicada y aquí puede no haber.
+          await strapi.db.query(USER).update({ where: { id: u.id }, data: { doctor: fila.id, role: rol.id, confirmed: true } });
+          await strapi.db.query(TAREA).updateMany({ where: { opKey: claveSolicitud(clave), estado: { $in: ["pendiente", "en_curso", "bloqueada"] } }, data: { estado: "hecha", completadaEn: new Date().toISOString(), evidencia: "Cédula verificada y cuenta activada." } });
+          await registrar(ctx.state.user.id, "Doctores", clave, `${s.nombre} activado (${s.email}); cédula ${s.cedula} verificada por dirección`, soloCambios({ rol: null, correoConfirmado: s.confirmado }, { rol: rol.nombre, correoConfirmado: true }));
+          const faltan = (await diagnosticarCuenta(strapi, u.id))?.faltan ?? [];
+          return { documentId: clave, email: s.email, doctor: { documentId: ficha, nombre: s.nombre }, listo: faltan.length === 0, faltan };
+        } finally {
+          activando.delete(clave);
+        }
       });
     },
 

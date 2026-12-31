@@ -6,6 +6,8 @@
  *   paciente. Al médico no se le dan los textos para el admin: solo qué falta, por clave.
  * - `POST /operacion/solicitud-medico`: quien se registró desde la liga para médicos pide su
  *   alta. Crea una tarea para dirección (una por cuenta) y no da rol, ficha ni acceso a casos.
+ *   Con datos (multipart: nombre, whatsapp, cedula, especialidad, consentimiento y la foto `cedulaFoto`,
+ *   30-dic-2026) los deja listos para activarlo con un botón; sin datos, como antes.
  *
  * - `GET /operacion/mi-entorno` (28-dic-2026, Dr. Parra: «lenta la entrada»): lo que el layout del
  *   asistente leía en tres peticiones (`/cases` para saber si entra y su doctor, y `/users/me` dos
@@ -17,6 +19,9 @@
  * pos-admin/mis-permisos: así no hay que darle permisos nuevos al rol Authenticated.
  */
 
+import fs from "node:fs/promises";
+import { AltaInvalida } from "../../alta-medico/utils/alta-medico";
+import { correoSolicitud, excedeLimiteSolicitud, validarFotoCedula, validarSolicitud, type DatosSolicitud } from "../utils/solicitud-medico";
 import { hoyLocal, sumarDias } from "../../case/utils/fechas";
 import { claveSolicitud, diagnosticarCuenta, usuarioDeSesion } from "../utils/acceso-medico";
 import { alcanceDe, dirigeConFicha } from "../../case/utils/alcance";
@@ -38,6 +43,12 @@ export default ({ strapi }: { strapi: any }) => {
       estado = solicitud ? "en_revision" : "cliente";
     }
     return { estado, pendientes: estado === "medico_pendiente" ? d.faltan.map((f) => f.clave) : [] };
+  }
+
+  /** Lo que ya mandó en su registro corto; null = todavía le falta. */
+  async function datosEnviados(id: number) {
+    const m = (await strapi.db.query(USER).findOne({ where: { id }, select: ["membreteMedico"] }))?.membreteMedico;
+    return m?.cedula && m?.nombre ? { nombre: String(m.nombre), cedula: String(m.cedula), especialidad: m.especialidad ? String(m.especialidad) : null } : null;
   }
 
   return {
@@ -107,7 +118,44 @@ export default ({ strapi }: { strapi: any }) => {
       const antes = await estadoDe(u);
       if (!antes) return ctx.unauthorized("La sesión no es válida.");
       // Ya es médico (activo o a medias) o del equipo: no hay nada que solicitar.
-      if (antes.estado !== "cliente") return (ctx.body = { data: antes });
+      if (antes.estado !== "cliente" && antes.estado !== "en_revision") return (ctx.body = { data: antes });
+
+      const body = (ctx.request.body ?? {}) as Record<string, unknown>;
+      const conDatos = body.nombre !== undefined || body.cedula !== undefined;
+      if (!conDatos && antes.estado === "en_revision") return (ctx.body = { data: { ...antes, datos: await datosEnviados(u.id) } });
+      let datos: DatosSolicitud | null = null;
+      const f = [ctx.request.files?.cedulaFoto].flat()[0] as any;
+      const foto = f ? { nombre: String(f.originalFilename ?? f.name ?? "cedula"), mime: String(f.mimetype ?? f.type ?? ""), bytes: Number(f.size) || 0 } : null;
+      if (conDatos) {
+        try {
+          datos = validarSolicitud(body);
+          validarFotoCedula(foto);
+        } catch (e) {
+          if (e instanceof AltaInvalida) return ctx.badRequest(e.message);
+          throw e;
+        }
+        if (excedeLimiteSolicitud(u.id)) return ctx.tooManyRequests("Demasiados envíos. Intenta en una hora o escríbenos por WhatsApp.");
+        await strapi.db.query(USER).update({
+          where: { id: u.id },
+          data: { whatsapp: datos.whatsapp, membreteMedico: { nombre: datos.nombre, especialidad: datos.especialidad, cedula: datos.cedula, correo: u.email } },
+        });
+      }
+
+      let correo: boolean | undefined;
+      if (datos && f) {
+        correo = false;
+        const para = (process.env.ALTA_MEDICO_EMAILS || process.env.CASE_NOTIFY_EMAILS || "").split(",").map((c) => c.trim()).filter(Boolean);
+        if (process.env.SMTP_HOST && para.length) {
+          try {
+            const c = correoSolicitud(datos, u.email, `${(process.env.CLIENT_URL ?? "").replace(/\/$/, "")}/dashboard/configuracion`);
+            const content = await fs.readFile(f.filepath ?? f.path);
+            await strapi.plugin("email").service("email").send({ to: para, replyTo: u.email, subject: c.asunto, text: c.texto, html: c.html, attachments: [{ filename: foto!.nombre, content, contentType: foto!.mime }] });
+            correo = true;
+          } catch (error) {
+            strapi.log.error("[acceso] no se pudo mandar la cédula por correo", error);
+          }
+        }
+      }
 
       // Dirección activa a los doctores: la tarea va a quien dirige (si hay); si no, al reparto normal.
       const lider = await strapi.db.query(USER).findOne({
@@ -115,22 +163,32 @@ export default ({ strapi }: { strapi: any }) => {
         select: ["id"],
         orderBy: { id: "asc" },
       });
-      await crearTareaServidor(strapi, {
-        titulo: `Activar médico que se registró: ${u.email}`.slice(0, 200),
-        tipo: "administracion",
-        origen: "medico",
+      const tarea = {
+        titulo: `Activar médico: ${datos ? `${datos.nombre} · ` : "se registró "}${u.email}`.slice(0, 200),
+        tipo: "administracion" as const,
+        origen: "medico" as const,
         vencimiento: sumarDias(hoyLocal(), 1),
         motivo: [
           "Se registró desde la liga para médicos y espera su alta.",
-          "Verifica quién es y, si corresponde, en Configuración › Doctores escribe su correo, elige su ficha y pulsa «Activar doctor».",
+          datos
+            ? `Verifica su cédula (${correo ? "la foto llegó por correo" : "la foto NO llegó por correo: pídesela por WhatsApp"}) y pulsa «Activar» en Configuración › Doctores.`
+            : "Verifica quién es y, si corresponde, en Configuración › Doctores escribe su correo, elige su ficha y pulsa «Activar doctor».",
           "Hasta entonces no tiene rol ni acceso a pacientes.",
         ].join("\n"),
         opKey: claveSolicitud(u.documentId),
         responsableFijoId: lider?.id ?? null,
         autorId: u.id,
-      });
+      };
+      const alta = await crearTareaServidor(strapi, tarea);
+      // Se registró primero y mandó sus datos después: la misma tarea dice ya qué hacer.
+      if (!alta.creada && datos) {
+        await strapi.db.query("api::tarea.tarea").updateMany({
+          where: { opKey: tarea.opKey, estado: { $in: ["pendiente", "en_curso", "bloqueada"] } },
+          data: { titulo: tarea.titulo, motivo: tarea.motivo },
+        });
+      }
       strapi.log.info(`[acceso] solicitud de alta de médico (${u.documentId})`);
-      ctx.body = { data: (await estadoDe(u)) ?? antes };
+      ctx.body = { data: { ...((await estadoDe(u)) ?? antes), datos: await datosEnviados(u.id), ...(correo === undefined ? {} : { correo }) } };
     },
   };
 };

@@ -71,6 +71,8 @@ export default {
     { method: 'POST', path: '/operacion/configuracion/equipo', handler: 'configuracion.altaPersona', config: escribir },
     { method: 'PUT', path: '/operacion/configuracion/equipo/:documentId', handler: 'configuracion.guardarPersona', config: escribir },
     { method: 'POST', path: '/operacion/configuracion/doctores', handler: 'configuracion.activarDoctor', config: escribir },
+    // Activa con un botón a quien mandó su registro corto (dirección ya verificó la cédula).
+    { method: 'POST', path: '/operacion/configuracion/solicitudes/:documentId', handler: 'configuracion.activarSolicitud', config: escribir },
     { method: 'POST', path: '/operacion/configuracion/asistentes', handler: 'configuracion.asisteA', config: escribir },
     { method: 'POST', path: '/operacion/configuracion/agendas', handler: 'configuracion.crearAgenda', config: escribir },
     { method: 'PUT', path: '/operacion/configuracion/agendas/:documentId', handler: 'configuracion.guardarAgenda', config: escribir },
