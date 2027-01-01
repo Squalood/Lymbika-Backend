@@ -958,6 +958,7 @@ export interface ApiCaseCase extends Struct.CollectionTypeSchema {
       'manyToOne',
       'api::doctor.doctor'
     >;
+    solicitudCirugia: Schema.Attribute.JSON & Schema.Attribute.Private;
     source: Schema.Attribute.String;
     surgeryDate: Schema.Attribute.DateTime;
     surgeryDateConfirmed: Schema.Attribute.Boolean &

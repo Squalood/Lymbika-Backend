@@ -1181,3 +1181,8 @@ Pedido del Dr. Parra: el asistente detecta, prepara, pregunta, ejecuta y avisa c
 - Tareas: lo de salir o después nunca se propone; logística sin decirlo, desmarcada.
 - `esColumna`: tobillo, cerclaje, conización y ganglio fuera.
 - Prueba 52: la falla intermitente venía del orden de archivos de vitest (primero lo que falló y lo más lento). Reproducida corriendo la 54 antes de la 52 (7 fallas, mismos síntomas). Orden fijo por nombre en `vitest.config.ts`.
+
+## 30-dic-2026 — Cuéntame la cirugía (rama `feat/cirugia-dictar-enviar`, sin revisión de Adrián)
+- Pedido: el Dr. Parra dictó «L5-S1, cinco horas de quirófano…» y no pudo avanzar por falta de paquete y de precio autorizado.
+- Hecho: solicitud sin paquete ni precio, dictado a hoja, una tarea de cotizar por caso. Esquema aditivo: `case.solicitudCirugia` (json privado).
+- `probar.sh`: 129 archivos, 902 pasan y 1 se omite. No probado: el modelo real (sin llave en local, solo simulado), Postgres ni celular real.

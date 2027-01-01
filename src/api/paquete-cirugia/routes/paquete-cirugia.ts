@@ -24,6 +24,7 @@ export default {
     { method: 'POST', path: '/paquetes-cirugia/caso/:caso/ajuste', handler: 'paquete-cirugia.ajuste', config: escribir },
     { method: 'POST', path: '/paquetes-cirugia/caso/:caso/listo', handler: 'paquete-cirugia.listo', config: escribir },
     { method: 'PUT', path: '/paquetes-cirugia/caso/:caso/documento/:clave', handler: 'paquete-cirugia.documento', config: escribir },
+    { method: 'POST', path: '/paquetes-cirugia/solicitud', handler: 'paquete-cirugia.solicitar', config: escribir },
     { method: 'GET', path: '/paquetes-cirugia', handler: 'paquete-cirugia.mios', config: leer },
     { method: 'POST', path: '/paquetes-cirugia', handler: 'paquete-cirugia.crear', config: escribir },
     { method: 'GET', path: '/paquetes-cirugia/:id', handler: 'paquete-cirugia.ver', config: leer },

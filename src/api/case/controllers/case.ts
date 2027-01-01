@@ -328,7 +328,7 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
   // Paquete de cirugía (26-dic-2026): solo por `/paquetes-cirugia/caso/:caso`, que valida
   // procedimiento, cirujano y hospital. Ni el equipo ni el médico los cambian por aquí; la
   // autorización clínica («Listo para operar») solo la da el cirujano en esa misma ruta.
-  const CAMPOS_DEL_PAQUETE = ["paqueteCirugia", "cotizaciones", "ajustesPaquete", "listoParaOperarEn", "listoParaOperarPor"];
+  const CAMPOS_DEL_PAQUETE = ["paqueteCirugia", "cotizaciones", "ajustesPaquete", "solicitudCirugia", "listoParaOperarEn", "listoParaOperarPor"];
   function quitarDelPaquete(objeto) {
     if (!objeto || typeof objeto !== "object") return;
     for (const campo of CAMPOS_DEL_PAQUETE) delete objeto[campo];

@@ -55,6 +55,11 @@ import { REVISADA as LISTA_MEDICAMENTOS_REVISADA } from "../utils/medicamentos";
 import { cotizacionActual, cotizacionesDe, emitirCotizacion, nuevaVersion, versionActual, versionesDe } from "../utils/cotizacion";
 import { TIPOS_AJUSTE, agregarAjuste, ajustesDe, quitarAjuste, requisitosExtra, type TipoAjuste } from "../utils/ajustes";
 import { paquetesActivos } from "../utils/activo";
+import { MAX_TEXTO, faltanDe, limpiarHoja, mismoNombre, siguienteHabil, textoHoja } from "../utils/solicitud";
+import { enFila } from "../../cita/utils/limites";
+import { casoDelMedico } from "../../operacion/utils/coordinar";
+import { elegirResponsable } from "../../operacion/utils/equipo";
+import { diasHabiles } from "../../operacion/utils/reloj";
 
 const UID = "api::paquete-cirugia.paquete-cirugia" as any;
 const RATE = "api::service-rate.service-rate" as any;
@@ -362,7 +367,7 @@ export default ({ strapi }) => {
     if (!ID.test(id)) return null;
     return strapi.db.query(CASE).findOne({
       where: { $and: [{ documentId: id }, a.equipo ? {} : filtroCasoDeDoctor(a.doctor)] },
-      select: ["id", "documentId", "caseNumber", "fullName", "fechaNacimiento", "listoParaOperarEn", "estado", "cotizaciones", "ajustesPaquete"],
+      select: ["id", "documentId", "caseNumber", "fullName", "fechaNacimiento", "listoParaOperarEn", "estado", "cotizaciones", "ajustesPaquete", "solicitudCirugia", "nextAction"],
       populate: {
         paqueteCirugia: { select: ["documentId", "price", "package_label"], populate: { medical_service: { select: ["documentId", "slug", "name"] }, doctor: { select: ["documentId", "doctorName"] }, items: true, noIncluye: true } },
         hospital: { select: ["documentId", "hospitalName", "formatos"] },
@@ -549,6 +554,8 @@ export default ({ strapi }) => {
       ajustes: { estudio: ajustes.estudio, material: ajustes.material, equipo: ajustes.equipo },
       puedeAjustar: a.equipo || esSuCirujano(a, caso) || Boolean(a.doctor?.asistente),
       hospital: caso.hospital ? { documentId: caso.hospital.documentId, nombre: caso.hospital.hospitalName } : null,
+      // Lo que el cirujano dictó y mandó («Cuéntame la cirugía»), completo.
+      solicitud: caso.solicitudCirugia ? { texto: caso.solicitudCirugia.texto, hoja: caso.solicitudCirugia.hoja, faltan: caso.solicitudCirugia.faltan ?? [], en: caso.solicitudCirugia.en, por: caso.solicitudCirugia.por } : null,
       cirujano: caso.selected_doctor ? { documentId: caso.selected_doctor.documentId, nombre: caso.selected_doctor.doctorName } : null,
       requisitos: reqs.map((r) => ({
         clave: r.clave,
@@ -1153,6 +1160,167 @@ export default ({ strapi }) => {
     },
 
     // ── Caso ─────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * «Enviar a Lymbika» (30-dic-2026): lo que dictó y revisó el cirujano, con o sin paquete y con o
+     * sin precio. Crea o actualiza el caso y una sola tarea de cotizar, siempre con responsable y
+     * fecha. No emite cotización, no pone precios y no da la autorización clínica.
+     *
+     * `opKey` la conserva la pantalla entre reintentos: repetir devuelve lo mismo. Todo pasa en fila
+     * por médico, así dos toques o un reintento a media petición no crean dos casos.
+     */
+    async solicitar(ctx) {
+      const a = await acceso(ctx);
+      if (!a) return;
+      if (!a.doctor) return ctx.forbidden("La manda el cirujano o quien le asiste.");
+      const b = ctx.request.body?.data ?? {};
+      const opKey = typeof b.opKey === "string" && /^[a-zA-Z0-9:_-]{8,80}$/.test(b.opKey) ? b.opKey : null;
+      if (!opKey) return ctx.badRequest("Falta la clave de la solicitud.");
+      const texto = typeof b.texto === "string" ? b.texto.trim() : "";
+      if (texto.length > MAX_TEXTO) return ctx.badRequest("El texto es demasiado largo para enviarlo completo; quítale algo y vuelve a enviar.");
+      const hoja = limpiarHoja(b.hoja);
+      if (!texto && !textoHoja(hoja) && !hoja.notas) return ctx.badRequest("Cuéntanos la cirugía.");
+      const doctor = a.doctor;
+      const claveTarea = `cirugia:cotizar:${a.userId}:${opKey}`;
+      const TAREA = "api::tarea.tarea" as any;
+
+      await enFila(`solicitud-cirugia:${doctor.documentId}`, async () => {
+        const leerTarea = (where: any) =>
+          strapi.db.query(TAREA).findOne({
+            where,
+            select: ["id", "documentId", "vencimiento"],
+            populate: { responsable: { select: ["id", "firstName", "lastName", "username"] }, caso: { select: ["documentId", "caseNumber", "fullName"] } },
+            orderBy: { id: "desc" },
+          });
+        const responder = (t: any, extra: { creado: boolean; actualizado: boolean }) => {
+          ctx.body = {
+            data: {
+              caso: t.caso.documentId,
+              folio: t.caso.caseNumber ?? null,
+              paciente: t.caso.fullName,
+              ...extra,
+              responsable: t.responsable ? nombreDeUsuario(t.responsable) : null,
+              vence: t.vencimiento,
+              faltan: faltanDe(hoja),
+            },
+          };
+        };
+        const repetida = await leerTarea({ opKey: claveTarea });
+        if (repetida?.caso) return responder(repetida, { creado: false, actualizado: false });
+
+        // Hospital y precio autorizado, antes de escribir nada.
+        let hospital: any = null;
+        if (hoja.hospital.documentId) {
+          hospital = ID.test(hoja.hospital.documentId) ? await strapi.db.query("api::hospital.hospital").findOne({ where: { documentId: hoja.hospital.documentId }, select: ["id", "documentId", "hospitalName"] }) : null;
+          if (!hospital) return ctx.badRequest("Ese hospital ya no está en la lista; elige otro.");
+          hoja.hospital.nombre = hospital.hospitalName;
+        }
+        let rate: any = null;
+        if (b.paquete) {
+          rate = await strapi.db.query(RATE).findOne({ where: { documentId: String(b.paquete) }, select: ["id", "documentId", "price"], populate: { medical_service: { select: ["id", "documentId", "name", "type"] } } });
+          const ficha = rate ? await fichaDeRate(rate.documentId, rate.medical_service?.documentId) : null;
+          const fila = (ficha?.hospitales ?? []).find((h: any) => h.serviceRate === rate?.documentId);
+          if (!ficha || ficha.doctor?.documentId !== doctor.documentId || !fila || !hospital || fila.nombre !== hospital.hospitalName) return ctx.badRequest("Ese precio no es de tu paquete en ese hospital; elige otra vez el hospital.");
+        }
+
+        // Paciente: uno suyo, o nuevo con nombre, WhatsApp y consentimiento.
+        const p = b.paciente ?? {};
+        let id: string | null = null;
+        let creado = false;
+        if (p.caso) {
+          id = String(p.caso);
+        } else {
+          const nombre = txt(p.nombre, 120).replace(/\s+/g, " ");
+          const telefono = String(p.telefono ?? "").replace(/\D/g, "").slice(-10);
+          if (nombre.length < 3) return ctx.badRequest("Escribe el nombre del paciente.");
+          if (telefono.length !== 10) return ctx.badRequest("Escribe el WhatsApp del paciente (10 dígitos).");
+          if (p.consentimiento !== true) return ctx.badRequest("Confirma que el paciente autoriza que Lymbika lo contacte.");
+          // Mismo WhatsApp y otro nombre: puede ser un familiar. Lo decide él; no se mezcla solo.
+          const suyos = await strapi.db.query(CASE).findMany({ where: { $and: [{ phone: { $endsWith: telefono } }, { estado: { $notIn: ["closed_won", "closed_lost"] } }, filtroCasoDeDoctor(doctor)] }, select: ["documentId", "caseNumber", "fullName"], orderBy: { createdAt: "desc" }, limit: 10 });
+          const suyo = suyos.find((c: any) => mismoNombre(c.fullName, nombre));
+          if (!suyo && suyos.length && p.otroPaciente !== true) {
+            ctx.body = { data: { duda: { caso: suyos[0].documentId, folio: suyos[0].caseNumber ?? null, paciente: suyos[0].fullName } } };
+            return;
+          }
+          const r = suyo
+            ? { documentId: suyo.documentId, creado: false }
+            : await casoDelMedico(strapi, {
+                nombre,
+                telefono,
+                doctorDocumentId: doctor.documentId,
+                origenDetalle: `Cirugía que pidió ${a.nombre}`,
+                narrativa: `Cirugía que pidió ${a.nombre}. ${textoHoja(hoja) || texto}`,
+                otroPaciente: p.otroPaciente === true,
+              });
+          id = r.documentId;
+          creado = r.creado;
+        }
+        const caso = await casoVisibleCompleto({ ...a, equipo: false }, id);
+        if (!caso) return ctx.notFound("Paciente no encontrado.");
+        if (caso.selected_doctor && caso.selected_doctor.documentId !== doctor.documentId) return ctx.badRequest(`A este paciente lo opera ${caso.selected_doctor.doctorName}; pídele a coordinación el cambio.`);
+        if (["closed_won", "closed_lost"].includes(caso.estado)) return ctx.badRequest("Ese caso ya está cerrado; captúralo como paciente nuevo.");
+        if (rate && caso.medical_service && caso.medical_service.documentId !== rate.medical_service.documentId) return ctx.badRequest(`Ese paquete es de ${rate.medical_service.name}; el caso es de ${caso.medical_service.name}.`);
+
+        const anterior = caso.solicitudCirugia ?? null;
+        const { anteriores = [], ...ultima } = anterior ?? {};
+        const datos: any = {
+          solicitudCirugia: { texto, hoja, faltan: faltanDe(hoja), en: new Date().toISOString(), por: a.nombre, anteriores: anterior ? [ultima, ...anteriores].slice(0, 5) : [] },
+        };
+        const cambios: string[] = [];
+        if (!caso.selected_doctor) {
+          const d = await strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: doctor.documentId }, select: ["id"] });
+          datos.selected_doctor = d?.id;
+        }
+        if (caso.estado === "new") datos.estado = "in_coordination";
+        // Cirugía ya programada o hecha: la solicitud queda guardada y la aplica el equipo; no se le cambia el hospital.
+        const abierta = !["scheduled", "in_surgery", "in_follow_up"].includes(caso.estado);
+        if (abierta) {
+          if (hospital && caso.hospital?.documentId !== hospital.documentId) {
+            datos.hospital = hospital.id;
+            cambios.push("cambió el hospital");
+          }
+          if (rate && caso.paqueteCirugia?.documentId !== rate.documentId) {
+            datos.paqueteCirugia = rate.id;
+            if (!caso.medical_service) datos.medical_service = rate.medical_service.id;
+            cambios.push("cambió el paquete");
+          }
+        }
+
+        // Una sola tarea de cotizar abierta por caso: si ya hay, se actualiza y la conserva quien la tiene.
+        const hoy = hoyLocal();
+        const vence = siguienteHabil(hoy, diasHabiles());
+        const resumen = textoHoja(hoja) || texto;
+        const titulo = `Cotizar cirugía: ${[hoja.cirugia, hoja.nivel, hoja.lado].filter(Boolean).join(" ") || "por definir"} · ${hoja.hospital.nombre ?? (hoja.hospital.modo === "proponer" ? "proponer hospital" : "hospital por definir")}`.slice(0, 200);
+        const cola = ` ${rate ? "Tiene precio autorizado para ese hospital." : "Sin precio autorizado: armar costos y pedir autorización antes de cotizar."} Falta: ${faltanDe(hoja).join(", ") || "nada"}. Lo que dictó completo está en el caso. Abrir: /dashboard/asistente/cirugia/${caso.documentId}`;
+        const motivo = `${a.nombre} pidió: ${resumen}`.slice(0, 990 - cola.length) + "." + cola;
+        const viva = await leerTarea({ caso: { id: caso.id }, opKey: { $startsWith: "cirugia:cotizar:" }, estado: { $in: ["pendiente", "en_curso", "bloqueada"] } });
+        let tarea = viva;
+        if (viva) {
+          await strapi.documents(TAREA).update({ documentId: viva.documentId, data: { titulo, motivo, ...(!viva.vencimiento || viva.vencimiento < hoy ? { vencimiento: vence } : {}) } as any });
+          tarea = await leerTarea({ documentId: viva.documentId });
+        }
+        if (!viva?.responsable) {
+          const contexto = await contextoDeAsignacion(strapi, hoy);
+          const e = elegirResponsable(contexto.equipo, contexto.tareas, "cotizacion", 45, { hoy });
+          // Aunque nadie tenga hueco en su jornada, alguien responde por ella: el sugerido o dirección.
+          const responsableId =
+            e.responsable?.id ?? e.sugerido?.id ?? (await strapi.db.query(USER).findOne({ where: { nivelEquipo: "direccion", blocked: { $ne: true } }, select: ["id"], orderBy: { id: "asc" } }))?.id ?? null;
+          if (viva) await strapi.documents(TAREA).update({ documentId: viva.documentId, data: { responsable: responsableId, aceptacion: responsableId ? "pendiente_aceptacion" : "aceptada" } as any });
+          else
+            await crearTareaServidor(
+              strapi,
+              { casoDocumentId: caso.documentId, titulo, tipo: "cotizacion", origen: "medico", prioridad: "alta", vencimiento: vence, motivo, opKey: claveTarea, responsableFijoId: responsableId, porAceptar: true, autorId: a.userId },
+              contexto,
+            );
+          tarea = await leerTarea(viva ? { documentId: viva.documentId } : { opKey: claveTarea });
+        }
+        if (!caso.nextAction) Object.assign(datos, { nextAction: titulo, nextActionDue: tarea?.vencimiento ?? vence, ...(tarea?.responsable ? { nextActionOwner: tarea.responsable.id } : {}) });
+        await strapi.db.query(CASE).update({ where: { id: caso.id }, data: datos });
+        if (cambios.length) await quitarListo(caso, cambios.join(", "), a.userId);
+        await bitacora(a.userId, caso.documentId, `${a.nombre} ${anterior ? "actualizó" : "mandó"} la cirugía a Lymbika: ${resumen}`, { faltan: faltanDe(hoja), hospital: hoja.hospital.nombre, conPrecio: Boolean(rate) }, `cirugia:solicitud:${caso.documentId}`);
+        responder(tarea, { creado, actualizado: !creado });
+      });
+    },
 
     async verCaso(ctx) {
       const a = await acceso(ctx);

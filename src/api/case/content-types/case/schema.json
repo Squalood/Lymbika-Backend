@@ -340,6 +340,10 @@
     "confirmacionesClinicas": {
       "type": "json",
       "private": true
+    },
+    "solicitudCirugia": {
+      "type": "json",
+      "private": true
     }
   }
 }
