@@ -8,7 +8,7 @@
  *     «Se reprogramó» / «Se canceló» → tarea para Lymbika (el caso no se toca).
  * - POST /cirugia-realizada/:caso/cerrar-tareas    { tareas: [documentId] } solo de las propuestas.
  *
- * Permisos: el cirujano del caso (`selected_doctor`) con su interruptor encendido, o el equipo con
+ * Permisos: el cirujano del caso (`selected_doctor`), o el equipo con
  * `case.update` (los mismos que editan `cirugiaRealizadaEn` en Operación). Quien asiste al médico
  * no responde. Cada respuesta queda en la bitácora del caso (`actividad` tipo sistema) con quién,
  * cuándo y desde dónde; el `opKey` único hace que un doble toque no repita nada.
@@ -18,7 +18,7 @@ import { doctorDelUsuario, nombreDeUsuario, type DoctorAsignado } from "../../ca
 import { etapaPorCirugiaRealizada } from "../../case/utils/etapa-cirugia";
 import { hoyLocal } from "../../case/utils/fechas";
 import { contextoDeAsignacion, crearTareaServidor } from "../../operacion/utils/tareas";
-import { TIPO_AVISO, fechaCorta, interruptorActivo } from "../utils/avisos-medico";
+import { TIPO_AVISO, fechaCorta } from "../utils/avisos-medico";
 import { RESPUESTAS_REALIZADA, TEXTO_RESPUESTA, diaDe, leerRespuestaRealizada, preguntarRealizada, tareasPreoperatorias, type Registro } from "../utils/cirugia-pasada";
 import { enFila } from "./aviso-medico";
 
@@ -43,10 +43,8 @@ export default ({ strapi }) => {
     }
     const doctor = await doctorDelUsuario(strapi, user.id);
     if (doctor) {
-      // Quien asiste al médico no responde; el médico, solo con su interruptor encendido.
+      // Quien asiste al médico no responde. El cirujano sí, sin interruptor (1-ene-2027): es captura, no IA.
       if (doctor.asistente) return null;
-      const doc = await strapi.db.query("api::doctor.doctor").findOne({ where: { documentId: doctor.documentId }, select: ["slug"] });
-      if (!interruptorActivo(doc?.slug)) return null;
       return { userId: user.id, nombre: doctor.doctorName, origen: "medico", doctor };
     }
     // Equipo: la ruta ya exige `case.update` (el mismo permiso que edita el caso en Operación).

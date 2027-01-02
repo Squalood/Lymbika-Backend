@@ -20,6 +20,7 @@ export default {
     { method: 'GET', path: '/consultas/doctor/clinica', handler: 'consulta.clinica', config: leer },
     { method: 'PUT', path: '/consultas/doctor/clinica', handler: 'consulta.guardarClinica', config: escribir },
     { method: 'GET', path: '/consultas/doctor/casos', handler: 'consulta.casos', config: leer },
+    { method: 'POST', path: '/consultas/doctor/atrasados', handler: 'atrasados.resolver', config: escribir },
     { method: 'GET', path: '/consultas/doctor/resumen', handler: 'consulta.resumen', config: leer },
     { method: 'GET', path: '/consultas/doctor/primera-vez', handler: 'consulta.primeraVez', config: leer },
     { method: 'PUT', path: '/consultas/doctor/primera-vez', handler: 'consulta.guardarPrimeraVez', config: escribir },
