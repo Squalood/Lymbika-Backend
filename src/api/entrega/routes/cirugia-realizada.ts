@@ -1,7 +1,7 @@
 /**
  * «¿Ya se realizó?» de una cirugía cuya fecha pasó. Mismos permisos que editar el caso
  * (`case.find` para leer, `case.update` para responder); el controller decide el resto:
- * el cirujano del caso con su interruptor, o el equipo de Operación.
+ * el cirujano del caso o el equipo de Operación.
  */
 const leer = { auth: { scope: ["api::case.case.find"] }, policies: [], middlewares: [] };
 const escribir = { auth: { scope: ["api::case.case.update"] }, policies: [], middlewares: [] };

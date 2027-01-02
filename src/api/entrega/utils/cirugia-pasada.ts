@@ -97,6 +97,10 @@ const PREOPERATORIO =
 
 const sin = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
+type Clasificable = { titulo?: string | null; tipoTrabajo?: string | null; estudio?: { documentId: string } | null };
+export const esDeCobro = (t: Clasificable) => COBRO_TIPOS.includes(t.tipoTrabajo ?? "") || COBRO.test(sin(String(t.titulo ?? "")));
+export const esDeEstudio = (t: Clasificable) => ESTUDIO_TIPOS.includes(t.tipoTrabajo ?? "") || Boolean(t.estudio?.documentId);
+
 export type TareaPropuesta = TareaAbierta & { marcada: boolean };
 
 /**

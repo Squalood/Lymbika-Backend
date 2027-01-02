@@ -262,3 +262,9 @@ En este repo trabajan Adrián (con Claude Code) y el agente del asistente, que e
 - Lymbika: el lugar sale de `ajuste-operacion.puntos` y de `pharmacy.consultas`; el precio, de su `service-rate`; la cuota, de `acuerdos` (en otra farmacia que no sea la del acuerdo general solo vale el suyo; sin él, `null`, no $0). Consultas del sistema y dinero del POS con `leerCobrosDeMedico` (solo lectura). Contar **nunca** crea ventas ni cobros; se devuelve lo suyo y lo de `caja` para que vea la diferencia.
 - `opKey` única por cuenta: repetir no cuenta dos veces; deshacer marca `anulado` y se puede repetir.
 - `POST /consultas` acepta `lugar` (farmacia suya): pone `farmacia` y su `cobroConsulta`, y reusa su hoja en blanco de las últimas 12 h solo en la misma `pantalla` (`apartadaPor`), para no mezclar pacientes entre aparatos. Las hojas en blanco no cuentan en resúmenes (`NO_EN_BLANCO`). No manda nada al POS.
+
+## El médico resuelve sus atrasados (1-ene-2027, pedido del Dr. Parra, sin revisión de Adrián)
+- `POST /consultas/doctor/atrasados` {casos (1–40), que: atendido|operado|mover|deshacer, fecha?, opKey} (`consulta/controllers/atrasados.ts`, reglas puras en `consulta/utils/atrasados.ts`). Solo el `selected_doctor` del caso (o quien le asiste, menos «operado»). Cierra solo seguimientos y citas vencidos, o lo preoperatorio si ya se operó; nunca cobro, cotización, estudios ni confidencial: siguen con el equipo, pero al médico ya no le salen atrasados (marca `atendido:<caso>:…` en la bitácora).
+- `SituacionCaso` trae `atrasado` (también la cirugía con fecha pasada sin registrar) y `atendidoEn`.
+- «¿Ya se realizó?» ya no pide el interruptor `AGENTE_PROACTIVO_MEDICOS`: el cirujano del caso siempre puede contestar. Los avisos proactivos sí lo siguen pidiendo.
+- Pruebas: unit `atrasados.test.ts`, integración 64.

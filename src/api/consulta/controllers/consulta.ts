@@ -51,6 +51,7 @@ import { resumenPractica } from "../utils/resumen-practica";
 import { resumen as resumenDePractica } from "../../practica/utils/practica";
 import { contextoConsulta, pensarConsulta } from "../utils/agente-consulta";
 import { casosDelMedico } from "../utils/casos-medico";
+import { PREFIJO_MARCA, marcaVigente } from "../utils/atrasados";
 import { leerAlergenos, revisarAlergias, sin, sinConfirmar, sustanciasDeSal, type Conflicto } from "../utils/alergias-receta";
 import { lugarDeConsulta } from "../../cuenta-medico/utils/lugares";
 import { incluirCasosDePrueba } from "../../resumen/utils/datos";
@@ -801,14 +802,14 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
         // Como el resto de la operación; `$or` con null porque un caso viejo puede no tener el campo.
         ...(incluirCasosDePrueba() ? {} : { $and: [{ $or: [{ isTest: false }, { isTest: { $null: true } }] }] }),
       },
-      select: ["documentId", "caseNumber", "fullName", "estado", "source", "quoteAmount", "quotePresented", "quoteValidUntil", "citaConsulta", "citaConfirmada", "surgeryDate", "surgeryDateConfirmed", "updatedAt"],
+      select: ["documentId", "caseNumber", "fullName", "estado", "source", "quoteAmount", "quotePresented", "quoteValidUntil", "citaConsulta", "citaConfirmada", "surgeryDate", "surgeryDateConfirmed", "cirugiaRealizadaEn", "updatedAt"],
       orderBy: { updatedAt: "desc" },
       limit: 80,
     });
     const tareas = filas.length
       ? await strapi.db.query("api::tarea.tarea").findMany({
           where: { caso: { documentId: { $in: filas.map((f: any) => f.documentId) } }, estado: { $ne: "cancelada" } },
-          select: ["titulo", "estado", "aceptacion", "vencimiento", "completadaEn", "confidencial", "origen"],
+          select: ["titulo", "estado", "aceptacion", "vencimiento", "completadaEn", "confidencial", "origen", "createdAt"],
           populate: { caso: { select: ["documentId"] }, responsable: { select: ["firstName", "username"] } },
           orderBy: { id: "desc" },
           limit: 600,
@@ -819,8 +820,25 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
       const k = t.caso?.documentId;
       if (k) porCaso.set(k, [...(porCaso.get(k) ?? []), t]);
     }
+    // Lo que él ya marcó como atendido y lo respondido en «¿Ya se realizó?» (bitácora del caso).
+    const marcas = filas.length
+      ? await strapi.db.query("api::actividad.actividad").findMany({
+          where: { caso: { documentId: { $in: filas.map((f: any) => f.documentId) } }, $or: [{ opKey: { $startsWith: PREFIJO_MARCA } }, { opKey: { $startsWith: "cirugia-realizada:" } }] },
+          select: ["opKey", "datos"],
+          populate: { caso: { select: ["documentId"] } },
+          orderBy: { id: "desc" },
+          limit: 600,
+        })
+      : [];
+    const deCaso = (id: string, prefijo: string) => (marcas as any[]).filter((m) => m.caso?.documentId === id && m.opKey.startsWith(prefijo)).map((m) => m.datos).filter(Boolean);
     const ahora = new Date();
-    ctx.body = { data: casosDelMedico(filas.map((f: any) => ({ ...f, tareas: porCaso.get(f.documentId) ?? [] })), hoyLocal(ahora), ahora).slice(0, 40) };
+    const conTodo = filas.map((f: any) => ({
+      ...f,
+      tareas: porCaso.get(f.documentId) ?? [],
+      atendidoEn: a.doctor ? (marcaVigente(deCaso(f.documentId, PREFIJO_MARCA).filter((m: any) => m.que !== "mover"), a.doctor.documentId)?.en ?? null) : null,
+      registro: deCaso(f.documentId, "cirugia-realizada:"),
+    }));
+    ctx.body = { data: casosDelMedico(conTodo, hoyLocal(ahora), ahora).slice(0, 40) };
   },
 
   /**

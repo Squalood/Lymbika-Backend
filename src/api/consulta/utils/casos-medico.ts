@@ -9,6 +9,9 @@
  * Lógica pura: la lectura vive en el controller (`consulta.casos`).
  */
 
+import { diaLocal } from "../../case/utils/fechas";
+import { preguntarRealizada, type Registro } from "../../entrega/utils/cirugia-pasada";
+
 export type TareaCaso = {
   titulo?: string | null;
   estado?: string | null;
@@ -16,6 +19,7 @@ export type TareaCaso = {
   vencimiento?: string | null;
   completadaEn?: string | null;
   confidencial?: boolean | null;
+  createdAt?: string | null;
   origen?: string | null;
   responsable?: { firstName?: string | null; username?: string | null } | null;
 };
@@ -34,6 +38,10 @@ export type CasoMedico = {
   surgeryDate?: string | null;
   surgeryDateConfirmed?: boolean | null;
   updatedAt?: string | null;
+  cirugiaRealizadaEn?: string | null;
+  /** Cuándo lo marcó el médico como atendido u operado (`utils/atrasados`), y respuestas de «¿Ya se realizó?». */
+  atendidoEn?: string | null;
+  registro?: Registro[] | null;
   tareas?: TareaCaso[];
 };
 
@@ -57,6 +65,9 @@ export type SituacionCaso = {
   /** Lo primero que el médico debería saber, en una línea. */
   resumen: string;
   atencion: boolean;
+  /** Lo que se le pasó de fecha y puede resolver con un toque («Ya lo atendí», «Ya lo operé», otra fecha). */
+  atrasado: { motivo: string; desde: string; cirugia: boolean } | null;
+  atendidoEn: string | null;
   actualizado: string | null;
 };
 
@@ -79,9 +90,14 @@ function nombreDePila(r: TareaCaso["responsable"]): string | null {
   return n || null;
 }
 
-function encargo(t: TareaCaso, hoy: string): Encargo | null {
+/** Lo que ya existía y ya estaba vencido cuando el médico dijo que lo atendió: a él ya no le sale atrasado. */
+const yaVisto = (t: TareaCaso, atendidoEn?: string | null) =>
+  Boolean(atendidoEn && (t.createdAt ?? "") <= atendidoEn && (!t.vencimiento || t.vencimiento <= diaLocal(atendidoEn)));
+
+function encargo(t: TareaCaso, hoy: string, atendidoEn?: string | null): (Encargo & { visto: boolean }) | null {
   if (t.confidencial || t.estado === "cancelada" || !t.titulo) return null;
   const listo = t.estado === "hecha";
+  const visto = yaVisto(t, atendidoEn);
   const estado: Encargo["estado"] = listo
     ? "listo"
     : t.estado === "bloqueada"
@@ -94,7 +110,8 @@ function encargo(t: TareaCaso, hoy: string): Encargo | null {
     estado,
     quien: nombreDePila(t.responsable),
     para: listo ? (t.completadaEn ?? null) : (t.vencimiento ?? null),
-    atrasado: !listo && Boolean(t.vencimiento && t.vencimiento < hoy),
+    atrasado: !listo && !visto && Boolean(t.vencimiento && t.vencimiento < hoy),
+    visto,
   };
 }
 
@@ -102,10 +119,11 @@ const ORDEN: Record<Encargo["estado"], number> = { detenido: 0, por_aceptar: 1, 
 
 /** `hoy` = YYYY-MM-DD en Juárez; `ahora` para decidir si una cita ya pasó. */
 export function situacionDelCaso(c: CasoMedico, hoy: string, ahora: Date): SituacionCaso {
-  const encargos = (c.tareas ?? [])
-    .map((t) => encargo(t, hoy))
-    .filter((e): e is Encargo => Boolean(e))
+  const todos = (c.tareas ?? [])
+    .map((t) => encargo(t, hoy, c.atendidoEn))
+    .filter((e): e is NonNullable<typeof e> => Boolean(e))
     .sort((a, b) => ORDEN[a.estado] - ORDEN[b.estado] || Number(b.atrasado) - Number(a.atrasado));
+  const encargos: Encargo[] = todos.map(({ visto: _, ...e }) => e);
 
   const monto = c.quoteAmount == null || c.quoteAmount === "" ? null : Number(c.quoteAmount);
   const cotizando = encargos.some((e) => e.estado !== "listo" && /cotiza/i.test(e.que));
@@ -119,7 +137,11 @@ export function situacionDelCaso(c: CasoMedico, hoy: string, ahora: Date): Situa
   const cita = futura(c.citaConsulta) ? { fecha: c.citaConsulta!, confirmada: Boolean(c.citaConfirmada) } : null;
   const cirugia = futura(c.surgeryDate) ? { fecha: c.surgeryDate!, confirmada: Boolean(c.surgeryDateConfirmed) } : null;
 
-  const abiertos = encargos.filter((e) => e.estado !== "listo");
+  const abiertos = todos.filter((e) => e.estado !== "listo" && !e.visto);
+  const cirugiaPasada = preguntarRealizada(c, hoy) ? diaLocal(c.surgeryDate!) : null;
+  const vencido = abiertos.filter((e) => e.atrasado).sort((a, b) => (a.para ?? "").localeCompare(b.para ?? ""))[0];
+  const cerrado = CERRADO.has(c.estado ?? "");
+  const atrasadoDe = cerrado ? null : cirugiaPasada ? { motivo: "Pasó la fecha de su cirugía", desde: cirugiaPasada, cirugia: true } : vencido ? { motivo: vencido.que, desde: vencido.para!.slice(0, 10), cirugia: false } : null;
   const detenido = abiertos.find((e) => e.estado === "detenido");
   const atrasado = abiertos.find((e) => e.atrasado);
   const sinDueno = abiertos.find((e) => e.estado === "por_aceptar");
@@ -128,11 +150,13 @@ export function situacionDelCaso(c: CasoMedico, hoy: string, ahora: Date): Situa
   if (CERRADO.has(c.estado ?? "")) resumen = ETAPA[c.estado!];
   else if (detenido) resumen = `Detenido: ${detenido.que.toLowerCase()}`;
   else if (atrasado) resumen = `Atrasado: ${atrasado.que.toLowerCase()}`;
+  else if (cirugiaPasada) resumen = "Pasó la fecha de su cirugía: ¿ya se realizó?";
   else if (cirugia) resumen = cirugia.confirmada ? "Cirugía confirmada" : "Cirugía programada, falta confirmar";
   else if (cotizacion?.estado === "presentada") resumen = "Cotización presentada al paciente";
   else if (sinDueno) resumen = "Recibido por el equipo; falta que alguien lo tome";
   else if (abiertos.length) resumen = `${abiertos.length === 1 ? "1 encargo" : `${abiertos.length} encargos`} en curso`;
   else if (cita) resumen = cita.confirmada ? "Cita confirmada" : "Cita apartada, falta confirmar";
+  else if (c.atendidoEn) resumen = "Ya lo atendiste";
   else if (encargos.length) resumen = "Todo lo que pediste está listo";
   else resumen = ETAPA[c.estado ?? ""] ?? "Recibido";
 
@@ -146,7 +170,9 @@ export function situacionDelCaso(c: CasoMedico, hoy: string, ahora: Date): Situa
     cita,
     cirugia,
     resumen,
-    atencion: Boolean(detenido || atrasado || (cirugia && !cirugia.confirmada)),
+    atencion: Boolean(detenido || atrasado || cirugiaPasada || (cirugia && !cirugia.confirmada)),
+    atrasado: atrasadoDe,
+    atendidoEn: c.atendidoEn ?? null,
     actualizado: c.updatedAt ?? null,
   };
 }
