@@ -52,10 +52,11 @@ import {
 import { avisosIndicaciones, limpiarIndicaciones, textoIndicaciones } from "../utils/indicaciones";
 import { TEXTO_QUITADO, quitarListo as quitarListoComun } from "../utils/listo";
 import { REVISADA as LISTA_MEDICAMENTOS_REVISADA } from "../utils/medicamentos";
-import { cotizacionActual, cotizacionesDe, emitirCotizacion, nuevaVersion, versionActual, versionesDe } from "../utils/cotizacion";
+import { notificarCirugia, type AvisoCirugia } from "../utils/notificar-cirugia";
+import { cotizacionActual, cotizacionesDe, elegirOpcion, emitirCotizacion, sinElegir, type OpcionCotizada, nuevaVersion, versionActual, versionesDe } from "../utils/cotizacion";
 import { TIPOS_AJUSTE, agregarAjuste, ajustesDe, quitarAjuste, requisitosExtra, type TipoAjuste } from "../utils/ajustes";
 import { paquetesActivos } from "../utils/activo";
-import { MAX_TEXTO, faltanDe, limpiarHoja, mismoNombre, siguienteHabil, textoHoja } from "../utils/solicitud";
+import { MAX_OPCIONES, MAX_TEXTO, faltanDe, hospitalDe, juntarNombres, limpiarHoja, mismoNombre, siguienteHabil, textoHoja } from "../utils/solicitud";
 import { enFila } from "../../cita/utils/limites";
 import { casoDelMedico } from "../../operacion/utils/coordinar";
 import { elegirResponsable } from "../../operacion/utils/equipo";
@@ -527,8 +528,15 @@ export default ({ strapi }) => {
     // Cotización emitida: congelada. Si el precio publicado cambió después, se dice sin tocarla.
     const cotizaciones = cotizacionesDe(caso.cotizaciones);
     const actualCot = cotizacionActual(cotizaciones, hoy);
-    const avisoCotizacion =
-      actualCot && !actualCot.vencida && (actualCot.hospital !== precioDe || actualCot.importe !== total)
+    // Hospitales de su paquete con precio autorizado hoy: los que se pueden poner en un comparativo.
+    const precios = ficha ? await preciosDe(ficha) : {};
+    const hospitalesConPrecio = filas.filter((h) => h.serviceRate && precios[h.serviceRate] != null).map((h) => ({ nombre: h.nombre, precio: precios[h.serviceRate!] as number }));
+    const cambiaron = sinElegir(actualCot) ? actualCot!.opciones!.filter((o) => o.serviceRate && hospitalesConPrecio.find((h) => h.nombre === o.hospital)?.precio !== o.importe) : [];
+    const avisoCotizacion = sinElegir(actualCot)
+      ? cambiaron.length && !actualCot!.vencida
+        ? `La cotización v${actualCot!.version} se respeta hasta ${actualCot!.vigenteHasta}. Cambió el precio de hoy en ${juntarNombres(cambiaron.map((o) => o.hospital))}.`
+        : null
+      : actualCot && actualCot.serviceRate && !actualCot.vencida && (actualCot.hospital !== precioDe || actualCot.importe !== total)
         ? `La cotización v${actualCot.version} se respeta: ${pesosTxt(actualCot.importe)} en ${actualCot.hospital} hasta ${actualCot.vigenteHasta}. Hoy el precio ${precioDe ? `en ${precioDe} es ${pesosTxt(total)}` : "no está autorizado para este hospital"}.`
         : null;
     const ajustes = ajustesDe(caso.ajustesPaquete);
@@ -547,7 +555,9 @@ export default ({ strapi }) => {
       cotizacion: actualCot,
       cotizaciones: a.equipo ? [...cotizaciones].sort((x, y) => y.version - x.version) : null,
       avisoCotizacion,
+      hospitalesConPrecio,
       puedeCotizar: a.equipo,
+      puedeElegirOpcion: sinElegir(actualCot) && !actualCot!.vencida && (a.equipo || esSuCirujano(a, caso) || Boolean(a.doctor?.asistente)),
       // Lo propio del paciente: no cambia la plantilla ni el paquete.
       material,
       equipoQuirurgico: equipoQ,
@@ -555,7 +565,10 @@ export default ({ strapi }) => {
       puedeAjustar: a.equipo || esSuCirujano(a, caso) || Boolean(a.doctor?.asistente),
       hospital: caso.hospital ? { documentId: caso.hospital.documentId, nombre: caso.hospital.hospitalName } : null,
       // Lo que el cirujano dictó y mandó («Cuéntame la cirugía»), completo.
-      solicitud: caso.solicitudCirugia ? { texto: caso.solicitudCirugia.texto, hoja: caso.solicitudCirugia.hoja, faltan: caso.solicitudCirugia.faltan ?? [], en: caso.solicitudCirugia.en, por: caso.solicitudCirugia.por } : null,
+      // Montos que propuso el equipo y esperan a dirección.
+      propuesta: a.equipo ? (caso.solicitudCirugia?.propuesta ?? null) : null,
+      puedeAutorizar: a.permisos.autorizarPrecios,
+      solicitud: caso.solicitudCirugia?.hoja ? { texto: caso.solicitudCirugia.texto, hoja: caso.solicitudCirugia.hoja, faltan: caso.solicitudCirugia.faltan ?? [], en: caso.solicitudCirugia.en, por: caso.solicitudCirugia.por } : null,
       cirujano: caso.selected_doctor ? { documentId: caso.selected_doctor.documentId, nombre: caso.selected_doctor.doctorName } : null,
       requisitos: reqs.map((r) => ({
         clave: r.clave,
@@ -585,6 +598,120 @@ export default ({ strapi }) => {
       puedeConfirmar: esSuCirujano(a, caso),
       avisoListo: !caso.listoParaOperarEn && avisoListo ? { texto: avisoListo.texto, en: avisoListo.createdAt } : null,
     };
+  }
+
+  /** Hospital del catálogo escrito a mano («star medica» = «Star Médica»); null si no está. */
+  async function hospitalPorNombre(nombre: string): Promise<{ id: number; hospitalName: string } | null> {
+    const plano = (t: unknown) => String(t ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+    const todos = await strapi.db.query("api::hospital.hospital").findMany({ select: ["id", "hospitalName"] });
+    return todos.find((h: any) => h.hospitalName === nombre) ?? todos.find((h: any) => plano(h.hospitalName) === plano(nombre)) ?? null;
+  }
+
+  /** Lo que propuso el equipo y espera a dirección: montos por hospital, qué incluye y vigencia. */
+  async function guardarPropuesta(a: Acceso, caso: any, precios: Array<{ hospital: string; importe: number }>, b: any) {
+    const propuesta = { precios, incluye: listaTxt(b.incluye), vigenteHasta: txt(b.vigenteHasta, 10), por: a.nombre, en: new Date().toISOString() };
+    await strapi.db.query(CASE).update({ where: { id: caso.id }, data: { solicitudCirugia: { ...(caso.solicitudCirugia ?? {}), propuesta } } });
+    const detalle = precios.map((p) => `${p.hospital} ${pesosTxt(p.importe)}`).join("; ");
+    const direccion = await strapi.db.query(USER).findOne({ where: { nivelEquipo: "direccion", blocked: { $ne: true } }, select: ["id", "email", "firstName", "lastName", "username"], orderBy: { id: "asc" } });
+    const hoy = hoyLocal();
+    const vence = siguienteHabil(hoy, diasHabiles());
+    await crearTareaServidor(
+      strapi,
+      {
+        casoDocumentId: caso.documentId,
+        titulo: `Autorizar cotización de ${caso.fullName ?? caso.caseNumber}: ${detalle}`.slice(0, 200),
+        tipo: "decision_direccion",
+        origen: "manual",
+        prioridad: "alta",
+        vencimiento: vence,
+        motivo: `${a.nombre} propuso: ${detalle}. Ábrelo, revisa los montos y toca «Autorizar y cotizar». Abrir: /dashboard/asistente/cirugia/${caso.documentId}`.slice(0, 1000),
+        opKey: `cirugia:autorizar:${caso.documentId}:${Date.now()}`,
+        responsableFijoId: direccion?.id ?? null,
+        autorId: a.userId,
+        minutos: 5,
+      },
+      await contextoDeAsignacion(strapi, hoy),
+    );
+    await bitacora(a.userId, caso.documentId, `${a.nombre} propuso la cotización: ${detalle}. Falta que dirección la autorice.`, { propuesta: { precios } }, `cotizacion-propuesta:${caso.documentId}`);
+    void notificarCirugia(strapi, { evento: "por_autorizar", caso: caso.documentId, folio: caso.caseNumber ?? null, paciente: caso.fullName ?? null, doctorId: null, doctor: a.nombre, hospitales: detalle, responsable: direccion ? { nombre: nombreDeUsuario(direccion), correo: direccion.email ?? null } : null, vence });
+  }
+
+  /** Ya se cotizó: se cierran los pendientes de cotizar y de autorizar de este caso. */
+  async function cerrarPendientesDeCotizar(caso: any, version: number, por: string) {
+    // Se buscan primero: un updateMany que filtra por la relación del caso no lo admite Strapi.
+    const TAREA = "api::tarea.tarea";
+    const abiertas = await strapi.db.query(TAREA).findMany({
+      where: { caso: { id: caso.id }, estado: { $in: ["pendiente", "en_curso", "bloqueada"] }, $or: [{ opKey: { $startsWith: "cirugia:cotizar:" } }, { opKey: { $startsWith: "cirugia:autorizar:" } }] },
+      select: ["id"],
+    });
+    for (const t of abiertas) await strapi.db.query(TAREA).update({ where: { id: t.id }, data: { estado: "hecha", completadaEn: new Date().toISOString(), evidencia: `Cotización v${version} emitida por ${por}.` } });
+  }
+
+  /**
+   * Una cotización con 1 a 4 hospitales. Con paquete, el precio es el autorizado. Sin paquete (o con
+   * otro monto) se escribe a mano: solo dirección lo emite; lo que escribe el resto del equipo queda
+   * como propuesta y le llega a dirección para autorizarlo de un toque.
+   */
+  async function cotizarOpciones(ctx: any, a: Acceso, caso: any, filas: Array<{ hospital: string; importe: number | null }>) {
+    const b = ctx.request.body?.data ?? {};
+    if (!filas.length || filas.length > MAX_OPCIONES) return ctx.badRequest(`Elige de 1 a ${MAX_OPCIONES} hospitales.`);
+    if (new Set(filas.map((f) => f.hospital)).size !== filas.length) return ctx.badRequest("Hay un hospital repetido.");
+    const ficha = caso.paqueteCirugia ? await fichaDeRate(caso.paqueteCirugia.documentId, caso.paqueteCirugia.medical_service?.documentId) : null;
+    const opciones: OpcionCotizada[] = [];
+    let base: any = null;
+    const textos = (x: any) => (x ?? []).map((i: any) => i.text).filter(Boolean);
+    for (const { hospital: nombre, importe } of filas) {
+      const fila = (ficha?.hospitales ?? []).find((h: any) => h.nombre === nombre && h.serviceRate);
+      const rate = fila
+        ? await strapi.db.query(RATE).findOne({ where: { documentId: fila.serviceRate }, select: ["documentId", "price", "package_label"], populate: { items: true, noIncluye: true, medical_service: { select: ["name"] }, doctor: { select: ["doctorName"] } } })
+        : null;
+      const autorizado = rate && Number(rate.price) > 0 && (importe == null || importe === Number(rate.price));
+      if (autorizado) {
+        base = base ?? rate;
+        opciones.push({ hospital: nombre, serviceRate: rate.documentId, importe: Number(rate.price), conceptos: textos(rate.items), noIncluye: textos(rate.noIncluye), precioVersion: versionActual(versionesDe(ficha?.costosLymbika?.versionesPrecio?.[nombre])) });
+      } else if (importe == null) return ctx.badRequest(`${nombre} no tiene precio autorizado en este paquete.`);
+      else if (!(importe > 0)) return ctx.badRequest(`Escribe el precio de ${nombre}.`);
+      else opciones.push({ hospital: nombre, serviceRate: null, importe, conceptos: listaTxt(b.incluye), noIncluye: [], precioVersion: 0 });
+    }
+    const aMano = opciones.some((o) => !o.serviceRate);
+    if (aMano && !a.permisos.autorizarPrecios) {
+      const vigente = txt(b.vigenteHasta, 10);
+      if (!FECHA.test(vigente) || vigente < hoyLocal()) return ctx.badRequest("Escribe hasta cuándo vale la cotización (hoy o después).");
+      await guardarPropuesta(a, caso, opciones.map(({ hospital, importe }) => ({ hospital, importe })), b);
+      ctx.body = { data: await vistaCaso(await casoVisibleCompleto(a, caso.documentId), a) };
+      return;
+    }
+    const menor = [...opciones].sort((x, y) => x.importe - y.importe)[0];
+    const r = emitirCotizacion(
+      cotizacionesDe(caso.cotizaciones),
+      {
+        emitidaEn: new Date().toISOString(),
+        emitidaPor: a.nombre,
+        serviceRate: menor.serviceRate,
+        paquete: base?.package_label ?? null,
+        cirugia: base?.medical_service?.name ?? caso.solicitudCirugia?.hoja?.cirugia ?? caso.medical_service?.name ?? null,
+        cirujano: base?.doctor?.doctorName ?? caso.selected_doctor?.doctorName ?? null,
+        hospital: juntarNombres(opciones.map((o) => o.hospital)),
+        conceptos: menor.conceptos,
+        noIncluye: menor.noIncluye,
+        importe: menor.importe,
+        vigenteHasta: txt(b.vigenteHasta, 10),
+        precioVersion: menor.precioVersion,
+        ...(opciones.length > 1 ? { opciones } : {}),
+      },
+      txt(b.motivo, 500) || null,
+      hoyLocal(),
+    );
+    if ("error" in r) return ctx.badRequest(r.error);
+    const { propuesta: _, ...solicitud } = caso.solicitudCirugia ?? {};
+    // Con una sola opción y sin hospital en el caso, queda ese: no hay nada que elegir.
+    const unico = opciones.length === 1 && !caso.hospital ? await hospitalPorNombre(opciones[0].hospital) : null;
+    await strapi.db.query(CASE).update({ where: { id: caso.id }, data: { cotizaciones: r.lista, quoteAmount: r.nueva.importe, quoteValidUntil: r.nueva.vigenteHasta, ...(caso.solicitudCirugia?.propuesta ? { solicitudCirugia: solicitud } : {}), ...(unico ? { hospital: unico.id } : {}) } });
+    await cerrarPendientesDeCotizar(caso, r.nueva.version, a.nombre);
+    void notificarCirugia(strapi, { evento: "cotizada", caso: caso.documentId, folio: caso.caseNumber ?? null, paciente: caso.fullName ?? null, doctorId: caso.selected_doctor?.documentId ?? null, doctor: a.nombre, hospitales: r.nueva.hospital, responsable: null, vence: null });
+    const detalle = opciones.map((o) => `${o.hospital} ${pesosTxt(o.importe)}`).join("; ");
+    await bitacora(a.userId, caso.documentId, `Cotización v${r.nueva.version} emitida${aMano ? " con precio escrito a mano y autorizado por dirección" : ""}: ${detalle}. Vigente hasta ${r.nueva.vigenteHasta}${r.nueva.motivo ? `; motivo: ${r.nueva.motivo}` : ""}`, { cotizacion: { version: r.nueva.version, opciones: opciones.map(({ hospital, importe, precioVersion }) => ({ hospital, importe, precioVersion })), vigenteHasta: r.nueva.vigenteHasta } }, `cotizacion:${caso.documentId}:${r.nueva.version}`);
+    ctx.body = { data: await vistaCaso(await casoVisibleCompleto(a, caso.documentId), a) };
   }
 
   /** % del equipo desde el cuerpo: número 0–100, null (sin porcentaje) o «referencia» (vuelve a 30/20/10). */
@@ -1184,6 +1311,7 @@ export default ({ strapi }) => {
       const claveTarea = `cirugia:cotizar:${a.userId}:${opKey}`;
       const TAREA = "api::tarea.tarea" as any;
 
+      let aviso: AvisoCirugia | null = null;
       await enFila(`solicitud-cirugia:${doctor.documentId}`, async () => {
         const leerTarea = (where: any) =>
           strapi.db.query(TAREA).findOne({
@@ -1209,18 +1337,24 @@ export default ({ strapi }) => {
         if (repetida?.caso) return responder(repetida, { creado: false, actualizado: false });
 
         // Hospital y precio autorizado, antes de escribir nada.
+        // Con varios (comparativo) el caso se queda sin hospital hasta que el paciente elija.
         let hospital: any = null;
-        if (hoja.hospital.documentId) {
-          hospital = ID.test(hoja.hospital.documentId) ? await strapi.db.query("api::hospital.hospital").findOne({ where: { documentId: hoja.hospital.documentId }, select: ["id", "documentId", "hospitalName"] }) : null;
-          if (!hospital) return ctx.badRequest("Ese hospital ya no está en la lista; elige otro.");
-          hoja.hospital.nombre = hospital.hospitalName;
+        if (hoja.hospital.opciones.length > MAX_OPCIONES) return ctx.badRequest(`Elige hasta ${MAX_OPCIONES} hospitales para comparar.`);
+        for (const o of hoja.hospital.opciones) {
+          if (!o.documentId) continue;
+          const h = ID.test(o.documentId) ? await strapi.db.query("api::hospital.hospital").findOne({ where: { documentId: o.documentId }, select: ["id", "documentId", "hospitalName"] }) : null;
+          if (!h) return ctx.badRequest("Ese hospital ya no está en la lista; elige otro.");
+          o.nombre = h.hospitalName;
+          if (hoja.hospital.opciones.length === 1) hospital = h;
         }
+        if (hoja.hospital.modo === "elegido") hoja.hospital = hospitalDe(hoja.hospital.opciones);
+        const compara = hoja.hospital.opciones.length > 1;
         let rate: any = null;
         if (b.paquete) {
           rate = await strapi.db.query(RATE).findOne({ where: { documentId: String(b.paquete) }, select: ["id", "documentId", "price"], populate: { medical_service: { select: ["id", "documentId", "name", "type"] } } });
           const ficha = rate ? await fichaDeRate(rate.documentId, rate.medical_service?.documentId) : null;
           const fila = (ficha?.hospitales ?? []).find((h: any) => h.serviceRate === rate?.documentId);
-          if (!ficha || ficha.doctor?.documentId !== doctor.documentId || !fila || !hospital || fila.nombre !== hospital.hospitalName) return ctx.badRequest("Ese precio no es de tu paquete en ese hospital; elige otra vez el hospital.");
+          if (!ficha || ficha.doctor?.documentId !== doctor.documentId || !fila || !hoja.hospital.opciones.some((o) => o.nombre === fila.nombre)) return ctx.badRequest("Ese precio no es de tu paquete en ese hospital; elige otra vez el hospital.");
         }
 
         // Paciente: uno suyo, o nuevo con nombre, WhatsApp y consentimiento.
@@ -1279,6 +1413,10 @@ export default ({ strapi }) => {
             datos.hospital = hospital.id;
             cambios.push("cambió el hospital");
           }
+          if (compara && caso.hospital) {
+            datos.hospital = null;
+            cambios.push("pidió comparar hospitales");
+          }
           if (rate && caso.paqueteCirugia?.documentId !== rate.documentId) {
             datos.paqueteCirugia = rate.id;
             if (!caso.medical_service) datos.medical_service = rate.medical_service.id;
@@ -1291,7 +1429,7 @@ export default ({ strapi }) => {
         const vence = siguienteHabil(hoy, diasHabiles());
         const resumen = textoHoja(hoja) || texto;
         const titulo = `Cotizar cirugía: ${[hoja.cirugia, hoja.nivel, hoja.lado].filter(Boolean).join(" ") || "por definir"} · ${hoja.hospital.nombre ?? (hoja.hospital.modo === "proponer" ? "proponer hospital" : "hospital por definir")}`.slice(0, 200);
-        const cola = ` ${rate ? "Tiene precio autorizado para ese hospital." : "Sin precio autorizado: armar costos y pedir autorización antes de cotizar."} Falta: ${faltanDe(hoja).join(", ") || "nada"}. Lo que dictó completo está en el caso. Abrir: /dashboard/asistente/cirugia/${caso.documentId}`;
+        const cola = ` ${compara ? "Quiere comparar: una sola cotización con todas las opciones. " : hoja.hospital.modo === "proponer" ? "Proponle de 2 a 4 hospitales en una sola cotización. " : ""}${compara ? (rate ? "Ya hay precio autorizado en al menos uno." : "Sin precio autorizado: armar costos y pedir autorización antes de cotizar.") : rate ? "Tiene precio autorizado para ese hospital." : "Sin precio autorizado: armar costos y pedir autorización antes de cotizar."} Falta: ${faltanDe(hoja).join(", ") || "nada"}. Lo que dictó completo está en el caso. Abrir: /dashboard/asistente/cirugia/${caso.documentId}`;
         const motivo = `${a.nombre} pidió: ${resumen}`.slice(0, 990 - cola.length) + "." + cola;
         const viva = await leerTarea({ caso: { id: caso.id }, opKey: { $startsWith: "cirugia:cotizar:" }, estado: { $in: ["pendiente", "en_curso", "bloqueada"] } });
         let tarea = viva;
@@ -1319,7 +1457,25 @@ export default ({ strapi }) => {
         if (cambios.length) await quitarListo(caso, cambios.join(", "), a.userId);
         await bitacora(a.userId, caso.documentId, `${a.nombre} ${anterior ? "actualizó" : "mandó"} la cirugía a Lymbika: ${resumen}`, { faltan: faltanDe(hoja), hospital: hoja.hospital.nombre, conPrecio: Boolean(rate) }, `cirugia:solicitud:${caso.documentId}`);
         responder(tarea, { creado, actualizado: !creado });
+        const lleva = tarea?.responsable ? await strapi.db.query(USER).findOne({ where: { id: tarea.responsable.id }, select: ["email"] }) : null;
+        aviso = {
+          evento: "solicitada",
+          actualizada: Boolean(anterior),
+          caso: caso.documentId,
+          folio: caso.caseNumber ?? null,
+          paciente: caso.fullName ?? null,
+          doctorId: doctor.documentId,
+          doctor: a.nombre,
+          hospitales: hoja.hospital.modo === "proponer" ? "que Lymbika proponga varias opciones" : hoja.hospital.nombre,
+          responsable: tarea?.responsable ? { nombre: nombreDeUsuario(tarea.responsable), correo: lleva?.email ?? null } : null,
+          vence: tarea?.vencimiento ?? null,
+        };
       });
+      // Fuera de la fila: un correo lento no detiene otra solicitud. A lo más 5 s; si tarda, sigue solo.
+      if (aviso) {
+        const avisado = await Promise.race([notificarCirugia(strapi, aviso), new Promise<null>((ok) => setTimeout(() => ok(null), 5000))]);
+        (ctx.body as any).data.avisado = avisado;
+      }
     },
 
     async verCaso(ctx) {
@@ -1515,6 +1671,12 @@ export default ({ strapi }) => {
       if (!a.equipo) return ctx.forbidden("La cotización la emite el equipo de Lymbika.");
       const caso = await casoVisibleCompleto(a, ctx.params.caso);
       if (!caso) return ctx.notFound("Caso no encontrado.");
+      const { precios, hospitales } = ctx.request.body?.data ?? {};
+      const filas = (Array.isArray(precios) ? precios : Array.isArray(hospitales) ? hospitales.map((hospital: unknown) => ({ hospital, importe: null })) : null)?.slice(0, 20).map((f: any) => ({ hospital: txt(f?.hospital, 120), importe: f?.importe == null || f.importe === "" ? null : (num(f.importe) ?? 0) })).filter((f: any) => f.hospital);
+      if (filas) {
+        for (const f of filas) if (f.importe != null) f.hospital = (await hospitalPorNombre(f.hospital))?.hospitalName ?? f.hospital;
+        return enFila(`cotizar:${caso.documentId}`, async () => cotizarOpciones(ctx, a, (await casoVisibleCompleto(a, caso.documentId))!, filas));
+      }
       if (!caso.paqueteCirugia) return ctx.badRequest("El caso no tiene paquete.");
       if (!caso.hospital) return ctx.badRequest("Falta el hospital del caso.");
       const v = await vistaCaso(caso, a);
@@ -1544,6 +1706,8 @@ export default ({ strapi }) => {
       );
       if ("error" in r) return ctx.badRequest(r.error);
       await strapi.db.query(CASE).update({ where: { id: caso.id }, data: { cotizaciones: r.lista, quoteAmount: r.nueva.importe, quoteValidUntil: r.nueva.vigenteHasta } });
+      await cerrarPendientesDeCotizar(caso, r.nueva.version, a.nombre);
+      void notificarCirugia(strapi, { evento: "cotizada", caso: caso.documentId, folio: caso.caseNumber ?? null, paciente: caso.fullName ?? null, doctorId: caso.selected_doctor?.documentId ?? null, doctor: a.nombre, hospitales: r.nueva.hospital, responsable: null, vence: null });
       await bitacora(
         a.userId,
         caso.documentId,
@@ -1552,6 +1716,43 @@ export default ({ strapi }) => {
         `cotizacion:${caso.documentId}:${r.nueva.version}`,
       );
       ctx.body = { data: await vistaCaso(await casoVisibleCompleto(a, caso.documentId), a) };
+    },
+
+    /** El paciente eligió una opción del comparativo: el caso queda con ese hospital y su precio cotizado. */
+    async elegirOpcionCotizada(ctx) {
+      const a = await acceso(ctx);
+      if (!a) return;
+      const caso = await casoVisibleCompleto(a, ctx.params.caso);
+      if (!caso) return ctx.notFound("Caso no encontrado.");
+      if (!a.equipo && !esSuCirujano(a, caso) && !a.doctor?.asistente) return ctx.forbidden("La registra el equipo o el cirujano del caso.");
+      if (["in_surgery", "in_follow_up", "closed_won", "closed_lost"].includes(caso.estado)) return ctx.badRequest("El caso ya pasó de esta etapa.");
+      const nombre = txt(ctx.request.body?.data?.hospital, 120);
+      const r = elegirOpcion(cotizacionesDe(caso.cotizaciones), nombre, hoyLocal());
+      if ("error" in r) return ctx.badRequest(r.error);
+      const rate = r.opcion.serviceRate && (await strapi.db.query(RATE).findOne({ where: { documentId: r.opcion.serviceRate }, select: ["id", "documentId"], populate: { medical_service: { select: ["documentId"] } } }));
+      const ficha = rate ? await fichaDeRate(rate.documentId, rate.medical_service?.documentId) : null;
+      const suyo = (ficha?.hospitales ?? []).find((h: any) => h.nombre === nombre)?.hospital ?? null;
+      const hospital = suyo ? await strapi.db.query("api::hospital.hospital").findOne({ where: { documentId: suyo }, select: ["id"] }) : await hospitalPorNombre(nombre);
+      // Un hospital escrito a mano puede no estar en el catálogo: la elección queda en la cotización.
+      if (r.opcion.serviceRate && (!rate || !hospital)) return ctx.badRequest("No se encontró ese hospital o su precio; elígelo de nuevo con coordinación.");
+      await strapi.db.query(CASE).update({ where: { id: caso.id }, data: { cotizaciones: r.lista, hospital: hospital?.id ?? null, ...(rate ? { paqueteCirugia: rate.id } : {}), quoteAmount: r.opcion.importe } });
+      await quitarListo(caso, "el paciente eligió hospital", a.userId);
+      await bitacora(a.userId, caso.documentId, `El paciente eligió ${nombre}: ${pesosTxt(r.opcion.importe)}. Lo registró ${a.nombre}.`, { opcion: { hospital: nombre, importe: r.opcion.importe } }, `cotizacion-elegida:${caso.documentId}`);
+      ctx.body = { data: await vistaCaso(await casoVisibleCompleto(a, caso.documentId), a) };
+    },
+
+    /**
+     * Equipo, implantes, personas, estudios y hospitales de la última cirugía que mandó este médico,
+     * para repetirlos de un toque. Sin nada del paciente: ni nombre, nivel, lado, notas ni dictado.
+     */
+    async ultimaSolicitud(ctx) {
+      const a = await acceso(ctx);
+      if (!a) return;
+      const filas = a.doctor ? await strapi.db.query(CASE).findMany({ where: { selected_doctor: { documentId: a.doctor.documentId }, solicitudCirugia: { $notNull: true } }, select: ["solicitudCirugia"], orderBy: { updatedAt: "desc" }, limit: 30 }) : [];
+      const s = filas.map((f: any) => f.solicitudCirugia).filter((x: any) => x?.hoja).sort((x: any, y: any) => String(y.en).localeCompare(String(x.en)))[0];
+      const h = s ? limpiarHoja(s.hoja) : null;
+      const util = h && [h.equipo, h.implantes, h.equipoQuirurgico, h.estudios].some((x) => x.length);
+      ctx.body = { data: util ? { cirugia: h.cirugia, equipo: h.equipo, implantes: h.implantes, equipoQuirurgico: h.equipoQuirurgico, estudios: h.estudios, hospital: h.hospital } : null };
     },
 
     /**

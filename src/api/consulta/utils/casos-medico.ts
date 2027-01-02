@@ -9,6 +9,7 @@
  * Lógica pura: la lectura vive en el controller (`consulta.casos`).
  */
 
+import { opcionesPublicas } from "../../paquete-cirugia/utils/cotizacion";
 import { diaLocal } from "../../case/utils/fechas";
 import { preguntarRealizada, type Registro } from "../../entrega/utils/cirugia-pasada";
 
@@ -31,6 +32,7 @@ export type CasoMedico = {
   estado?: string | null;
   source?: string | null;
   quoteAmount?: number | string | null;
+  cotizaciones?: unknown;
   quotePresented?: boolean | null;
   quoteValidUntil?: string | null;
   citaConsulta?: string | null;
@@ -59,7 +61,8 @@ export type SituacionCaso = {
   paciente: string;
   etapa: string;
   encargos: Encargo[];
-  cotizacion: { estado: "presentada" | "en_preparacion"; monto: number | null; vigencia: string | null } | null;
+  /** `opciones`: cuántos hospitales compara el paciente sin haber elegido (el monto es «desde»). */
+  cotizacion: { estado: "presentada" | "en_preparacion"; monto: number | null; vigencia: string | null; opciones?: number } | null;
   cita: { fecha: string; confirmada: boolean } | null;
   cirugia: { fecha: string; confirmada: boolean } | null;
   /** Lo primero que el médico debería saber, en una línea. */
@@ -127,8 +130,10 @@ export function situacionDelCaso(c: CasoMedico, hoy: string, ahora: Date): Situa
 
   const monto = c.quoteAmount == null || c.quoteAmount === "" ? null : Number(c.quoteAmount);
   const cotizando = encargos.some((e) => e.estado !== "listo" && /cotiza/i.test(e.que));
+  const publicas = opcionesPublicas(c.cotizaciones);
+  const comparando = publicas && !publicas.some((o) => o.chosen) ? publicas.length : 0;
   const cotizacion = c.quotePresented
-    ? { estado: "presentada" as const, monto: Number.isFinite(monto) ? monto : null, vigencia: c.quoteValidUntil ?? null }
+    ? { estado: "presentada" as const, monto: Number.isFinite(monto) ? monto : null, vigencia: c.quoteValidUntil ?? null, ...(comparando ? { opciones: comparando } : {}) }
     : cotizando
       ? { estado: "en_preparacion" as const, monto: null, vigencia: null }
       : null;

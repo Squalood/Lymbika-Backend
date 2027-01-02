@@ -10,7 +10,8 @@ export type Cotizacion = {
   estado: "vigente" | "reemplazada";
   emitidaEn: string;
   emitidaPor: string;
-  serviceRate: string;
+  /** Null = precio a mano que autorizó dirección (cirugía sin paquete). */
+  serviceRate: string | null;
   paquete: string | null;
   cirugia: string | null;
   cirujano: string | null;
@@ -23,7 +24,15 @@ export type Cotizacion = {
   /** Versión del precio publicado de ese hospital al emitirla (1 = el primero que conoce Lymbika). */
   precioVersion: number;
   motivo: string | null;
+  /**
+   * Comparativo (1-ene-2027): varios hospitales en la misma cotización, todos con precio autorizado.
+   * Mientras el paciente no elige, `importe` es el menor («desde») y `hospital` junta los nombres;
+   * al elegir, los dos pasan a ser los de su opción. Las opciones emitidas nunca cambian.
+   */
+  opciones?: OpcionCotizada[];
+  elegida?: string | null;
 };
+export type OpcionCotizada = { hospital: string; serviceRate: string | null; importe: number; conceptos: string[]; noIncluye: string[]; precioVersion: number };
 
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -35,6 +44,21 @@ export function cotizacionesDe(v: unknown): Cotizacion[] {
 export function cotizacionActual(lista: Cotizacion[], hoy: string): (Cotizacion & { vencida: boolean }) | null {
   const ultima = [...lista].sort((a, b) => b.version - a.version)[0];
   return ultima ? { ...ultima, vencida: ultima.vigenteHasta < hoy } : null;
+}
+
+/** ¿Es un comparativo en el que el paciente aún no elige? */
+export const sinElegir = (c: Cotizacion | null | undefined) => Boolean(c && (c.opciones?.length ?? 0) > 1 && !c.elegida);
+
+/** El paciente eligió: la cotización vigente queda con el hospital y el importe de esa opción. */
+export function elegirOpcion(lista: Cotizacion[], hospital: string, hoy: string): { lista: Cotizacion[]; opcion: OpcionCotizada } | { error: string } {
+  const actual = cotizacionActual(lista, hoy);
+  const opcion = actual?.opciones?.find((o) => o.hospital === hospital);
+  if (!actual || !opcion) return { error: "Esa opción no está en la cotización vigente." };
+  if (actual.vencida) return { error: "La cotización ya venció: emite una nueva antes de elegir." };
+  return {
+    opcion,
+    lista: lista.map((c) => (c.version === actual.version ? { ...c, elegida: hospital, hospital, importe: opcion.importe, serviceRate: opcion.serviceRate, conceptos: opcion.conceptos, noIncluye: opcion.noIncluye, precioVersion: opcion.precioVersion } : c)),
+  };
 }
 
 export function emitirCotizacion(
@@ -68,4 +92,10 @@ export function nuevaVersion(lista: VersionPrecio[], anterior: number | null, pr
   const base: VersionPrecio[] = lista.length ? lista : anterior != null ? [{ version: 1, precio: anterior, desde: "antes del historial", por: "precio ya publicado", motivo: null }] : [];
   const version = base.reduce((m, x) => Math.max(m, x.version), 0) + 1;
   return [...base, { version, precio, desde: ahora, por, motivo }];
+}
+
+/** Lo que ve el paciente en «Mi caso»: hospital, total y si es la que eligió. Null si no es comparativo. */
+export function opcionesPublicas(v: unknown): Array<{ hospital: string; amount: number; chosen: boolean }> | null {
+  const c = cotizacionesDe(v).find((x) => x.estado === "vigente");
+  return (c?.opciones?.length ?? 0) > 1 ? c!.opciones!.map((o) => ({ hospital: o.hospital, amount: o.importe, chosen: c!.elegida === o.hospital })) : null;
 }

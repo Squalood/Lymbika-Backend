@@ -83,6 +83,49 @@ describe("prueba 62: dictar, revisar y enviar", () => {
     expect((await enviar(cirujano, { opKey: "prueba62:ajeno", texto: DICTADO, hoja: { ...HOJA, hospital: { modo: "proponer" } }, paquete: s.fase2.paquete.rateA, paciente: { caso: sin.json.data.caso } })).status).toBe(400);
   });
 
+  it("varios hospitales para comparar: un caso sin hospital fijo y una tarea con todas las opciones", async () => {
+    const h = s.fase2.paquete.hospitales;
+    const opciones = [{ documentId: h.star }, { documentId: h.ema }, { documentId: null, nombre: "Hospital Fuera de Lista" }];
+    const r = await enviar(cirujano, { opKey: "prueba62:varios", texto: DICTADO, hoja: { ...HOJA, hospital: { modo: "elegido", opciones } }, paciente: nuevo("Paciente Sintético Compara", "6560006210") });
+    expect(r.status).toBe(200);
+    const v = (await api(cirujano, "GET", `/paquetes-cirugia/caso/${r.json.data.caso}`)).json.data;
+    expect(v.hospital).toBeNull();
+    expect(v.solicitud.hoja.hospital.opciones).toHaveLength(3);
+    const [t] = await tareas(r.json.data.caso);
+    expect(t.titulo).toContain("y Hospital Fuera de Lista");
+    const cinco = [1, 2, 3, 4, 5].map((n) => ({ documentId: null, nombre: `Hospital ${n}` }));
+    expect((await enviar(cirujano, { opKey: "prueba62:cinco", texto: DICTADO, hoja: { ...HOJA, hospital: { modo: "elegido", opciones: cinco } }, paciente: { caso: r.json.data.caso } })).json.error.message).toMatch(/hasta 4/);
+    // «Lo de mi última cirugía»: sin nada del paciente.
+    const u = (await api(cirujano, "GET", "/paquetes-cirugia/ultima-solicitud")).json.data;
+    expect(u).toMatchObject({ equipo: ["Microscopio"] });
+    expect(JSON.stringify(u)).not.toMatch(/Compara|656000|L5-S1/);
+  });
+
+  it("sin paquete: el equipo propone precios, dirección autoriza de un toque y el pendiente se cierra", async () => {
+    const dir = s.fase2.equipo.direccion.jwt;
+    const r = await enviar(cirujano, { opKey: "prueba62:manual", texto: DICTADO, hoja: { ...HOJA, cirugia: "Cirugía sin plantilla" }, paciente: nuevo("Paciente Sintético Manual", "6560006211") });
+    const caso = r.json.data.caso;
+    const ruta = `/paquetes-cirugia/caso/${caso}/cotizacion`;
+    const d = { precios: [{ hospital: "star medica", importe: 120000 }, { hospital: "UME", importe: "98,500" }, { hospital: "Hospital Fuera del Catálogo", importe: 99000 }], incluye: ["Honorarios del cirujano", "Hospital"], vigenteHasta: "2099-01-31" };
+    expect((await api(cirujano, "POST", ruta, { data: d })).status).toBe(403);
+    expect((await api(coord, "POST", ruta, { data: { ...d, precios: [{ hospital: "UME", importe: 0 }] } })).status).toBe(400);
+    const p = (await api(coord, "POST", ruta, { data: d })).json.data;
+    expect(p.cotizacion).toBeNull(); // propuesta: todavía no es cotización
+    expect(p.propuesta.precios).toEqual([{ hospital: "Star Médica", importe: 120000 }, { hospital: "UME", importe: 98500 }, { hospital: "Hospital Fuera del Catálogo", importe: 99000 }]);
+    expect((await api(cirujano, "GET", `/paquetes-cirugia/caso/${caso}`)).json.data.propuesta).toBeNull();
+    const e = (await api(dir, "POST", ruta, { data: d })).json.data;
+    expect(e.propuesta).toBeNull();
+    expect(e.cotizacion).toMatchObject({ version: 1, importe: 98500, cirugia: "Cirugía sin plantilla" });
+    expect(e.cotizacion.opciones).toHaveLength(3);
+    expect((await tareas(caso)).every((t: any) => t.estado === "hecha")).toBe(true);
+    const fuera = (await api(cirujano, "POST", `${ruta}/elegir`, { data: { hospital: "Hospital Fuera del Catálogo" } })).json.data;
+    expect(fuera.cotizacion).toMatchObject({ elegida: "Hospital Fuera del Catálogo", importe: 99000 });
+    const f = (await api(cirujano, "POST", `${ruta}/elegir`, { data: { hospital: "UME" } })).json.data;
+    expect(f.hospital.nombre).toBe("UME");
+    expect(f.cotizacion).toMatchObject({ elegida: "UME", importe: 98500 });
+    expect(f.avisoCotizacion).toBeNull();
+  });
+
   it("lo que falta del paciente se señala y nadie manda casos ajenos", async () => {
     const base = { opKey: "prueba62:errores", texto: DICTADO, hoja: HOJA };
     expect((await enviar(cirujano, { ...base, paciente: { nombre: "Sin Teléfono", consentimiento: true } })).json.error.message).toMatch(/WhatsApp/);

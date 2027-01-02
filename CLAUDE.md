@@ -268,3 +268,11 @@ En este repo trabajan Adrián (con Claude Code) y el agente del asistente, que e
 - `SituacionCaso` trae `atrasado` (también la cirugía con fecha pasada sin registrar) y `atendidoEn`.
 - «¿Ya se realizó?» ya no pide el interruptor `AGENTE_PROACTIVO_MEDICOS`: el cirujano del caso siempre puede contestar. Los avisos proactivos sí lo siguen pidiendo.
 - Pruebas: unit `atrasados.test.ts`, integración 64.
+
+## Comparar hospitales en una cotización (1-ene-2027, pedido del Dr. Parra, sin revisión de Adrián)
+- El médico pide hasta 4 hospitales (`solicitudCirugia.hoja.hospital.opciones`). Con varios, el caso se queda **sin hospital** hasta que el paciente elige; `documentId` es null y `nombre` los junta.
+- `POST /paquetes-cirugia/caso/:caso/cotizacion` con `hospitales: [nombres]` emite una sola cotización con `opciones` (todas con precio autorizado del paquete). Mientras no se elige, `importe` y `quoteAmount` son el menor: muéstralo como «desde» (`sinElegir`). `POST …/cotizacion/elegir {hospital}` deja el caso con ese hospital, su paquete y su importe. «Mi caso» recibe `quote.options` (hospital, total, elegida).
+- Sin paquete también se cotiza: `precios: [{hospital, importe}]` e `incluye`. Solo dirección emite un monto escrito a mano; el del resto del equipo queda en `solicitudCirugia.propuesta`, con tarea `decision_direccion` y correo a dirección. Emitir cierra los pendientes `cirugia:cotizar:` y `cirugia:autorizar:` del caso.
+- `GET /paquetes-cirugia/ultima-solicitud`: equipo, implantes, personas, estudios y hospitales de su última cirugía, sin datos del paciente.
+- Correos (`utils/notificar-cirugia.ts`, con SMTP): al enviar la cirugía, a quien la lleva + `CASE_NOTIFY_EMAILS` y acuse al médico; al cotizar, al médico. La respuesta trae `avisado` con lo que sí salió.
+- Pruebas: unit `cotizar-opciones.test.ts`, integración 51 y 62.

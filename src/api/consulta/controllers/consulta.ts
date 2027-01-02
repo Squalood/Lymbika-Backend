@@ -802,7 +802,7 @@ export default factories.createCoreController("api::consulta.consulta" as any, (
         // Como el resto de la operación; `$or` con null porque un caso viejo puede no tener el campo.
         ...(incluirCasosDePrueba() ? {} : { $and: [{ $or: [{ isTest: false }, { isTest: { $null: true } }] }] }),
       },
-      select: ["documentId", "caseNumber", "fullName", "estado", "source", "quoteAmount", "quotePresented", "quoteValidUntil", "citaConsulta", "citaConfirmada", "surgeryDate", "surgeryDateConfirmed", "cirugiaRealizadaEn", "updatedAt"],
+      select: ["documentId", "caseNumber", "fullName", "estado", "source", "cotizaciones", "quoteAmount", "quotePresented", "quoteValidUntil", "citaConsulta", "citaConfirmada", "surgeryDate", "surgeryDateConfirmed", "cirugiaRealizadaEn", "updatedAt"],
       orderBy: { updatedAt: "desc" },
       limit: 80,
     });
