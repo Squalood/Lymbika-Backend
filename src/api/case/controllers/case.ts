@@ -1,5 +1,6 @@
 "use strict";
 
+import { opcionesPublicas } from "../../paquete-cirugia/utils/cotizacion";
 import { alcanceDe, dirigeConFicha } from "../utils/alcance";
 import {
   enlacePaciente,
@@ -752,6 +753,8 @@ module.exports = createCoreController("api::case.case", ({ strapi }) => {
           ? {
               amount: caso.quoteAmount != null ? Number(caso.quoteAmount) : null,
               validUntil: caso.quoteValidUntil ?? null,
+              // Comparativo: solo hospital y total de cada opción, y cuál eligió.
+              options: opcionesPublicas(caso.cotizaciones),
             }
           : null,
         surgery: caso.surgeryDate

@@ -14,7 +14,18 @@ import { sumarDias } from "../../case/utils/fechas";
 /** Tope técnico del texto. Más largo se rechaza con aviso: nunca se corta en silencio. */
 export const MAX_TEXTO = 12_000;
 
-export type Hospital = { modo: "elegido" | "proponer" | "falta"; documentId: string | null; nombre: string | null };
+export type OpcionHospital = { documentId: string | null; nombre: string };
+/**
+ * Hasta 4 hospitales para comparar (1-ene-2027, Dr. Parra: la propuesta de valor es dar varias
+ * opciones). Con uno solo, `documentId` y `nombre` son los suyos; con varios, `documentId` es null
+ * (el caso no tiene hospital hasta que el paciente elige) y `nombre` los junta.
+ */
+export type Hospital = { modo: "elegido" | "proponer" | "falta"; documentId: string | null; nombre: string | null; opciones: OpcionHospital[] };
+export const MAX_OPCIONES = 4;
+export const juntarNombres = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} y ${xs[xs.length - 1]}`);
+export function hospitalDe(opciones: OpcionHospital[]): Hospital {
+  return { modo: opciones.length ? "elegido" : "falta", documentId: opciones.length === 1 ? opciones[0].documentId : null, nombre: opciones.length ? juntarNombres(opciones.map((o) => o.nombre)) : null, opciones };
+}
 export type Hoja = {
   cirugia: string | null;
   nivel: string | null;
@@ -130,12 +141,19 @@ const numero = (v: unknown, max: number) => {
 };
 
 export function limpiarHoja(h: any): Hoja {
-  const modo = h?.hospital?.modo === "proponer" ? "proponer" : h?.hospital?.modo === "elegido" && (txt(h?.hospital?.nombre, 120) || h?.hospital?.documentId) ? "elegido" : "falta";
+  // Sin `opciones` (pantalla anterior o solicitud guardada antes) cuenta el hospital suelto.
+  const crudas = Array.isArray(h?.hospital?.opciones) && h.hospital.opciones.length ? h.hospital.opciones : [h?.hospital];
+  const opciones: OpcionHospital[] = [];
+  if (h?.hospital?.modo === "elegido")
+    for (const o of crudas.slice(0, 20)) {
+      const x = { documentId: txt(o?.documentId, 40), nombre: txt(o?.nombre, 120) ?? "" };
+      if ((x.documentId || x.nombre) && !opciones.some((y) => (x.documentId && y.documentId === x.documentId) || (x.nombre && y.nombre === x.nombre))) opciones.push(x);
+    }
   return {
     cirugia: txt(h?.cirugia, 200),
     nivel: txt(h?.nivel, 80),
     lado: txt(h?.lado, 40),
-    hospital: { modo, documentId: modo === "elegido" ? txt(h?.hospital?.documentId, 40) : null, nombre: modo === "elegido" ? txt(h?.hospital?.nombre, 120) : null },
+    hospital: h?.hospital?.modo === "proponer" ? { modo: "proponer", documentId: null, nombre: null, opciones: [] } : hospitalDe(opciones),
     fecha: fechaValida(h?.fecha) ? h.fecha : null,
     horasQuirofano: numero(h?.horasQuirofano, 24),
     diasHospital: numero(h?.diasHospital, 90),
@@ -169,7 +187,7 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 export function textoHoja(h: Hoja): string {
   const partes = [
     [h.cirugia, h.nivel, h.lado].filter(Boolean).join(", ") || null,
-    h.hospital.modo === "elegido" ? h.hospital.nombre : h.hospital.modo === "proponer" ? "Hospital: que Lymbika proponga" : null,
+    h.hospital.modo === "elegido" ? (h.hospital.opciones.length > 1 ? `Cotizar en ${h.hospital.opciones.length} hospitales: ${h.hospital.nombre}` : h.hospital.nombre) : h.hospital.modo === "proponer" ? "Hospital: que Lymbika proponga varias opciones" : null,
     h.fecha ? `Fecha que propone: ${h.fecha}` : null,
     h.horasQuirofano ? `${plural(h.horasQuirofano, "hora", "horas")} de quirófano` : null,
     h.diasHospital ? `${plural(h.diasHospital, "día", "días")} de hospital` : null,

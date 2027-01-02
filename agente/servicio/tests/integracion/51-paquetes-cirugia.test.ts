@@ -362,6 +362,34 @@ describe("prueba 51: paquetes de cirugía", () => {
     expect(v2.avisoCotizacion).toBeNull();
   });
 
+  it("comparativo: varios hospitales en una cotización; al elegir, el caso queda con ese hospital y precio", async () => {
+    const alta = await api(cirujano, "POST", "/consultas/doctor/coordinar", { data: { opKey: "prueba51:compara", necesidades: [{ tipo: "cotizacion" }], pacienteNombre: "Paciente Sintético Opciones", pacienteTelefono: "6560005199", consentimiento: true } });
+    const c2 = alta.json.data.caso;
+    await api(cirujano, "PUT", `/paquetes-cirugia/caso/${c2}`, { data: { paquete: s.fase2.paquete.rateA } });
+    const ruta = `/paquetes-cirugia/caso/${c2}/cotizacion`;
+    const antes = (await api(coord, "GET", `/paquetes-cirugia/caso/${c2}`)).json.data;
+    const nombres = antes.hospitalesConPrecio.map((h: any) => h.nombre);
+    expect(nombres).toEqual(expect.arrayContaining(["Star Médica", "Hospital EMA"]));
+    expect((await api(cirujano, "POST", ruta, { data: { hospitales: nombres, vigenteHasta: "2099-01-31" } })).status).toBe(403);
+    expect((await api(coord, "POST", ruta, { data: { hospitales: ["Star Médica", "Hospital Inventado"], vigenteHasta: "2099-01-31" } })).json.error.message).toMatch(/Inventado no tiene precio autorizado/);
+    const v = (await api(coord, "POST", ruta, { data: { hospitales: ["Star Médica", "Hospital EMA"], vigenteHasta: "2099-01-31" } })).json.data;
+    expect(v.cotizacion).toMatchObject({ version: 1, hospital: "Star Médica y Hospital EMA", importe: 149999 });
+    expect(v.cotizacion.opciones.map((o: any) => [o.hospital, o.importe])).toEqual([["Star Médica", 149999], ["Hospital EMA", 179999]]);
+    expect(v.hospital).toBeNull();
+    expect(v.avisoCotizacion).toBeNull();
+    // Nunca salen honorarios ni costos.
+    expect(JSON.stringify(v.cotizacion)).not.toMatch(/honorario":|costos|margen/i);
+    const elegir = (jwt: string, hospital: string) => api(jwt, "POST", `${ruta}/elegir`, { data: { hospital } });
+    expect((await elegir(otroMedico, "Hospital EMA")).status).toBe(404);
+    expect((await elegir(cirujano, "UME")).status).toBe(400);
+    const e = (await elegir(cirujano, "Hospital EMA")).json.data;
+    expect(e.hospital.nombre).toBe("Hospital EMA");
+    expect(e.cotizacion).toMatchObject({ version: 1, elegida: "Hospital EMA", importe: 179999, hospital: "Hospital EMA" });
+    expect(e.cotizacion.opciones).toHaveLength(2);
+    expect(e.paquete).toMatchObject({ total: 179999, precioDe: "Hospital EMA" });
+    expect(e.autorizacionClinica).toBeNull();
+  });
+
   it("lo propio del paciente: estudios, material y equipo sin tocar la plantilla ni el paquete", async () => {
     const ruta = `/paquetes-cirugia/caso/${caso}/ajuste`;
     expect((await api(otroMedico, "POST", ruta, { data: { tipo: "estudio", nombre: "Densitometría ósea" } })).status).toBe(404);
