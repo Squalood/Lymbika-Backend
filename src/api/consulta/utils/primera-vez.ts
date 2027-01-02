@@ -56,3 +56,8 @@ export function cambiarPrimeraVez(antes: unknown, body: unknown, ahora: Date): P
   const previo = leerPrimeraVez(antes);
   return { saltada: b.saltada, saltadaEn: b.saltada ? (previo.saltadaEn ?? ahora.toISOString()) : null };
 }
+
+/** Filtro: la hoja en blanco que espera al siguiente paciente (30-dic-2026) no es una consulta. */
+export const NO_EN_BLANCO = {
+  $or: [{ estado: "cerrada" }, { pacienteNombre: { $notNull: true } }, { motivo: { $notNull: true } }, { diagnostico: { $notNull: true } }, { pedidoEstado: { $ne: "sin_pedido" } }],
+};

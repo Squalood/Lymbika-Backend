@@ -132,6 +132,7 @@ async function asegurarIndicesDelAgente(strapi) {
       ['api::tarea.tarea', 'tareas_op_key_uq'],
       ['api::estudio.estudio', 'estudios_op_key_uq'],
       ['api::entrega.entrega', 'entregas_op_key_uq'],
+      ['api::cuenta-medico.movimiento-medico', 'movimientos_medico_op_key_uq'],
     ]) {
       const meta = strapi.db.metadata.get(uid);
       await knex.raw('CREATE UNIQUE INDEX IF NOT EXISTS ?? ON ?? (??)', [

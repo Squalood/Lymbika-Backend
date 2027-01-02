@@ -1186,3 +1186,7 @@ Pedido del Dr. Parra: el asistente detecta, prepara, pregunta, ejecuta y avisa c
 - Pedido: el Dr. Parra dictó «L5-S1, cinco horas de quirófano…» y no pudo avanzar por falta de paquete y de precio autorizado.
 - Hecho: solicitud sin paquete ni precio, dictado a hoja, una tarea de cotizar por caso. Esquema aditivo: `case.solicitudCirugia` (json privado).
 - `probar.sh`: 129 archivos, 902 pasan y 1 se omite. No probado: el modelo real (sin llave en local, solo simulado), Postgres ni celular real.
+
+## 30-dic-2026 — Carátula del médico general (`feat/caratula-medico-general`)
+- Hecho: `/cuenta-medico` (lugares, conteo, hoy y periodo), `lugar` en `POST /consultas`, prueba 63 y unitarias.
+- Falta: que dirección confirme el acuerdo del médico de R+C y que esté ligado a su farmacia. Revisión de Adrián.
