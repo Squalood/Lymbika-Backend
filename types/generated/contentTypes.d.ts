@@ -1303,6 +1303,11 @@ export interface ApiConsultaConsulta extends Struct.CollectionTypeSchema {
   attributes: {
     alergias: Schema.Attribute.Text;
     antecedentes: Schema.Attribute.Text;
+    apartadaPor: Schema.Attribute.String &
+      Schema.Attribute.Private &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 60;
+      }>;
     archivos: Schema.Attribute.Media<'images' | 'files', true>;
     autor: Schema.Attribute.Relation<
       'manyToOne',
@@ -1467,6 +1472,149 @@ export interface ApiContextoEmpresaContextoEmpresa
         },
         number
       >;
+  };
+}
+
+export interface ApiCuentaMedicoLugarMedico
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'lugares_medico';
+  info: {
+    description: 'D\u00F3nde consulta un m\u00E9dico general y sus condiciones en lugares ajenos a Lymbika (dic-2026). Solo lo ve su due\u00F1o por /cuenta-medico; no se usa en reportes ni en el asistente.';
+    displayName: 'Lugar del m\u00E9dico (privado)';
+    pluralName: 'lugares-medico';
+    singularName: 'lugar-medico';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    activo: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<true>;
+    autor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    > &
+      Schema.Attribute.Private;
+    clave: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Private &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 80;
+      }>;
+    comisionTipo: Schema.Attribute.Enumeration<['porcentaje', 'fijo']> &
+      Schema.Attribute.Private &
+      Schema.Attribute.DefaultTo<'porcentaje'>;
+    comisionValor: Schema.Attribute.Decimal & Schema.Attribute.Private;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    horario: Schema.Attribute.JSON & Schema.Attribute.Private;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::cuenta-medico.lugar-medico'
+    > &
+      Schema.Attribute.Private;
+    nombre: Schema.Attribute.String &
+      Schema.Attribute.Private &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 80;
+      }>;
+    precio: Schema.Attribute.Decimal & Schema.Attribute.Private;
+    procedimientos: Schema.Attribute.JSON & Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    tipo: Schema.Attribute.Enumeration<['ajeno', 'privada', 'lymbika']> &
+      Schema.Attribute.Required;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+  };
+}
+
+export interface ApiCuentaMedicoMovimientoMedico
+  extends Struct.CollectionTypeSchema {
+  collectionName: 'movimientos_medico';
+  info: {
+    description: 'Conteo personal del m\u00E9dico general: consultas en lugares ajenos y procedimientos en cualquiera (dic-2026). Sin datos de pacientes. No es una venta ni un cobro del POS. Solo lo ve su due\u00F1o por /cuenta-medico.';
+    displayName: 'Conteo del m\u00E9dico (privado)';
+    pluralName: 'movimientos-medico';
+    singularName: 'movimiento-medico';
+  };
+  options: {
+    draftAndPublish: false;
+  };
+  pluginOptions: {
+    'content-manager': {
+      visible: false;
+    };
+    'content-type-builder': {
+      visible: false;
+    };
+  };
+  attributes: {
+    anulado: Schema.Attribute.Boolean & Schema.Attribute.DefaultTo<false>;
+    autor: Schema.Attribute.Relation<
+      'manyToOne',
+      'plugin::users-permissions.user'
+    > &
+      Schema.Attribute.Private;
+    comision: Schema.Attribute.Decimal & Schema.Attribute.Private;
+    consulta: Schema.Attribute.String &
+      Schema.Attribute.Private &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 32;
+      }>;
+    createdAt: Schema.Attribute.DateTime;
+    createdBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
+    dia: Schema.Attribute.Date & Schema.Attribute.Required;
+    fecha: Schema.Attribute.DateTime & Schema.Attribute.Required;
+    locale: Schema.Attribute.String & Schema.Attribute.Private;
+    localizations: Schema.Attribute.Relation<
+      'oneToMany',
+      'api::cuenta-medico.movimiento-medico'
+    > &
+      Schema.Attribute.Private;
+    lugar: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Private &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 80;
+      }>;
+    lugarNombre: Schema.Attribute.String &
+      Schema.Attribute.Private &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 80;
+      }>;
+    metodo: Schema.Attribute.Enumeration<['efectivo', 'tarjeta']> &
+      Schema.Attribute.Private &
+      Schema.Attribute.DefaultTo<'efectivo'>;
+    minutos: Schema.Attribute.Integer & Schema.Attribute.Private;
+    nombre: Schema.Attribute.String &
+      Schema.Attribute.Private &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 80;
+      }>;
+    opKey: Schema.Attribute.String &
+      Schema.Attribute.Required &
+      Schema.Attribute.Unique &
+      Schema.Attribute.SetMinMaxLength<{
+        maxLength: 80;
+      }>;
+    precio: Schema.Attribute.Decimal & Schema.Attribute.Private;
+    publishedAt: Schema.Attribute.DateTime;
+    tipo: Schema.Attribute.Enumeration<['consulta', 'procedimiento']> &
+      Schema.Attribute.Required;
+    updatedAt: Schema.Attribute.DateTime;
+    updatedBy: Schema.Attribute.Relation<'oneToOne', 'admin::user'> &
+      Schema.Attribute.Private;
   };
 }
 
@@ -4179,6 +4327,8 @@ declare module '@strapi/strapi' {
       'api::consulta.consulta': ApiConsultaConsulta;
       'api::conteo.conteo': ApiConteoConteo;
       'api::contexto-empresa.contexto-empresa': ApiContextoEmpresaContextoEmpresa;
+      'api::cuenta-medico.lugar-medico': ApiCuentaMedicoLugarMedico;
+      'api::cuenta-medico.movimiento-medico': ApiCuentaMedicoMovimientoMedico;
       'api::devolucion-pos.devolucion-pos': ApiDevolucionPosDevolucionPos;
       'api::doctor.doctor': ApiDoctorDoctor;
       'api::entrega.entrega': ApiEntregaEntrega;

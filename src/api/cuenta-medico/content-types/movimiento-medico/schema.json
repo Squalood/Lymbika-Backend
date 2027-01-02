@@ -1,0 +1,28 @@
+{
+  "kind": "collectionType",
+  "collectionName": "movimientos_medico",
+  "info": {
+    "singularName": "movimiento-medico",
+    "pluralName": "movimientos-medico",
+    "displayName": "Conteo del médico (privado)",
+    "description": "Conteo personal del médico general: consultas en lugares ajenos y procedimientos en cualquiera (dic-2026). Sin datos de pacientes. No es una venta ni un cobro del POS. Solo lo ve su dueño por /cuenta-medico."
+  },
+  "options": { "draftAndPublish": false },
+  "pluginOptions": { "content-manager": { "visible": false }, "content-type-builder": { "visible": false } },
+  "attributes": {
+    "autor": { "type": "relation", "relation": "manyToOne", "target": "plugin::users-permissions.user", "private": true },
+    "opKey": { "type": "string", "maxLength": 80, "required": true, "unique": true },
+    "tipo": { "type": "enumeration", "enum": ["consulta", "procedimiento"], "required": true },
+    "lugar": { "type": "string", "maxLength": 80, "required": true, "private": true },
+    "lugarNombre": { "type": "string", "maxLength": 80, "private": true },
+    "nombre": { "type": "string", "maxLength": 80, "private": true },
+    "precio": { "type": "decimal", "private": true },
+    "comision": { "type": "decimal", "private": true },
+    "metodo": { "type": "enumeration", "enum": ["efectivo", "tarjeta"], "default": "efectivo", "private": true },
+    "fecha": { "type": "datetime", "required": true },
+    "dia": { "type": "date", "required": true },
+    "minutos": { "type": "integer", "private": true },
+    "consulta": { "type": "string", "maxLength": 32, "private": true },
+    "anulado": { "type": "boolean", "default": false }
+  }
+}

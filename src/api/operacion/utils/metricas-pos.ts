@@ -330,6 +330,41 @@ export async function leerLineasPOS(strapi: any, desdeIso: string): Promise<Vent
     }));
 }
 
+export type CobroMedico = { fecha: string; farmacia: string; farmaciaId: string | null; metodoPago: string | null; cantidad: number; total: number; servicioTipo: string | null };
+
+/**
+ * Lo que la caja cobró a nombre de un médico (líneas con su tarifa), una venta por documento, sin
+ * canceladas ni devueltas por completo. Solo lectura; lo usa su cuenta personal (`/cuenta-medico`).
+ */
+export async function leerCobrosDeMedico(strapi: any, doctorId: string, desdeIso: string, hastaIso: string): Promise<CobroMedico[]> {
+  const filas = await strapi.db.query("api::venta-pos.venta-pos").findMany({
+    where: { fecha: { $gte: desdeIso, $lt: hastaIso }, venta: { service_rate: { doctor: { documentId: doctorId } } } },
+    select: ["id", ...CAMPOS_VERSION, "fecha", "total", "estado", "metodoPago"],
+    populate: {
+      pharmacies: { select: ["documentId", "nombre"] },
+      devolucion_pos: { select: ["id", ...CAMPOS_VERSION, "montoReembolso", "estado"] },
+      venta: { populate: { service_rate: { select: ["id"], populate: { doctor: { select: ["documentId"] }, medical_service: { select: ["type"] } } } } },
+    },
+    limit: 20000,
+  });
+  return unaPorDocumento<any>(filas).filas.flatMap((v: any) => {
+    if (v.estado === "cancelada") return [];
+    const devuelto = unaPorDocumento<any>(v.devolucion_pos ?? []).filas.filter((d: any) => !/cancel/i.test(String(d.estado ?? ""))).reduce((s: number, d: any) => s + num(d.montoReembolso), 0);
+    if (devuelto > 0 && devuelto >= num(v.total)) return [];
+    return (v.venta ?? [])
+      .filter((l: any) => l.service_rate?.doctor?.documentId === doctorId)
+      .map((l: any) => ({
+        fecha: iso(v.fecha),
+        farmacia: v.pharmacies?.[0]?.nombre ?? "Sin farmacia",
+        farmaciaId: v.pharmacies?.[0]?.documentId ?? null,
+        metodoPago: v.metodoPago ?? null,
+        cantidad: num(l.quantity) || 1,
+        total: l.totalLine == null ? num(l.unitPrice) * (num(l.quantity) || 1) : num(l.totalLine),
+        servicioTipo: l.service_rate?.medical_service?.type ?? null,
+      }));
+  });
+}
+
 export type Utilidad = { venta: number; utilidad: number; margen: number | null; sinCosto: number; administrado: number; sinAcuerdo: number };
 
 /** Cuota de Lymbika por una línea de médico (acuerdos.ts); se inyecta para no acoplar este archivo a los acuerdos. */

@@ -1,0 +1,24 @@
+{
+  "kind": "collectionType",
+  "collectionName": "lugares_medico",
+  "info": {
+    "singularName": "lugar-medico",
+    "pluralName": "lugares-medico",
+    "displayName": "Lugar del médico (privado)",
+    "description": "Dónde consulta un médico general y sus condiciones en lugares ajenos a Lymbika (dic-2026). Solo lo ve su dueño por /cuenta-medico; no se usa en reportes ni en el asistente."
+  },
+  "options": { "draftAndPublish": false },
+  "pluginOptions": { "content-manager": { "visible": false }, "content-type-builder": { "visible": false } },
+  "attributes": {
+    "autor": { "type": "relation", "relation": "manyToOne", "target": "plugin::users-permissions.user", "private": true },
+    "tipo": { "type": "enumeration", "enum": ["ajeno", "privada", "lymbika"], "required": true },
+    "clave": { "type": "string", "maxLength": 80, "required": true, "private": true },
+    "nombre": { "type": "string", "maxLength": 80, "private": true },
+    "horario": { "type": "json", "private": true },
+    "precio": { "type": "decimal", "private": true },
+    "comisionTipo": { "type": "enumeration", "enum": ["porcentaje", "fijo"], "default": "porcentaje", "private": true },
+    "comisionValor": { "type": "decimal", "private": true },
+    "procedimientos": { "type": "json", "private": true },
+    "activo": { "type": "boolean", "default": true }
+  }
+}
